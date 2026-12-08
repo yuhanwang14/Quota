@@ -43,20 +43,9 @@ Quota collects data from every account behind the opencodex (ocx) proxy, Antigra
 
 Requirements: macOS 26 on Apple silicon (the build is arm64 only), and Homebrew `zstd` for compressed Codex logs. Quota finds `ocx` and `agy` automatically once they are installed.
 
-Download `Quota-<version>.zip` from the [latest release](https://github.com/yuhanwang14/Quota/releases/latest), unzip it, move Quota.app to /Applications and open it.
-
-To build from source instead, you also need the Swift 6.2 toolchain:
-
-```sh
-git clone https://github.com/yuhanwang14/Quota.git
-cd Quota
-./scripts/build-app.sh --release --install
-open /Applications/Quota.app
-```
+Download `Quota-<version>.dmg` from the [latest release](https://github.com/yuhanwang14/Quota/releases/latest). Open it, drag Quota into Applications, then open Quota.
 
 Launch at login requires the app to be in /Applications and is turned on in settings. ⌘, opens the settings page of the detail window.
-
-`build-app.sh` assembles and signs the app bundle in a temporary directory, then copies it to `build/Quota.app` and /Applications. iCloud-synced folders add Finder extended attributes to bundles inside the repository, and `codesign` refuses to sign those.
 
 ## Data sources
 
@@ -92,6 +81,19 @@ Amounts are API-equivalent costs that show the scale of usage. Subscriptions are
 | Contributing, agents and security | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) |
 
 Issues and feature requests go to [Issues](../../issues). Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## Build from source
+
+Developers who want to change Quota can build it from source. On top of the requirements in [Get started](#get-started), you need the Swift 6.2 toolchain.
+
+```sh
+git clone https://github.com/yuhanwang14/Quota.git
+cd Quota
+./scripts/build-app.sh --release --install
+open /Applications/Quota.app
+```
+
+`build-app.sh` assembles and signs the app bundle in a temporary directory, then copies it to `build/Quota.app` and /Applications. iCloud-synced folders add Finder extended attributes to bundles inside the repository, and `codesign` refuses to sign those.
 
 ## License
 

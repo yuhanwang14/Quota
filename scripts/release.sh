@@ -6,19 +6,54 @@ cd "$ROOT_DIR"
 
 STAGE_DIR=""
 NOTARY_TMP_DIR=""
-EXTRACT_DIR=""
+MOUNT_DIR=""
+DMG_ATTACHED=0
 cleanup() {
+    if [[ "$DMG_ATTACHED" -eq 1 ]]; then
+        hdiutil detach "$MOUNT_DIR" -force || true
+    fi
+    if [[ -n "$MOUNT_DIR" ]]; then
+        rmdir "$MOUNT_DIR" || true
+    fi
     if [[ -n "$STAGE_DIR" ]]; then
         rm -rf "$STAGE_DIR"
     fi
     if [[ -n "$NOTARY_TMP_DIR" ]]; then
         rm -rf "$NOTARY_TMP_DIR"
     fi
-    if [[ -n "$EXTRACT_DIR" ]]; then
-        rm -rf "$EXTRACT_DIR"
-    fi
 }
 trap cleanup EXIT
+
+notarize_file() {
+    local file_path="$1"
+    local file_name
+    file_name="$(basename "$file_path")"
+
+    local notary_exit=0
+    local notary_json=""
+    notary_json="$(xcrun notarytool submit "$file_path" --keychain-profile "$QUOTA_NOTARY_PROFILE" --wait --output-format json)" || notary_exit=$?
+
+    local notary_status=""
+    local submission_id=""
+    if [[ -n "$notary_json" ]]; then
+        notary_status="$(plutil -extract status raw -o - - <<< "$notary_json" 2>/dev/null || true)"
+        submission_id="$(plutil -extract id raw -o - - <<< "$notary_json" 2>/dev/null || true)"
+    fi
+
+    if [[ "$notary_exit" -ne 0 || "$notary_status" != "Accepted" ]]; then
+        echo "Error: notarization of $file_name failed (status: ${notary_status:-unknown}, id: ${submission_id:-unknown})" >&2
+        if [[ -n "$submission_id" ]]; then
+            echo "Submission ID: $submission_id" >&2
+            echo "Inspect log: xcrun notarytool log --keychain-profile \"$QUOTA_NOTARY_PROFILE\" \"$submission_id\"" >&2
+        fi
+        if [[ -n "$notary_json" ]]; then
+            echo "$notary_json" >&2
+        fi
+        exit 1
+    fi
+
+    echo "Notarization of $file_name accepted (submission ID: ${submission_id:-unknown})"
+}
 
 if [[ -n "$(git status --porcelain)" ]]; then
     echo "Error: working tree is not clean. Commit or stash changes before releasing." >&2
@@ -71,30 +106,8 @@ if [[ -n "${QUOTA_NOTARY_PROFILE:-}" ]]; then
     NOTARY_TMP_DIR="$(mktemp -d)"
     NOTARY_ZIP="$NOTARY_TMP_DIR/Quota.zip"
     ditto -c -k --sequesterRsrc --keepParent "$STAGED_APP" "$NOTARY_ZIP"
+    notarize_file "$NOTARY_ZIP"
 
-    NOTARY_EXIT=0
-    NOTARY_JSON="$(xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$QUOTA_NOTARY_PROFILE" --wait --output-format json)" || NOTARY_EXIT=$?
-
-    NOTARY_STATUS=""
-    SUBMISSION_ID=""
-    if [[ -n "$NOTARY_JSON" ]]; then
-        NOTARY_STATUS="$(plutil -extract status raw -o - - <<< "$NOTARY_JSON" 2>/dev/null || true)"
-        SUBMISSION_ID="$(plutil -extract id raw -o - - <<< "$NOTARY_JSON" 2>/dev/null || true)"
-    fi
-
-    if [[ "$NOTARY_EXIT" -ne 0 || "$NOTARY_STATUS" != "Accepted" ]]; then
-        echo "Error: notarization failed (status: ${NOTARY_STATUS:-unknown}, id: ${SUBMISSION_ID:-unknown})" >&2
-        if [[ -n "$SUBMISSION_ID" ]]; then
-            echo "Submission ID: $SUBMISSION_ID" >&2
-            echo "Inspect log: xcrun notarytool log --keychain-profile \"$QUOTA_NOTARY_PROFILE\" \"$SUBMISSION_ID\"" >&2
-        fi
-        if [[ -n "$NOTARY_JSON" ]]; then
-            echo "$NOTARY_JSON" >&2
-        fi
-        exit 1
-    fi
-
-    echo "Notarization accepted (submission ID: ${SUBMISSION_ID:-unknown})"
     xcrun stapler staple "$STAGED_APP"
     xcrun stapler validate "$STAGED_APP"
     spctl --assess --type execute --verbose=2 "$STAGED_APP"
@@ -103,33 +116,54 @@ else
     echo "Warning: staged Quota.app is signed but not notarized (QUOTA_NOTARY_PROFILE is not set)" >&2
 fi
 
-ARCHIVE_NAME="Quota-${VERSION}.zip"
-STAGED_ZIP="$STAGE_DIR/$ARCHIVE_NAME"
-ditto -c -k --sequesterRsrc --keepParent "$STAGED_APP" "$STAGED_ZIP"
+DMG_NAME="Quota-${VERSION}.dmg"
+DMG_CONTENTS_DIR="$STAGE_DIR/dmg-contents"
+STAGED_DMG="$STAGE_DIR/$DMG_NAME"
+mkdir "$DMG_CONTENTS_DIR"
+ditto "$STAGED_APP" "$DMG_CONTENTS_DIR/Quota.app"
+ln -s /Applications "$DMG_CONTENTS_DIR/Applications"
+hdiutil create -volname Quota -srcfolder "$DMG_CONTENTS_DIR" -format UDZO -ov "$STAGED_DMG"
+codesign --force --timestamp --sign "$IDENTITY" "$STAGED_DMG"
 
-EXTRACT_DIR="$(mktemp -d)"
-ditto -x -k "$STAGED_ZIP" "$EXTRACT_DIR"
-EXTRACTED_APP="$EXTRACT_DIR/Quota.app"
-codesign --verify --strict --verbose=2 "$EXTRACTED_APP"
 if [[ "$NOTARIZED" -eq 1 ]]; then
-    xcrun stapler validate "$EXTRACTED_APP"
-    spctl --assess --type execute --verbose=2 "$EXTRACTED_APP"
+    notarize_file "$STAGED_DMG"
+    xcrun stapler staple "$STAGED_DMG"
+    xcrun stapler validate "$STAGED_DMG"
 fi
 
+codesign --verify --strict --verbose=2 "$STAGED_DMG"
+
+MOUNT_DIR="$(mktemp -d)"
+hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$MOUNT_DIR" "$STAGED_DMG"
+DMG_ATTACHED=1
+MOUNTED_APP="$MOUNT_DIR/Quota.app"
+codesign --verify --strict --verbose=2 "$MOUNTED_APP"
+if [[ "$(readlink "$MOUNT_DIR/Applications")" != "/Applications" ]]; then
+    echo "Error: $DMG_NAME does not contain an Applications symlink to /Applications" >&2
+    exit 1
+fi
+if [[ "$NOTARIZED" -eq 1 ]]; then
+    spctl --assess --type open --context context:primary-signature --verbose=2 "$STAGED_DMG"
+    xcrun stapler validate "$MOUNTED_APP"
+    spctl --assess --type execute --verbose=2 "$MOUNTED_APP"
+fi
+hdiutil detach "$MOUNT_DIR"
+DMG_ATTACHED=0
+
 DIST_DIR="$ROOT_DIR/dist"
-ARCHIVE_PATH="$DIST_DIR/$ARCHIVE_NAME"
-SHA_NAME="${ARCHIVE_NAME}.sha256"
+DMG_PATH="$DIST_DIR/$DMG_NAME"
+SHA_NAME="${DMG_NAME}.sha256"
 SHA_PATH="$DIST_DIR/$SHA_NAME"
 
 mkdir -p "$DIST_DIR"
-rm -f "$ARCHIVE_PATH" "$SHA_PATH"
-cp "$STAGED_ZIP" "$ARCHIVE_PATH"
+rm -f "$DMG_PATH" "$SHA_PATH"
+cp "$STAGED_DMG" "$DMG_PATH"
 (
     cd "$DIST_DIR"
-    shasum -a 256 "$ARCHIVE_NAME" > "$SHA_NAME"
+    shasum -a 256 "$DMG_NAME" > "$SHA_NAME"
 )
 
 CHECKSUM="$(<"$SHA_PATH")"
-echo "Release archive: $ARCHIVE_PATH"
-echo "SHA-256 file:    $SHA_PATH"
-echo "Checksum:        $CHECKSUM"
+echo "Release DMG:  $DMG_PATH"
+echo "SHA-256 file: $SHA_PATH"
+echo "Checksum:     $CHECKSUM"

@@ -43,20 +43,9 @@
 
 需要 Apple silicon 上的 macOS 26（仅提供 arm64 构建）。读取 Codex 的压缩日志需要 Homebrew 的 `zstd`。ocx 和 agy 装好后 Quota 会自动找到。
 
-从[最新发布页](https://github.com/yuhanwang14/Quota/releases/latest)下载 `Quota-<version>.zip`，解压后把 Quota.app 移到 /Applications 并打开。
-
-如果要从源码编译，还需要 Swift 6.2 工具链：
-
-```sh
-git clone https://github.com/yuhanwang14/Quota.git
-cd Quota
-./scripts/build-app.sh --release --install
-open /Applications/Quota.app
-```
+从[最新发布页](https://github.com/yuhanwang14/Quota/releases/latest)下载 `Quota-<version>.dmg`。打开后把 Quota 拖进 Applications 文件夹，然后打开 Quota。
 
 开机启动要求应用位于 /Applications，在设置里打开。快捷键 ⌘, 打开详情窗口的设置页。
-
-`build-app.sh` 在系统临时目录里组装和签名应用包，再复制到 `build/Quota.app` 和 /Applications。仓库放在 iCloud 同步的目录里时，同步会给目录里的应用包挂上 Finder 扩展属性，`codesign` 遇到这些属性会拒绝签名。
 
 ## 数据来源
 
@@ -92,6 +81,19 @@ open /Applications/Quota.app
 | 参与开发、agent 规则和安全 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) |
 
 以上文档都是英文。问题和功能建议提交到 [Issues](../../issues)。安全问题请按 [SECURITY.md](SECURITY.md) 私下反馈。
+
+## 从源码构建
+
+想修改 Quota 的开发者可以从源码构建。除了[安装](#安装)里的要求，还需要 Swift 6.2 工具链。
+
+```sh
+git clone https://github.com/yuhanwang14/Quota.git
+cd Quota
+./scripts/build-app.sh --release --install
+open /Applications/Quota.app
+```
+
+`build-app.sh` 在系统临时目录里组装和签名应用包，再复制到 `build/Quota.app` 和 /Applications。仓库放在 iCloud 同步的目录里时，同步会给目录里的应用包挂上 Finder 扩展属性，`codesign` 遇到这些属性会拒绝签名。
 
 ## 许可证
 

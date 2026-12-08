@@ -15,6 +15,6 @@
 ## Contribute
 
 - [Contributing](../CONTRIBUTING.md) — local build, tests, the four pre-commit checks and pull request conventions.
-- [Releasing](releasing.md) — signing, notarizing and packaging a release archive for maintainers.
+- [Releasing](releasing.md) — signing, notarizing and packaging the release DMG for maintainers.
 - [Agent instructions](../AGENTS.md) — read-only rules, code style and verification steps for Codex, agy and Claude Code.
 - [Security](../SECURITY.md) — how to report a vulnerability privately.
