@@ -41,7 +41,7 @@ Violating any of these rules is a severe defect. `scripts/audit-readonly.sh` che
 ## Code style
 
 - Swift 6 language mode with strict concurrency and zero warnings. The deployment target is macOS 26.0. Avoid APIs that are only available in later versions.
-- Zero third-party dependencies. Do not install Homebrew packages. Builds and tests run without network access.
+- Zero third-party dependencies. Do not install Homebrew packages. Builds and tests run without network access. Release packaging runs the pinned dmgbuild through `uvx`, as described in [ADR 0017](docs/adr/0017-release-dmg-layout.md).
 - Decode JSON leniently. Fields are optional. Unknown providers and unknown fields do not cause errors. A parse failure in a single account or a single row does not affect other data.
 - Accumulate tokens and amounts with `SaturatingMath`. Before converting a Double to an integer, check that it is finite and in range.
 - Tests use synthetic data only. Fixtures go in `Tests/QuotaCoreTests/SyntheticFixtures/`. Do not change existing synthetic fixtures. Create a new fixture when you need one.

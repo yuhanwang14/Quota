@@ -60,6 +60,11 @@ if [[ -n "$(git status --porcelain)" ]]; then
     exit 1
 fi
 
+if ! command -v uvx > /dev/null 2>&1; then
+    echo "Error: uvx not found. Install uv (https://docs.astral.sh/uv/) so the release can run dmgbuild to lay out the DMG." >&2
+    exit 1
+fi
+
 VERSION_FILE="$ROOT_DIR/VERSION"
 if [[ ! -f "$VERSION_FILE" ]]; then
     echo "Error: VERSION file not found at $VERSION_FILE" >&2
@@ -117,12 +122,13 @@ else
 fi
 
 DMG_NAME="Quota-${VERSION}.dmg"
-DMG_CONTENTS_DIR="$STAGE_DIR/dmg-contents"
 STAGED_DMG="$STAGE_DIR/$DMG_NAME"
-mkdir "$DMG_CONTENTS_DIR"
-ditto "$STAGED_APP" "$DMG_CONTENTS_DIR/Quota.app"
-ln -s /Applications "$DMG_CONTENTS_DIR/Applications"
-hdiutil create -volname Quota -srcfolder "$DMG_CONTENTS_DIR" -format UDZO -ov "$STAGED_DMG"
+uvx --from dmgbuild==2.0.0 dmgbuild \
+    -s "$ROOT_DIR/scripts/dmg-settings.py" \
+    -D app="$STAGED_APP" \
+    -D volume_icon="$ROOT_DIR/Assets/AppIcon.icns" \
+    -D background="$ROOT_DIR/Assets/dmg/background.png" \
+    Quota "$STAGED_DMG"
 codesign --force --timestamp --sign "$IDENTITY" "$STAGED_DMG"
 
 if [[ "$NOTARIZED" -eq 1 ]]; then
@@ -142,6 +148,12 @@ if [[ "$(readlink "$MOUNT_DIR/Applications")" != "/Applications" ]]; then
     echo "Error: $DMG_NAME does not contain an Applications symlink to /Applications" >&2
     exit 1
 fi
+for LAYOUT_FILE in .DS_Store .background.tiff; do
+    if [[ ! -f "$MOUNT_DIR/$LAYOUT_FILE" ]]; then
+        echo "Error: $DMG_NAME does not contain $LAYOUT_FILE at the volume root" >&2
+        exit 1
+    fi
+done
 if [[ "$NOTARIZED" -eq 1 ]]; then
     spctl --assess --type open --context context:primary-signature --verbose=2 "$STAGED_DMG"
     xcrun stapler validate "$MOUNTED_APP"

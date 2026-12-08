@@ -18,3 +18,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0014](0014-menubar-panel-and-detail-ui-decisions.md) | Menu bar icon, panel rendering, and UI statistics display rules |
 | [0015](0015-detail-scroll-performance.md) | Detail page scroll performance |
 | [0016](0016-menubar-styles-model-card-and-app-icon.md) | Menu bar styles, hover cards, and the app icon |
+| [0017](0017-release-dmg-layout.md) | Release DMG layout with a pinned dmgbuild run through uvx |

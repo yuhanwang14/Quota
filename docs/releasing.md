@@ -1,12 +1,13 @@
 # Releasing Quota
 
-Quota ships as a Developer ID signed and notarized arm64 disk image (DMG) built on macOS 26. The DMG contains Quota.app and a symlink to /Applications, and both the app and the DMG are notarized and stapled.
+Quota ships as a Developer ID signed and notarized arm64 disk image (DMG) built on macOS 26. The DMG contains Quota.app and a symlink to /Applications, and both the app and the DMG are notarized and stapled. `scripts/release.sh` lays out the DMG window with dmgbuild 2.0.0 run through `uvx`, using `scripts/dmg-settings.py` and the background images in `Assets/dmg/`.
 
 ## Prerequisites
 
 - An Apple silicon Mac running macOS 26 with the Swift 6.2 toolchain.
 - A `Developer ID Application` certificate installed in your keychain.
 - An App Store Connect API key (`.p8`) for notarization.
+- [uv](https://docs.astral.sh/uv/), which provides the `uvx` command that runs the pinned dmgbuild.
 - The GitHub CLI (`gh`) authenticated with release permissions.
 
 ## One-time setup
