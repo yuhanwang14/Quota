@@ -1,0 +1,55 @@
+# Cost estimates
+
+The amounts Quota shows are API-equivalent costs, meaning what the same tokens would cost at each provider's official API list prices. Subscription accounts actually pay according to their plan. This figure is for comparing the scale of usage and the cost differences between models.
+
+## Price table
+
+The price table is `Sources/QuotaCore/Pricing/ModelPriceCatalog+Entries.swift`. `scripts/gen-price-catalog.py` generates it from the research data under `pricing/`. Each row is a `ModelPrice`.
+
+| Field | Meaning |
+| --- | --- |
+| `modelID` | Canonical model name, matching the output of `ModelCanonicalizer` |
+| `providerScope` | Set when the price applies to one provider only. For example, Grok Composer 2.5 Fast applies only to cursor |
+| `inputPerMTok`, `cachedInputPerMTok`, `cacheWritePerMTok`, `outputPerMTok` | Price in US dollars per million tokens |
+| `longContextThresholdTokens` and `longContext*` | Long-context tier. When the input of a single request exceeds the threshold, the whole request is priced at the long-context rate. When `longContextInclusive` is true, input equal to the threshold also counts |
+| `effectiveFrom`, `effectiveTo` | The period in which the price applies, used to handle expiring promotional prices and retired models |
+
+`ModelPriceCatalog.price(for:provider:onDay:)` looks up a price by canonical name, provider and the date of the usage. `ModelPriceCatalog.version` is the price table version. It is written into the cache, and when the version changes, the costs in the cache are recalculated.
+
+## Method per source
+
+| Source | Pricing granularity | Long-context tiers |
+| --- | --- | --- |
+| ocx proxy | Uses the amount from ocx first. Missing amounts are supplemented per day per model | No tiers. Only aggregate totals are known |
+| Antigravity | Each step at that day's price | Tiered |
+| Native Codex | Each turn at that day's price | Tiered |
+| Claude Code | Total volume per model | No tiers |
+
+### ocx
+
+ocx computes an amount itself for the requests it can price, and Quota reuses that amount wherever it can.
+
+1. At every layer (summary, daily, daily per model, model, provider, app, account pool), the amount is stored unchanged as the native amount. Quota never rewrites it. Negative and non-finite values are treated as anomalies. The layer is marked as anomalous and its tokens count as unpriced.
+2. The smallest unit for supplements is a single model on a single day. A row gets a supplement at that day's price when its native amount is missing, it has an input and output split, the price table has a price for it, and it is not a free model. Rows whose native amount is explicitly 0 stay at 0.
+3. The estimate at each layer equals that layer's native amount plus the supplements of all per-day per-model rows within that layer's scope. When a model-level row has more tokens than the sum of its days, the difference is supplemented on the last day at that day's price.
+4. When filtering by 7 days, 30 days or a date, the summary, models and providers are all summed again from the daily data that remains, so the amounts agree across layers.
+5. The calculation is idempotent. Calculating a cached report again gives the same result. The algorithm has a version number. When the version changes, Quota recalculates from the native amounts in the cache.
+
+DeepSeek shows 实付 (Actual Spend), which equals the sum of the native amounts of DeepSeek rows and never exceeds the estimate.
+
+### Claude Code
+
+Each model is priced on its total volume, and the cost is then allocated to days in proportion to the daily non-cached tokens. See [data-sources.md](data-sources.md).
+
+## Unpriced and free
+
+- Models without a public API price count as unpriced tokens, and the UI shows — for their amount. These currently include codex-auto-review, auto-intelligence, gpt-reserve and gpt-live.
+- The opencode-free provider and models whose names end in `-free` are treated as free, with an amount of 0.
+- Rows that have only total tokens and no input and output split are not priced. All of their tokens count as unpriced.
+
+## Updating prices
+
+1. Confirm the official prices through web research and write them into `pricing/sol-pricing.json`. Models used only for old history go in `pricing/sol-pricing-codex.json`. Follow the format of the existing entries. Write each price change as a separate entry with its effective date.
+2. Put special cases that need date ranges, aliases or product prices in `scripts/gen-price-catalog.py`, and record the reason in docs/adr/.
+3. Run `python3 scripts/gen-price-catalog.py`, and change `ModelPriceCatalog.version` in the generator to a new version number.
+4. Run all the checks in AGENTS.md, and use `--dump-snapshot` to confirm that the cost changes match your expectations.

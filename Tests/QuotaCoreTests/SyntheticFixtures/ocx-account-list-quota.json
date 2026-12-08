@@ -1,0 +1,194 @@
+{
+  "accounts": [
+    {
+      "provider": "openai",
+      "type": "codex",
+      "id": "__main__",
+      "slotKind": "native-main",
+      "label": "prolite",
+      "plan": "prolite",
+      "active": false,
+      "needsReauth": false,
+      "health": "Healthy",
+      "creditsAfterLimit": false,
+      "priority": 1,
+      "autoSwitchThresholdOverride": 80,
+      "paused": false,
+      "quota": {
+        "weeklyPercent": 42,
+        "weeklyResetAt": 1700500000
+      },
+      "email": "a***1@example.com"
+    },
+    {
+      "provider": "openai",
+      "type": "codex",
+      "id": "chatgpt-1",
+      "slotKind": "pool",
+      "label": "DemoPool",
+      "plan": "prolite",
+      "active": true,
+      "needsReauth": false,
+      "health": "Healthy",
+      "creditsAfterLimit": false,
+      "priority": 2,
+      "autoSwitchThresholdOverride": null,
+      "paused": false,
+      "quota": {
+        "weeklyPercent": 15,
+        "weeklyResetAt": 1700510000
+      },
+      "email": "b***2@example.com"
+    },
+    {
+      "provider": "openai",
+      "type": "codex",
+      "id": "chatgpt-2",
+      "slotKind": "pool",
+      "label": "prolite",
+      "plan": "prolite",
+      "active": false,
+      "needsReauth": false,
+      "health": "Healthy",
+      "creditsAfterLimit": false,
+      "priority": 0,
+      "autoSwitchThresholdOverride": null,
+      "paused": false,
+      "quota": {
+        "weeklyPercent": 25,
+        "weeklyResetAt": 1700520000
+      },
+      "email": "c***3@example.com"
+    },
+    {
+      "provider": "anthropic",
+      "type": "oauth",
+      "id": "00000000000000000000000000000003",
+      "label": "d***4@example.com",
+      "active": true,
+      "health": "Healthy",
+      "autoSwitchThresholdOverride": null,
+      "plan": "max_5x",
+      "quota": {
+        "fiveHourPercent": 12,
+        "fiveHourResetAt": 1700018000000,
+        "weeklyPercent": 34,
+        "weeklyResetAt": 1700400000000,
+        "displayWindows": [
+          {
+            "label": "Fable",
+            "scope": "model",
+            "percent": 0,
+            "resetAt": 1700400000000,
+            "weeklyAllowancePercent": 50
+          }
+        ],
+        "updatedAt": 1700000000123
+      },
+      "quotaUnavailable": false
+    },
+    {
+      "provider": "anthropic2",
+      "type": "oauth",
+      "id": "00000000000000000000000000000004",
+      "label": "e***5@example.com",
+      "active": true,
+      "health": "Healthy",
+      "autoSwitchThresholdOverride": null,
+      "plan": "default_claude_ai",
+      "quota": {
+        "fiveHourPercent": 28,
+        "fiveHourResetAt": 1700016000000,
+        "weeklyPercent": 22,
+        "weeklyResetAt": 1700400000000,
+        "updatedAt": 1700000000456
+      },
+      "quotaUnavailable": false
+    },
+    {
+      "provider": "anthropic2",
+      "type": "oauth",
+      "id": "00000000000000000000000000000005",
+      "label": "f***6@example.com",
+      "active": false,
+      "health": "Healthy",
+      "autoSwitchThresholdOverride": null,
+      "plan": "default_raven",
+      "quota": {
+        "fiveHourPercent": 0,
+        "weeklyPercent": 64,
+        "weeklyResetAt": 1700420000000,
+        "updatedAt": 1700000000789
+      },
+      "quotaUnavailable": false
+    },
+    {
+      "provider": "cursor",
+      "type": "oauth",
+      "id": "00000000000000000000000000000006",
+      "label": "Account 1",
+      "active": true,
+      "health": "Healthy",
+      "plan": null,
+      "quota": {
+        "monthlyPercent": 72.345,
+        "monthlyResetAt": 1701200000000,
+        "customWindows": [
+          {
+            "label": "First-party models",
+            "percent": 60,
+            "resetAt": 1701200000000
+          },
+          {
+            "label": "API usage",
+            "percent": 35,
+            "resetAt": 1701200000000
+          }
+        ],
+        "updatedAt": 1700000000900
+      },
+      "quotaUnavailable": false
+    },
+    {
+      "provider": "deepseek",
+      "type": "api-key",
+      "id": "00000000000000000000000000000007",
+      "label": "sk-0****0000",
+      "masked": "sk-0****0000",
+      "active": true,
+      "paused": false,
+      "quotaMode": "probe",
+      "quota": {
+        "updatedAt": 1700000001000,
+        "customWindows": [
+          {
+            "label": "API balance ($0.00)",
+            "percent": 0
+          }
+        ]
+      },
+      "quotaUnavailable": false,
+      "quotaReadAt": 1700000001000
+    },
+    {
+      "provider": "zai",
+      "type": "api-key",
+      "id": "00000000000000000000000000000008",
+      "label": "sk-0****0000",
+      "masked": "sk-0****0000",
+      "active": true,
+      "paused": false,
+      "quotaMode": "probe",
+      "quota": {
+        "updatedAt": 1700000001100,
+        "fiveHourPercent": 20,
+        "fiveHourResetAt": 1700015000000,
+        "weeklyPercent": 80,
+        "weeklyResetAt": 1700300000000
+      },
+      "quotaUnavailable": false,
+      "quotaReadAt": 1700000001100
+    }
+  ],
+  "notes": []
+}

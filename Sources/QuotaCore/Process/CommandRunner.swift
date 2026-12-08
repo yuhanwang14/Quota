@@ -1,0 +1,673 @@
+import Darwin
+import Foundation
+
+public struct ProcessOutput: Sendable {
+    public let exitCode: Int32
+    public let stdout: Data
+    public let stderr: Data
+    public let durationMs: Int
+}
+
+public enum WhitelistedInvocation: Sendable {
+    case ocxAccountList(refresh: Bool)
+    case ocxUsage(range: UsageRange, surface: UsageSurface)
+    case agyUsage
+
+    public var tool: ManagedTool {
+        switch self {
+        case .ocxAccountList, .ocxUsage:
+            return .ocx
+        case .agyUsage:
+            return .agy
+        }
+    }
+
+    public var arguments: [String] {
+        switch self {
+        case .ocxAccountList(let refresh):
+            var args = ["account", "list", "--quota", "--json"]
+            if refresh {
+                args.append("--refresh")
+            }
+            return args
+        case .ocxUsage(let range, let surface):
+            return ["usage", "--range", range.rawValue, "--surface", surface.rawValue, "--json"]
+        case .agyUsage:
+            return ["usage", "--json"]
+        }
+    }
+
+    public var timeoutSeconds: Int {
+        switch self {
+        case .ocxAccountList(let refresh):
+            return refresh ? 20 : 8
+        case .ocxUsage:
+            return 8
+        case .agyUsage:
+            return 12
+        }
+    }
+}
+
+enum ProcessExecutorError: Error, Equatable {
+    case launchFailed(errno: Int32, description: String)
+    case timedOut(seconds: Int)
+    case cancelled
+}
+
+private final class ActiveIOTracker: @unchecked Sendable {
+    static let shared = ActiveIOTracker()
+    private let lock = NSLock()
+    private var count = 0
+
+    func increment() {
+        lock.withLock { count += 1 }
+    }
+
+    func decrement() {
+        lock.withLock { count = max(0, count - 1) }
+    }
+
+    var activeCount: Int {
+        lock.withLock { count }
+    }
+}
+
+private final class PipeStreamCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private let fd: Int32
+    private let queue: DispatchQueue
+    private let ioGroup: DispatchGroup
+    private var source: DispatchSourceRead?
+    private var buffer = Data()
+    private var stopped = false
+
+    init(fd: Int32, label: String, ioGroup: DispatchGroup) {
+        self.fd = fd
+        self.queue = DispatchQueue(label: label)
+        self.ioGroup = ioGroup
+    }
+
+    func start() {
+        ActiveIOTracker.shared.increment()
+        ioGroup.enter()
+
+        let flags = fcntl(fd, F_GETFL, 0)
+        if flags >= 0 {
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+        }
+
+        let readSource = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        readSource.setEventHandler { [weak self] in
+            self?.drainAvailable()
+        }
+        readSource.setCancelHandler { [weak self] in
+            guard let self else { return }
+            Darwin.close(self.fd)
+            self.lock.withLock {
+                self.source = nil
+            }
+            ActiveIOTracker.shared.decrement()
+            self.ioGroup.leave()
+        }
+
+        lock.withLock {
+            if stopped {
+                readSource.cancel()
+            } else {
+                self.source = readSource
+                readSource.resume()
+            }
+        }
+    }
+
+    func stop() {
+        let toCancel: DispatchSourceRead? = lock.withLock {
+            guard !stopped else { return nil }
+            stopped = true
+            let s = source
+            return s
+        }
+        toCancel?.cancel()
+    }
+
+    func readData() -> Data {
+        lock.withLock { buffer }
+    }
+
+    private func drainAvailable() {
+        var chunk = [UInt8](repeating: 0, count: 16_384)
+        while true {
+            let bytesRead = chunk.withUnsafeMutableBytes { rawBuf -> Int in
+                guard let ptr = rawBuf.baseAddress else { return -1 }
+                return Darwin.read(fd, ptr, rawBuf.count)
+            }
+            if bytesRead > 0 {
+                lock.withLock {
+                    buffer.append(chunk, count: bytesRead)
+                }
+            } else if bytesRead == 0 {
+                stop()
+                break
+            } else {
+                let err = errno
+                if err == EINTR {
+                    continue
+                }
+                if err == EAGAIN || err == EWOULDBLOCK {
+                    break
+                }
+                stop()
+                break
+            }
+        }
+    }
+}
+
+private final class ProcessRunState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<ProcessOutput, Error>?
+    private var pendingResult: Result<ProcessOutput, Error>?
+    private var completed = false
+    private var timeoutTask: Task<Void, Never>?
+    private var escalationTask: Task<Void, Never>?
+    private var terminationInitiated = false
+    private var processGroupGone = false
+
+    func setContinuation(_ cont: CheckedContinuation<ProcessOutput, Error>) {
+        let immediate: Result<ProcessOutput, Error>? = lock.withLock {
+            if let pending = pendingResult {
+                pendingResult = nil
+                completed = true
+                return pending
+            }
+            continuation = cont
+            return nil
+        }
+        if let immediate {
+            cont.resume(with: immediate)
+        }
+    }
+
+    func setTimeoutTask(_ task: Task<Void, Never>) {
+        let shouldCancel = lock.withLock {
+            if completed || pendingResult != nil {
+                return true
+            }
+            timeoutTask = task
+            return false
+        }
+        if shouldCancel {
+            task.cancel()
+        }
+    }
+
+    func finish(with result: Result<ProcessOutput, Error>) -> (continuation: CheckedContinuation<ProcessOutput, Error>?, claimed: Bool) {
+        lock.withLock {
+            guard !completed, pendingResult == nil else {
+                return (nil, false)
+            }
+            timeoutTask?.cancel()
+            timeoutTask = nil
+            if let cont = continuation {
+                continuation = nil
+                completed = true
+                return (cont, true)
+            } else {
+                pendingResult = result
+                return (nil, true)
+            }
+        }
+    }
+
+    func beginTerminationIfNeeded() -> Bool {
+        lock.withLock {
+            guard !processGroupGone, !terminationInitiated else {
+                return false
+            }
+            terminationInitiated = true
+            return true
+        }
+    }
+
+    func setEscalationTask(_ task: Task<Void, Never>) {
+        let shouldCancel = lock.withLock {
+            if processGroupGone {
+                return true
+            }
+            escalationTask = task
+            return false
+        }
+        if shouldCancel {
+            task.cancel()
+        }
+    }
+
+    func markProcessGroupGone() {
+        let taskToCancel: Task<Void, Never>? = lock.withLock {
+            processGroupGone = true
+            let t = escalationTask
+            escalationTask = nil
+            return t
+        }
+        taskToCancel?.cancel()
+    }
+
+    func isProcessGroupGone() -> Bool {
+        lock.withLock { processGroupGone }
+    }
+}
+
+enum ProcessExecutor {
+    static var activePipeReaderCount: Int {
+        ActiveIOTracker.shared.activeCount
+    }
+
+    private static func ensureDescriptorAboveStderr(_ fd: inout Int32) -> Int32? {
+        guard fd >= 0 else { return EBADF }
+        if fd > STDERR_FILENO {
+            let flags = Darwin.fcntl(fd, F_GETFD, 0)
+            guard flags >= 0, Darwin.fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0 else {
+                return errno != 0 ? errno : EBADF
+            }
+            return nil
+        }
+        let lifted = Darwin.fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1)
+        let err = errno
+        Darwin.close(fd)
+        fd = lifted
+        if lifted <= STDERR_FILENO {
+            return err != 0 ? err : EBADF
+        }
+        return nil
+    }
+
+    static func run(
+        executablePath: String,
+        arguments: [String],
+        environment: [String: String],
+        timeoutSeconds: Int,
+        timeoutGraceNanoseconds: UInt64? = nil,
+        postExitReadMaxWaitSeconds: TimeInterval = 1.5
+    ) async throws -> ProcessOutput {
+        if Task.isCancelled {
+            throw ProcessExecutorError.cancelled
+        }
+
+        let startNanos = DispatchTime.now().uptimeNanoseconds
+
+        var stdoutFDs: [Int32] = [-1, -1]
+        var stderrFDs: [Int32] = [-1, -1]
+        defer {
+            for fd in stdoutFDs where fd >= 0 { Darwin.close(fd) }
+            for fd in stderrFDs where fd >= 0 { Darwin.close(fd) }
+        }
+
+        guard Darwin.pipe(&stdoutFDs) == 0 else {
+            let err = errno
+            throw ProcessExecutorError.launchFailed(errno: err, description: String(cString: strerror(err)))
+        }
+        guard Darwin.pipe(&stderrFDs) == 0 else {
+            let err = errno
+            throw ProcessExecutorError.launchFailed(errno: err, description: String(cString: strerror(err)))
+        }
+
+        if let err = ensureDescriptorAboveStderr(&stdoutFDs[0]) ??
+            ensureDescriptorAboveStderr(&stdoutFDs[1]) ??
+            ensureDescriptorAboveStderr(&stderrFDs[0]) ??
+            ensureDescriptorAboveStderr(&stderrFDs[1]) {
+            throw ProcessExecutorError.launchFailed(errno: err, description: String(cString: strerror(err)))
+        }
+
+        var fileActions: posix_spawn_file_actions_t?
+        let initActionsRC = posix_spawn_file_actions_init(&fileActions)
+        guard initActionsRC == 0 else {
+            throw ProcessExecutorError.launchFailed(errno: initActionsRC, description: String(cString: strerror(initActionsRC)))
+        }
+        defer { _ = posix_spawn_file_actions_destroy(&fileActions) }
+
+        let fileActionChecks: [Int32] = [
+            posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0),
+            posix_spawn_file_actions_adddup2(&fileActions, stdoutFDs[1], STDOUT_FILENO),
+            posix_spawn_file_actions_adddup2(&fileActions, stderrFDs[1], STDERR_FILENO),
+            posix_spawn_file_actions_addclose(&fileActions, stdoutFDs[0]),
+            posix_spawn_file_actions_addclose(&fileActions, stdoutFDs[1]),
+            posix_spawn_file_actions_addclose(&fileActions, stderrFDs[0]),
+            posix_spawn_file_actions_addclose(&fileActions, stderrFDs[1]),
+        ]
+        if let failingRC = fileActionChecks.first(where: { $0 != 0 }) {
+            throw ProcessExecutorError.launchFailed(errno: failingRC, description: String(cString: strerror(failingRC)))
+        }
+
+        var attr: posix_spawnattr_t?
+        let initAttrRC = posix_spawnattr_init(&attr)
+        guard initAttrRC == 0 else {
+            throw ProcessExecutorError.launchFailed(errno: initAttrRC, description: String(cString: strerror(initAttrRC)))
+        }
+        defer { _ = posix_spawnattr_destroy(&attr) }
+
+        let spawnFlags = Int16(POSIX_SPAWN_SETPGROUP) | Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)
+        let attrChecks: [Int32] = [
+            posix_spawnattr_setflags(&attr, spawnFlags),
+            posix_spawnattr_setpgroup(&attr, 0),
+        ]
+        if let failingRC = attrChecks.first(where: { $0 != 0 }) {
+            throw ProcessExecutorError.launchFailed(errno: failingRC, description: String(cString: strerror(failingRC)))
+        }
+
+        let argvStrings = [executablePath] + arguments
+        var cArgv: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) } + [nil]
+        defer {
+            for ptr in cArgv { free(ptr) }
+        }
+        guard !cArgv.dropLast().contains(where: { $0 == nil }) else {
+            throw ProcessExecutorError.launchFailed(errno: ENOMEM, description: String(cString: strerror(ENOMEM)))
+        }
+
+        let envStrings = environment.map { "\($0.key)=\($0.value)" }
+        var cEnv: [UnsafeMutablePointer<CChar>?] = envStrings.map { strdup($0) } + [nil]
+        defer {
+            for ptr in cEnv { free(ptr) }
+        }
+        guard !cEnv.dropLast().contains(where: { $0 == nil }) else {
+            throw ProcessExecutorError.launchFailed(errno: ENOMEM, description: String(cString: strerror(ENOMEM)))
+        }
+
+        var spawnedPid: pid_t = 0
+        let spawnRC = posix_spawn(&spawnedPid, executablePath, &fileActions, &attr, &cArgv, &cEnv)
+
+        Darwin.close(stdoutFDs[1])
+        stdoutFDs[1] = -1
+        Darwin.close(stderrFDs[1])
+        stderrFDs[1] = -1
+
+        guard spawnRC == 0, spawnedPid > 0 else {
+            let errNo = spawnRC != 0 ? spawnRC : ECHILD
+            throw ProcessExecutorError.launchFailed(errno: errNo, description: String(cString: strerror(errNo)))
+        }
+        let pid = spawnedPid
+
+        let stdoutReadFD = stdoutFDs[0]
+        stdoutFDs[0] = -1
+        let stderrReadFD = stderrFDs[0]
+        stderrFDs[0] = -1
+
+        let ioGroup = DispatchGroup()
+        let stdoutCollector = PipeStreamCollector(
+            fd: stdoutReadFD,
+            label: "com.yuhanwang.quota.stdout-\(pid)",
+            ioGroup: ioGroup
+        )
+        let stderrCollector = PipeStreamCollector(
+            fd: stderrReadFD,
+            label: "com.yuhanwang.quota.stderr-\(pid)",
+            ioGroup: ioGroup
+        )
+        stdoutCollector.start()
+        stderrCollector.start()
+
+        let state = ProcessRunState()
+
+        let waitQueue = DispatchQueue(label: "com.yuhanwang.quota.process-wait-\(pid)")
+        waitQueue.async {
+            var status: Int32 = 0
+            while true {
+                let waited = Darwin.waitpid(pid, &status, 0)
+                if waited == pid {
+                    break
+                }
+                if waited < 0 && errno == EINTR {
+                    continue
+                }
+                break
+            }
+
+            if kill(-pid, 0) == -1 && errno == ESRCH {
+                state.markProcessGroupGone()
+            }
+
+            _ = ioGroup.wait(timeout: .now() + postExitReadMaxWaitSeconds)
+            stdoutCollector.stop()
+            stderrCollector.stop()
+
+            let exitCode = decodeExitStatus(status)
+            let endNanos = DispatchTime.now().uptimeNanoseconds
+            let durationMs = Int((endNanos - startNanos) / 1_000_000)
+            let output = ProcessOutput(
+                exitCode: exitCode,
+                stdout: stdoutCollector.readData(),
+                stderr: stderrCollector.readData(),
+                durationMs: durationMs
+            )
+
+            let outcome = state.finish(with: .success(output))
+            outcome.continuation?.resume(returning: output)
+        }
+
+        let timeoutDurationNs = timeoutGraceNanoseconds ?? UInt64(max(0, timeoutSeconds)) * 1_000_000_000
+
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                state.setContinuation(continuation)
+
+                let timeoutTask = Task {
+                    do {
+                        try await Task.sleep(nanoseconds: timeoutDurationNs)
+                    } catch {
+                        return
+                    }
+                    let outcome = state.finish(with: .failure(ProcessExecutorError.timedOut(seconds: timeoutSeconds)))
+                    if outcome.claimed {
+                        terminateProcessGroup(
+                            pid: pid,
+                            state: state,
+                            stdoutCollector: stdoutCollector,
+                            stderrCollector: stderrCollector
+                        )
+                    }
+                    outcome.continuation?.resume(throwing: ProcessExecutorError.timedOut(seconds: timeoutSeconds))
+                }
+                state.setTimeoutTask(timeoutTask)
+            }
+        } onCancel: {
+            let outcome = state.finish(with: .failure(ProcessExecutorError.cancelled))
+            if outcome.claimed {
+                terminateProcessGroup(
+                    pid: pid,
+                    state: state,
+                    stdoutCollector: stdoutCollector,
+                    stderrCollector: stderrCollector
+                )
+            }
+            outcome.continuation?.resume(throwing: ProcessExecutorError.cancelled)
+        }
+    }
+
+    private static func terminateProcessGroup(
+        pid: pid_t,
+        state: ProcessRunState,
+        stdoutCollector: PipeStreamCollector,
+        stderrCollector: PipeStreamCollector
+    ) {
+        guard pid > 0, state.beginTerminationIfNeeded() else { return }
+
+        _ = kill(-pid, SIGTERM)
+
+        let escalation = Task.detached {
+            do {
+                try await Task.sleep(for: .seconds(1))
+            } catch {
+                stdoutCollector.stop()
+                stderrCollector.stop()
+                return
+            }
+            if !state.isProcessGroupGone() && kill(-pid, 0) == 0 {
+                _ = kill(-pid, SIGKILL)
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+            stdoutCollector.stop()
+            stderrCollector.stop()
+        }
+        state.setEscalationTask(escalation)
+    }
+
+    private static func decodeExitStatus(_ status: Int32) -> Int32 {
+        let low7 = status & 0x7F
+        if low7 == 0 {
+            return (status >> 8) & 0xFF
+        }
+        if low7 != 0x7F {
+            return 128 + low7
+        }
+        return status
+    }
+}
+
+public actor CommandRunner {
+    let locator: ToolLocator
+    private var customOcxPath: String?
+    private var customAgyPath: String?
+
+    public init(
+        locator: ToolLocator = ToolLocator(),
+        customOcxPath: String? = nil,
+        customAgyPath: String? = nil
+    ) {
+        self.locator = locator
+        self.customOcxPath = ToolLocator.validateExecutablePath(customOcxPath, for: .ocx)
+        self.customAgyPath = ToolLocator.validateExecutablePath(customAgyPath, for: .agy)
+    }
+
+    public func updateCustomPaths(ocxPath: String?, agyPath: String?) async {
+        let validOcx = ToolLocator.validateExecutablePath(ocxPath, for: .ocx)
+        let validAgy = ToolLocator.validateExecutablePath(agyPath, for: .agy)
+        if validOcx != customOcxPath {
+            customOcxPath = validOcx
+            await locator.invalidate(.ocx)
+        }
+        if validAgy != customAgyPath {
+            customAgyPath = validAgy
+            await locator.invalidate(.agy)
+        }
+    }
+
+    public func discoveryInfo(for tool: ManagedTool) async -> ToolDiscoveryInfo {
+        let custom = customPath(for: tool)
+        if let existing = await locator.currentInfo(tool) {
+            return existing
+        }
+        return await locator.resolveWithInfo(tool, customPath: custom)
+    }
+
+    public func redetectTool(_ tool: ManagedTool) async -> ToolDiscoveryInfo {
+        await locator.redetect(tool, customPath: customPath(for: tool))
+    }
+
+    public func run(_ invocation: WhitelistedInvocation) async throws -> ProcessOutput {
+        if Task.isCancelled {
+            throw SourceError.nonZeroExit(code: -1, summary: "cancelled")
+        }
+
+        let tool = invocation.tool
+        let custom = customPath(for: tool)
+
+        guard let firstPath = await locator.resolve(tool, customPath: custom) else {
+            throw SourceError.binaryNotFound(tool: tool.rawValue)
+        }
+
+        do {
+            return try await executeOnce(path: firstPath, invocation: invocation)
+        } catch let err as ProcessExecutorError {
+            if case .launchFailed(let errNo, _) = err, errNo == ENOENT {
+                await locator.invalidate(tool)
+                guard let retryPath = await locator.resolve(tool, customPath: custom) else {
+                    throw SourceError.binaryNotFound(tool: tool.rawValue)
+                }
+                return try await executeWithMappedErrors(path: retryPath, invocation: invocation)
+            }
+            throw mapExecutorError(err, tool: tool)
+        } catch is RetryableMissingBinaryError {
+            await locator.invalidate(tool)
+            guard let retryPath = await locator.resolve(tool, customPath: custom) else {
+                throw SourceError.binaryNotFound(tool: tool.rawValue)
+            }
+            return try await executeWithMappedErrors(path: retryPath, invocation: invocation)
+        }
+    }
+
+    private struct RetryableMissingBinaryError: Error {}
+
+    private func executeOnce(path: String, invocation: WhitelistedInvocation) async throws -> ProcessOutput {
+        guard let validatedPath = ToolLocator.validateExecutablePath(path, for: invocation.tool) else {
+            throw SourceError.binaryNotFound(tool: invocation.tool.rawValue)
+        }
+        let env = Self.buildEnvironment(forExecutablePath: validatedPath)
+        let output = try await ProcessExecutor.run(
+            executablePath: validatedPath,
+            arguments: invocation.arguments,
+            environment: env,
+            timeoutSeconds: invocation.timeoutSeconds
+        )
+        if output.exitCode == 127 {
+            throw RetryableMissingBinaryError()
+        }
+        return output
+    }
+
+    private func executeWithMappedErrors(path: String, invocation: WhitelistedInvocation) async throws -> ProcessOutput {
+        do {
+            return try await executeOnce(path: path, invocation: invocation)
+        } catch let err as ProcessExecutorError {
+            throw mapExecutorError(err, tool: invocation.tool)
+        } catch is RetryableMissingBinaryError {
+            throw SourceError.binaryNotFound(tool: invocation.tool.rawValue)
+        }
+    }
+
+    private func mapExecutorError(_ error: ProcessExecutorError, tool: ManagedTool) -> SourceError {
+        switch error {
+        case .launchFailed(let errNo, let desc):
+            if errNo == ENOENT {
+                return .binaryNotFound(tool: tool.rawValue)
+            }
+            return .nonZeroExit(code: errNo, summary: TextSanitizer.sanitizeErrorSummary(desc))
+        case .timedOut(let seconds):
+            return .timeout(seconds: seconds)
+        case .cancelled:
+            return .nonZeroExit(code: -1, summary: "cancelled")
+        }
+    }
+
+    private func customPath(for tool: ManagedTool) -> String? {
+        switch tool {
+        case .ocx: return customOcxPath
+        case .agy: return customAgyPath
+        default: return nil
+        }
+    }
+
+    public static func buildEnvironment(forExecutablePath executablePath: String) -> [String: String] {
+        let fileURL = URL(fileURLWithPath: executablePath)
+        let directParent = fileURL.deletingLastPathComponent().path
+        let realParent = fileURL.resolvingSymlinksInPath().deletingLastPathComponent().path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+
+        var pathComponents: [String] = []
+        for dir in [directParent, realParent, "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"] {
+            if !dir.isEmpty && !pathComponents.contains(dir) {
+                pathComponents.append(dir)
+            }
+        }
+
+        var env: [String: String] = [
+            "HOME": home,
+            "PATH": pathComponents.joined(separator: ":"),
+            "TERM": "dumb",
+            "NO_COLOR": "1"
+        ]
+        if let lang = ProcessInfo.processInfo.environment["LANG"] {
+            env["LANG"] = lang
+        }
+        return env
+    }
+}

@@ -1,0 +1,13 @@
+.build/
+build/
+dist/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+.DS_Store
+__pycache__/
+xcuserdata/
+*.xcresult/
+.env
+.env.local
+/snapshot.json

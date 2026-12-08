@@ -1,0 +1,100 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quota-lockup-dark.png">
+    <img src="docs/assets/quota-lockup.png" alt="Quota" width="300">
+  </picture>
+</p>
+
+<p align="center">
+  只读的 macOS 菜单栏应用，把你用的所有 AI 编程工具的额度、token 用量和等价 API 费用放在一个地方看。
+</p>
+
+<p align="center">
+  <img alt="macOS 26" src="https://img.shields.io/badge/macOS-26-17191C?style=flat-square">
+  <img alt="Swift 6.2" src="https://img.shields.io/badge/Swift-6.2-F05138?style=flat-square">
+  <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/licence-MIT-1768E5?style=flat-square"></a>
+  <img alt="只读访问数据" src="https://img.shields.io/badge/data%20access-read--only-2F7D4C?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="#安装"><b>安装</b></a> ·
+  <a href="docs/README.md"><b>文档</b></a> ·
+  <a href="CONTRIBUTING.md"><b>参与开发</b></a> ·
+  <a href="README.md"><b>English</b></a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/overview.png" alt="菜单栏的三种样式，旁边是 Claude Opus 5.5 的悬停卡片，显示总 token、API 估算、请求数和各来源明细" width="100%">
+</p>
+
+<p align="center"><sub>截图里是示例数据。</sub></p>
+
+数据来自 opencodex（ocx）代理下的全部账号、Antigravity（agy）、Codex 原生历史、Claude Code 历史和 Grok Build（Cursor）。Quota 是个人项目，按现状提供。文档默认是英文，这份是 README 的中文版。
+
+## 功能
+
+- **菜单栏。**显示 Claude、GPT、Gemini 三家关注账号的剩余额度，按套餐容量加权，例如一个 Claude Max 账号按五个 Pro 算。有三种样式：三色圆环加平均值、圆环里直接写每家的数字、和应用图标一样的分段圆环加今天的 token 总量。有账号快用完时出现彩色圆点。
+- **面板。**点击图标后从菜单栏垂下，使用 Liquid Glass 毛玻璃材质。额度页按 Codex、Claude、Antigravity 等分组列出每个账号的 5 小时、周、月额度和重置时间，顶部一行是今天的请求数、token 和费用。用量页有今日、7 天、30 天、全部四个范围，30 天的趋势图叠加 7 日均线。全部范围默认是 GitHub 风格的日历热力图，可以切换成按周的柱状图并叠加 4 周均线，柱子顶上标总量。
+- **详情窗口。**总览汇总全部来源，包括指标卡（请求数、Token 总数、API 估算、缓存命中）、统计条、每日活动，以及可排序、可搜索的明细表（模型、提供方、账号池、应用）。每个来源有自己的页面，用同一个模板。还有数据源诊断和设置。
+- **模型合并。**同一个模型在不同账号池和提供方下的用量合并成一行，例如两个 Anthropic 账号池里的 Claude Opus 5.5。token 用 K、M、B 单位显示。
+- **悬停卡片。**所有悬停提示都是跟着鼠标走的毛玻璃卡片。鼠标停在模型上会弹出各来源的次数、token 和费用。
+
+## 安装
+
+需要 Apple silicon 上的 macOS 26（仅提供 arm64 构建）。读取 Codex 的压缩日志需要 Homebrew 的 `zstd`。ocx 和 agy 装好后 Quota 会自动找到。
+
+从[最新发布页](https://github.com/yuhanwang14/Quota/releases/latest)下载 `Quota-<version>.zip`，解压后把 Quota.app 移到 /Applications 并打开。
+
+第一次打开时如果 macOS 提示无法验证 Quota，到「系统设置 → 隐私与安全性」点「仍要打开」。
+
+如果要从源码编译，还需要 Swift 6.2 工具链：
+
+```sh
+git clone https://github.com/yuhanwang14/Quota.git
+cd Quota
+./scripts/build-app.sh --release --install
+open /Applications/Quota.app
+```
+
+开机启动要求应用位于 /Applications，在设置里打开。快捷键 ⌘, 打开详情窗口的设置页。
+
+`build-app.sh` 在系统临时目录里组装和签名应用包，再复制到 `build/Quota.app` 和 /Applications。仓库放在 iCloud 同步的目录里时，同步会给目录里的应用包挂上 Finder 扩展属性，`codesign` 遇到这些属性会拒绝签名。
+
+## 数据来源
+
+| 来源 | 额度 | 用量 |
+| --- | --- | --- |
+| ocx 代理 | `ocx account list --quota --json` | `ocx usage --range … --json` |
+| Antigravity | `agy usage --json` | 本地对话库里每一步的 token 记录 |
+| Codex 原生 | 经 ocx 显示 | `~/.codex` 的线程库和 rollout 日志，只计 ocx 历史开始之前的部分 |
+| Claude Code | 经 ocx 显示 | `~/.claude/stats-cache.json` |
+| Grok Build (Cursor) | 经 ocx 显示 | Cursor 本地库的 Composer 记录数，没有 token 数据 |
+
+每个来源读哪些字段、怎么去重、怎么避免和其他来源重复计算，见 [docs/data-sources.md](docs/data-sources.md)（英文）。
+
+## 费用估算
+
+金额是等价的 API 费用，用来比较用量规模，订阅另外计费。价格来自各家官方定价页，按用量发生当天的价格、缓存读写和长上下文分档计算。DeepSeek 显示 ocx 上报的真实扣费。没有公开价格的模型计入未定价 token。见 [docs/cost-estimates.md](docs/cost-estimates.md)（英文）。
+
+## 边界
+
+- **只读。**不写任何数据源。子进程只能运行固定白名单里的命令，SQLite 一律只读打开。
+- **本地。**应用不联网，不读取凭据文件。
+- **脱敏。**账号邮箱、API key、掩码片段和本地路径不会进入界面、缓存和快照输出。
+
+## 文档
+
+| 主题 | 链接 |
+|---|---|
+| 架构、数据流、缓存和并发 | [docs/architecture.md](docs/architecture.md) |
+| 每个数据源的读取方式 | [docs/data-sources.md](docs/data-sources.md) |
+| 费用规则和价格表维护 | [docs/cost-estimates.md](docs/cost-estimates.md) |
+| 架构决策记录 | [docs/adr/](docs/adr/README.md) |
+| 更新日志 | [CHANGELOG.md](CHANGELOG.md) |
+| 参与开发、agent 规则和安全 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) |
+
+以上文档都是英文。问题和功能建议提交到 [Issues](../../issues)。安全问题请按 [SECURITY.md](SECURITY.md) 私下反馈。
+
+## 许可证
+
+项目代码采用 [MIT 许可证](LICENSE)。独立项目，与 OpenAI、Anthropic、Google、Cursor、xAI、DeepSeek 和 opencodex 项目没有关联，也未获得它们的认可。产品名称和标志归各自权利人所有。

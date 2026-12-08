@@ -1,0 +1,20 @@
+# Quota documentation
+
+## Use
+
+- [README](../README.md) — features, installation, data sources, cost estimates and boundaries. [简体中文](../README.zh-CN.md)
+- [Data sources](data-sources.md) — the commands and files each source reads, field mapping, deduplication and how double counting across sources is avoided.
+- [Cost estimates](cost-estimates.md) — API-equivalent cost rules, cache and long-context tiers, actual spend, unpriced tokens and how to update the price table.
+- [Changelog](../CHANGELOG.md) — release history and notable changes.
+
+## Architecture
+
+- [Architecture](architecture.md) — module layout, data flow, refresh scheduling, report caching, concurrency and the UI structure.
+- [Architecture decision records](adr/README.md) — non-obvious decisions with their context and consequences, from read-only data access to menu bar styles and hover cards.
+
+## Contribute
+
+- [Contributing](../CONTRIBUTING.md) — local build, tests, the four pre-commit checks and pull request conventions.
+- [Releasing](releasing.md) — signing, notarizing and packaging a release archive for maintainers.
+- [Agent instructions](../AGENTS.md) — read-only rules, code style and verification steps for Codex, agy and Claude Code.
+- [Security](../SECURITY.md) — how to report a vulnerability privately.

@@ -1,0 +1,455 @@
+import AppKit
+import QuotaCore
+import SwiftUI
+
+enum PanelMetrics {
+    static let panelWidth: CGFloat = 360
+    static let outerCornerRadius: CGFloat = 20
+    static let cardCornerRadius: CGFloat = 12
+    static let outerPadding: CGFloat = 14
+    static let groupSpacing: CGFloat = 14
+    static let rowSpacing: CGFloat = 8
+    static let labelBarSpacing: CGFloat = 6
+    static let footerHeight: CGFloat = 36
+    static let thresholdEpsilon: Double = 1e-9
+
+    static func cardFillOpacity(reduceTransparency: Bool) -> Double {
+        reduceTransparency ? 0.08 : 0.045
+    }
+
+    static func trackFillOpacity(reduceTransparency: Bool) -> Double {
+        reduceTransparency ? 0.18 : 0.10
+    }
+}
+
+extension OverviewHeatmapModel {
+    func day(at location: CGPoint, pitch: CGFloat) -> OverviewDayPoint? {
+        guard pitch > 0 else { return nil }
+        let rawColumn = floor(Double(location.x) / Double(pitch))
+        let rawRow = floor(Double(location.y) / Double(pitch))
+        guard rawColumn.isFinite, rawRow.isFinite,
+              rawColumn >= 0, rawColumn < Double(weeks.count),
+              rawRow >= 0, rawRow < 7 else {
+            return nil
+        }
+        let cell = weeks[Int(rawColumn)].cells[Int(rawRow)]
+        guard cell.inWindow else { return nil }
+        return cell.dayPoint ?? OverviewDayPoint(
+            date: cell.date,
+            requests: 0,
+            measuredRequests: 0,
+            totalTokens: 0,
+            estimatedCostUsd: nil,
+            tokensByFamily: [:]
+        )
+    }
+
+    func cellPosition(of date: String) -> (column: Int, row: Int)? {
+        for (column, week) in weeks.enumerated() {
+            if let row = week.cells.firstIndex(where: { $0.inWindow && $0.date == date }) {
+                return (column, row)
+            }
+        }
+        return nil
+    }
+}
+
+struct TonalCard<Content: View>: View {
+    let reduceTransparency: Bool
+    var padding: EdgeInsets = EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .padding(padding)
+            .background(
+                RoundedRectangle(cornerRadius: PanelMetrics.cardCornerRadius, style: .continuous)
+                    .fill(Color.primary.opacity(PanelMetrics.cardFillOpacity(reduceTransparency: reduceTransparency)))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: PanelMetrics.cardCornerRadius, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+            )
+    }
+}
+
+struct HairlineDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 0.5)
+    }
+}
+
+struct QuotaProgressBar: View {
+    let metric: QuotaMetric
+    let direction: QuotaDisplayDirection
+    let autoSwitchUsedThreshold: Double?
+    let reduceTransparency: Bool
+    let differentiateWithoutColor: Bool
+    var height: CGFloat = 6
+
+    var body: some View {
+        let displayFrac = min(max(metric.displayFraction(for: direction) ?? 0, 0), 1)
+        let fillColor = resolvedBarColor()
+
+        GeometryReader { proxy in
+            let width = max(0, proxy.size.width)
+            let fillWidth = displayFrac > 0 ? max(height, width * displayFrac) : 0
+
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(PanelMetrics.trackFillOpacity(reduceTransparency: reduceTransparency)))
+                    .frame(height: height)
+
+                if fillWidth > 0 {
+                    Capsule(style: .continuous)
+                        .fill(fillColor)
+                        .frame(width: min(width, fillWidth), height: height)
+                }
+
+                if let threshold = autoSwitchUsedThreshold {
+                    let tickFraction = (direction == .remaining)
+                        ? min(max(1.0 - threshold, 0), 1)
+                        : min(max(threshold, 0), 1)
+                    let tickX = min(max(0, width * tickFraction), max(0, width - 1))
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.65))
+                        .frame(width: 1, height: 10)
+                        .offset(x: tickX)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+        .frame(height: 10)
+    }
+
+    private func resolvedBarColor() -> Color {
+        guard let remaining = metric.remainingFraction else {
+            return .accentColor
+        }
+        if remaining <= 0.05 + PanelMetrics.thresholdEpsilon {
+            return .red
+        }
+        if remaining <= 0.20 + PanelMetrics.thresholdEpsilon {
+            return .orange
+        }
+        return .accentColor
+    }
+}
+
+struct StatusAlertSymbol: View {
+    let remainingFraction: Double?
+    let isAbnormal: Bool
+    let differentiateWithoutColor: Bool
+
+    var body: some View {
+        if differentiateWithoutColor {
+            if let rem = remainingFraction, rem <= 0.05 + PanelMetrics.thresholdEpsilon {
+                Image(systemName: "exclamationmark.octagon.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.red)
+                    .accessibilityLabel("额度极低")
+            } else if let rem = remainingFraction, rem <= 0.20 + PanelMetrics.thresholdEpsilon {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("额度预警")
+            } else if isAbnormal {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("账号异常")
+            }
+        }
+    }
+}
+
+struct SourceInlineBanner: View {
+    let message: String
+    let isWarning: Bool
+    let reduceTransparency: Bool
+    let onRetry: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: isWarning ? "exclamationmark.triangle.fill" : "clock.badge.exclamationmark")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(isWarning ? .orange : .secondary)
+
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            Spacer(minLength: 4)
+
+            if let onRetry {
+                Button("重试", action: onRetry)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.primary.opacity(PanelMetrics.cardFillOpacity(reduceTransparency: reduceTransparency)))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
+    }
+}
+
+enum ModelFamilyStyle {
+    static func color(for family: ModelFamily) -> Color {
+        switch family {
+        case .claude: return .orange
+        case .gpt: return .blue
+        case .gemini: return .purple
+        case .other: return .secondary
+        }
+    }
+}
+
+struct NSViewAnchorCapture: NSViewRepresentable {
+    let onViewReady: (NSView) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        DispatchQueue.main.async {
+            onViewReady(view)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            onViewReady(nsView)
+        }
+    }
+}
+
+enum DateParsingHelper {
+    static func parseYMD(_ text: String) -> Date? {
+        let parts = text.split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]) else {
+            return nil
+        }
+        var comps = DateComponents()
+        comps.calendar = Calendar(identifier: .gregorian)
+        comps.timeZone = TimeZone(secondsFromGMT: 0)
+        comps.year = year
+        comps.month = month
+        comps.day = day
+        return comps.date
+    }
+
+    static func parseLocalYMD(_ text: String, timeZone: TimeZone? = nil) -> Date? {
+        let tz = timeZone ?? (TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current)
+        return TimestampNormalizer.startOfDay(dateString: text, timeZone: tz)
+    }
+
+    static func formatLocalMonthDay(_ date: Date, timeZone: TimeZone? = nil) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timeZone ?? (TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current)
+        formatter.dateFormat = "M/d"
+        return formatter.string(from: date)
+    }
+
+    static func formatShortMonthDay(_ text: String) -> String {
+        let parts = text.split(separator: "-")
+        guard parts.count == 3,
+              let month = Int(parts[1]),
+              let day = Int(parts[2]) else {
+            return text
+        }
+        return "\(month)/\(day)"
+    }
+
+    static func formatChineseMonth(_ date: Date) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let month = cal.component(.month, from: date)
+        return String(format: "%02d月", month)
+    }
+
+    static func formatShortDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter.string(from: date)
+    }
+
+    static func formatMonthDay(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
+        formatter.dateFormat = "MM-dd"
+        return formatter.string(from: date)
+    }
+
+    static func localFullDateString(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+}
+
+enum CostDisplayHelper {
+    static func isPureActualSpend(totalCost: Double?, actualSpend: Double?, supplementedCost: Double) -> Bool {
+        guard let actualSpend, actualSpend.isFinite, actualSpend >= 0, supplementedCost <= 1e-12 else { return false }
+        guard let totalCost, totalCost.isFinite else { return false }
+        return abs(totalCost - actualSpend) <= 1e-9
+    }
+
+    static func isPureSupplemented(totalCost: Double?, supplementedCost: Double, actualSpend: Double?) -> Bool {
+        guard supplementedCost > 1e-12, actualSpend == nil else { return false }
+        guard let totalCost, totalCost.isFinite else { return false }
+        return abs(totalCost - supplementedCost) <= 1e-9
+    }
+
+    static func modelCostLabel(totalCost: Double?, actualSpend: Double?, supplementedCost: Double) -> String {
+        if isPureActualSpend(totalCost: totalCost, actualSpend: actualSpend, supplementedCost: supplementedCost) {
+            return "实付 \(MetricFormatters.formatCostUsd(actualSpend))"
+        }
+        return MetricFormatters.formatCostUsd(totalCost)
+    }
+
+    static func panelModelCostLabel(totalCost: Double?, actualSpend: Double?, supplementedCost: Double) -> String {
+        if isPureActualSpend(totalCost: totalCost, actualSpend: actualSpend, supplementedCost: supplementedCost) {
+            return "实付 \(MetricFormatters.formatCostUsd(actualSpend))"
+        }
+        guard let totalCost, totalCost.isFinite else { return "—" }
+        return "~\(MetricFormatters.formatCostUsd(totalCost))"
+    }
+
+    static func isPureActualOverviewSpend(_ summary: OverviewSummary) -> Bool {
+        guard let actual = summary.actualSpendUsd,
+              actual.isFinite,
+              actual >= 0,
+              summary.supplementedCostUsd <= 1e-12,
+              summary.agyEstimatedCostUsd == nil,
+              let total = summary.estimatedCostUsd,
+              total.isFinite else {
+            return false
+        }
+        return abs(total - actual) <= 1e-9
+    }
+
+    static func panelSummaryCostText(_ summary: OverviewSummary) -> String {
+        guard let total = summary.estimatedCostUsd, total.isFinite else { return "—" }
+        if isPureActualOverviewSpend(summary) {
+            return MetricFormatters.formatCostUsd(total)
+        }
+        return "~\(MetricFormatters.formatCostUsd(total))"
+    }
+
+    static func overviewSummaryTooltip(
+        summary: OverviewSummary,
+        includesOcx: Bool,
+        includesAgy: Bool,
+        includesCodex: Bool = false,
+        includesClaude: Bool = false
+    ) -> String {
+        var lines: [String] = ["API 估算 · 订阅非实付"]
+        if includesOcx {
+            lines.append("ocx 自带：\(MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd))")
+            lines.append("价目表补算：\(MetricFormatters.formatCostUsd(summary.supplementedCostUsd))")
+        }
+        if includesCodex {
+            lines.append("Codex 原生：\(MetricFormatters.formatCostUsd(summary.codexEstimatedCostUsd))")
+        }
+        if includesClaude {
+            lines.append("Claude Code：\(MetricFormatters.formatCostUsd(summary.claudeEstimatedCostUsd))")
+        }
+        if includesAgy {
+            lines.append("Antigravity：\(MetricFormatters.formatCostUsd(summary.agyEstimatedCostUsd))")
+        }
+        if let actual = summary.actualSpendUsd, actual >= 0 {
+            lines.append("其中实付（DeepSeek）：\(MetricFormatters.formatCostUsd(actual))")
+        }
+        if summary.excludedRequests > 0 {
+            lines.append("已排除 \(MetricFormatters.formatTokensExact(Int64(summary.excludedRequests))) 个无法计费的请求")
+        }
+        let unpricedText = summary.unpricedTokens > 0
+            ? MetricFormatters.formatTokensTooltip(summary.unpricedTokens)
+            : "0"
+        lines.append("未定价 token：\(unpricedText)")
+        return lines.joined(separator: "\n")
+    }
+
+    static func modelCostTooltip(
+        totalCost: Double?,
+        supplementedCost: Double,
+        actualSpend: Double?,
+        unpricedTokens: Int64,
+        isFree: Bool = false,
+        excludedRequests: Int = 0
+    ) -> String {
+        if isPureActualSpend(totalCost: totalCost, actualSpend: actualSpend, supplementedCost: supplementedCost) {
+            var lines = ["按量实付 \(MetricFormatters.formatCostUsd(actualSpend))（DeepSeek）"]
+            if excludedRequests > 0 {
+                lines.append("已排除 \(MetricFormatters.formatTokensExact(Int64(excludedRequests))) 个无法计费的请求")
+            }
+            return lines.joined(separator: "\n")
+        }
+        var lines: [String] = []
+        if totalCost != nil {
+            lines.append("API 估算 \(MetricFormatters.formatCostUsd(totalCost)) · 订阅非实付")
+        } else if isFree {
+            lines.append("免费模型，不计入估算")
+        } else if unpricedTokens > 0 {
+            lines.append("无公开标价 · 未定价 \(MetricFormatters.formatTokensTooltip(unpricedTokens))")
+        } else {
+            lines.append("API 估算 — · 订阅非实付")
+        }
+        if supplementedCost > 0 {
+            if isPureSupplemented(totalCost: totalCost, supplementedCost: supplementedCost, actualSpend: actualSpend) {
+                lines.append("价目表补算：\(MetricFormatters.formatCostUsd(supplementedCost))")
+            } else {
+                lines.append("含价目表补算：\(MetricFormatters.formatCostUsd(supplementedCost))")
+            }
+        }
+        if let actualSpend, actualSpend >= 0 {
+            lines.append("其中实付（DeepSeek）：\(MetricFormatters.formatCostUsd(actualSpend))")
+        }
+        if unpricedTokens > 0 && totalCost != nil {
+            lines.append("未定价 token：\(MetricFormatters.formatTokensTooltip(unpricedTokens))")
+        }
+        if excludedRequests > 0 {
+            lines.append("已排除 \(MetricFormatters.formatTokensExact(Int64(excludedRequests))) 个无法计费的请求")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func usageSummaryTooltip(summary: UsageSummary, includesOcx: Bool, includesAgy: Bool) -> String {
+        var lines: [String] = ["API 估算 · 订阅非实付"]
+        if includesOcx {
+            lines.append("ocx 自带：\(MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd))")
+            lines.append("价目表补算：\(MetricFormatters.formatCostUsd(summary.supplementedCostUsd))")
+        }
+        if includesAgy {
+            lines.append("agy：\(MetricFormatters.formatCostUsd(summary.agyEstimatedCostUsd))")
+        }
+        if let actual = summary.actualSpendUsd, actual >= 0 {
+            lines.append("其中实付（DeepSeek）：\(MetricFormatters.formatCostUsd(actual))")
+        }
+        let unpricedText = summary.unpricedTokens > 0
+            ? MetricFormatters.formatTokensTooltip(summary.unpricedTokens)
+            : "0"
+        lines.append("未定价 token：\(unpricedText)")
+        return lines.joined(separator: "\n")
+    }
+}

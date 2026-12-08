@@ -1,0 +1,80 @@
+# AGENTS.md
+
+Quota is a read-only macOS menu bar app. It aggregates quota, usage and estimated cost at API list prices for opencodex (ocx), Antigravity (agy), native Codex, Claude Code and Grok Build (Cursor). This file is for every agent that works in this repository, including Codex, agy and Claude Code. When the task instructions conflict with this file, the task instructions take precedence.
+
+Before you make changes, read README.md, docs/architecture.md, docs/data-sources.md, docs/cost-estimates.md, and the decision records in docs/adr/ that relate to the change.
+
+## Build and checks
+
+Run builds and tests one at a time. On a shared machine, you can serialise these commands with a local task lock.
+
+| Check | Command |
+| --- | --- |
+| Compile with zero warnings | `swift build` |
+| Unit tests, all passing | `swift test` |
+| Read-only red line audit | `./scripts/audit-readonly.sh` |
+| Comment ratchet check | `python3 scripts/lint-comments.py` |
+| Snapshot of real data on this machine | `.build/debug/Quota --dump-snapshot` |
+| Packaging | `./scripts/build-app.sh --debug` or `--release`, add `--install` to install into /Applications |
+
+The first four checks must all pass before you commit. The snapshot output must not contain `@`, `sk-`, `****` or `/Users/`. Release builds use `./scripts/release.sh` as described in docs/releasing.md.
+
+When a change affects counts or costs, verify the results with synthetic fixtures. Maintainers can also compare snapshots from before and after the change on their own machine with the same data. Snapshots contain personal usage. Do not commit them to the repository.
+
+## Read-only red lines
+
+Violating any of these rules is a severe defect. `scripts/audit-readonly.sh` checks most of them.
+
+- Subprocesses are limited to the calls below. Their arguments are hard-coded as an allow-list.
+  - `ocx account list --quota --json`, with `--refresh` appended when the user explicitly requests a deep refresh
+  - `ocx usage --range <today|7d|30d|all> [--surface <all|codex|claude|grok>] --json`
+  - `agy usage --json`
+  - `/bin/zsh -lic 'command -v ocx; command -v agy'` during path discovery
+  - `zstd -dc`, called only from the fixed launch function in `CodexRolloutReader`. Its standard input is a rollout file descriptor that is already open and validated. zstd is probed statically, and only in /opt/homebrew/bin, /usr/local/bin and /usr/bin.
+- Do not read `~/.opencodex/admin-api-token`, `runtime-port.json`, `auth.json`, `local-credentials.json` or any auth, credential or token file.
+- Always open SQLite with `SQLITE_OPEN_READONLY`. The code contains no write statements and never copies database files. `immutable=1` is used only when a normal read-only open fails on a WAL database that was closed cleanly. In that case the inode, size and modification time are checked before and after the read. The implementation is in `ReadOnlySQLite`.
+- In Cursor's state.vscdb, query only keys in `cursorDiskKV` that start with `composerData:`.
+- Only `CodexRolloutReader` reads `~/.codex/sessions` and `~/.codex/archived_sessions`. It locates files through the threads table in `state_*.sqlite` and opens them level by level with `openat` from a root directory descriptor. It parses only the token metadata in `session_meta`, `turn_context` and `event_msg/token_count` lines. Conversation content, cwd and instruction text are never read, cached or displayed.
+- The app makes no network calls (`URLSession`, `NWConnection` and similar) and has no entry point that opens the ocx console.
+- Account emails, API keys and their masked strings, and local paths never reach the UI, the cache or the snapshot output. All external text goes through `TextSanitizer`.
+
+## Code style
+
+- Swift 6 language mode with strict concurrency and zero warnings. The deployment target is macOS 26.0. Avoid APIs that are only available in later versions.
+- Zero third-party dependencies. Do not install Homebrew packages. Builds and tests run without network access.
+- Decode JSON leniently. Fields are optional. Unknown providers and unknown fields do not cause errors. A parse failure in a single account or a single row does not affect other data.
+- Accumulate tokens and amounts with `SaturatingMath`. Before converting a Double to an integer, check that it is finite and in range.
+- Tests use synthetic data only. Fixtures go in `Tests/QuotaCoreTests/SyntheticFixtures/`. Do not change existing synthetic fixtures. Create a new fixture when you need one.
+- `scripts/gen-price-catalog.py` generates `Sources/QuotaCore/Pricing/ModelPriceCatalog+Entries.swift` from the price data under `pricing/`. To change prices, edit the data or the generator and then regenerate. docs/cost-estimates.md describes the process.
+
+### No comments
+
+Do not write comments in code. Express intent through naming, types and structure.
+
+- Write non-obvious design decisions as ADRs in docs/adr/. Use the next number in sequence and follow the format of the existing files.
+- Track compromise implementations made to keep to a schedule in a GitHub issue. Leave no explanation in the code.
+- `scripts/lint-comments.py` runs a ratchet check against `scripts/comment-baseline.json`. The comment count of each file can only go down, and new files must have zero comments. After deleting comments, run `python3 scripts/lint-comments.py --update` to tighten the baseline.
+- The only exceptions are `swift-tools-version` on the first line of `Package.swift` and the shebang on the first line of scripts.
+- To clean up existing comments, use the delete-comment skill in this repository. See .agents/skills/delete-comment/SKILL.md.
+
+### Documentation
+
+- Documentation is written in English. This covers README.md, docs/, ADRs, CONTRIBUTING.md, SECURITY.md, AGENTS.md, skill files and GitHub templates.
+- README.zh-CN.md is the Simplified Chinese README. Whenever README.md changes, update README.zh-CN.md in the same change.
+- Keep sentences short. Do not use semicolons.
+
+### UI copy
+
+- UI copy in the app stays Simplified Chinese. Keep it short and do not use semicolons.
+- Show tokens in K, M and B units.
+- Do not show small hint, reminder or metric-definition text. Build the information into the design instead, for example with colour, segmented bars, status icons, the ~ before estimated amounts, or a hover tooltip. Only errors, data source read failures, quota alerts and empty states appear directly as text.
+- Use orange only for quota alerts and errors. Claude's brand orange is a data colour. The star on starred accounts keeps its current colour.
+
+## Working with agy
+
+When you dispatch a task, set the working directory to this repository and ask agy to read AGENTS.md first. agy only edits the working tree. The orchestrator reviews, checks and commits the changes.
+
+## Commits
+
+- Write commit messages in English, as one line that summarises the batch of changes.
+- The main branch is main.

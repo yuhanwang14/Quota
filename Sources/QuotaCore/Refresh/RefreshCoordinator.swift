@@ -1,0 +1,2557 @@
+import Darwin
+import Foundation
+
+public enum RefreshSourceKey: Hashable, Sendable {
+    case ocxAccounts
+    case agyAccounts
+    case ocxUsage(UsageRange, UsageSurface)
+    case codexHistory
+    case codexTokenHistory
+    case claudeHistory
+    case agyHistory
+    case agyTokenHistory
+    case cursorHistory
+
+    var storageKey: String {
+        switch self {
+        case .ocxAccounts: return "ocxAccounts"
+        case .agyAccounts: return "agyAccounts"
+        case .ocxUsage(let range, let surface): return "ocxUsage:\(range.rawValue):\(surface.rawValue)"
+        case .codexHistory: return "codexHistory"
+        case .codexTokenHistory: return "codexTokenHistory"
+        case .claudeHistory: return "claudeHistory"
+        case .agyHistory: return "agyHistory"
+        case .agyTokenHistory: return "agyTokenHistory"
+        case .cursorHistory: return "cursorHistory"
+        }
+    }
+}
+
+public struct UsageQueryKey: Hashable, Codable, Sendable {
+    public let range: UsageRange
+    public let surface: UsageSurface
+
+    public init(range: UsageRange, surface: UsageSurface) {
+        self.range = range
+        self.surface = surface
+    }
+}
+
+public struct SourceRetryInfo: Equatable, Sendable {
+    public let lastSuccessAt: Date?
+    public let consecutiveFailures: Int
+    public let nextAllowedAttemptAt: Date?
+
+    public init(lastSuccessAt: Date?, consecutiveFailures: Int, nextAllowedAttemptAt: Date?) {
+        self.lastSuccessAt = lastSuccessAt
+        self.consecutiveFailures = consecutiveFailures
+        self.nextAllowedAttemptAt = nextAllowedAttemptAt
+    }
+}
+
+public struct CoordinatorSnapshot: Equatable, Sendable {
+    public var ocxAccounts: SourceFetchState<[QuotaAccount]>
+    public var agyAccounts: SourceFetchState<[QuotaAccount]>
+    public var ocxUsageToday: SourceFetchState<UsageReport>
+    public var ocxUsage7d: SourceFetchState<UsageReport>
+    public var ocxUsage30d: SourceFetchState<UsageReport>
+    public var ocxUsageAll: SourceFetchState<UsageReport>
+    public var ocxUsageBySurface: [UsageQueryKey: SourceFetchState<UsageReport>]
+    public var codexHistory: SourceFetchState<CodexLegacySummary>
+    public var codexTokenHistory: SourceFetchState<CodexRolloutHistorySummary>
+    public var claudeHistory: SourceFetchState<ClaudeArchiveSummary>
+    public var agyHistory: SourceFetchState<AntigravityArchiveSummary>
+    public var agyTokenHistory: SourceFetchState<AgyTokenHistorySummary>
+    public var cursorHistory: SourceFetchState<CursorLocalSummary>
+    public var deepProbeCooldownUntil: Date?
+    public var isLowPowerOrAsleep: Bool
+    public var lastKnownCodexCutoff: Date?
+
+    public init(
+        ocxAccounts: SourceFetchState<[QuotaAccount]> = SourceFetchState(
+            staleAfterSeconds: CoordinatorSnapshot.accountStaleAfter(for: UserPreferences.defaultOcxPollIntervalSeconds)
+        ),
+        agyAccounts: SourceFetchState<[QuotaAccount]> = SourceFetchState(
+            staleAfterSeconds: CoordinatorSnapshot.accountStaleAfter(for: UserPreferences.defaultAgyPollIntervalSeconds)
+        ),
+        ocxUsageToday: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 300),
+        ocxUsage7d: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 600),
+        ocxUsage30d: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 600),
+        ocxUsageAll: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 1200),
+        ocxUsageBySurface: [UsageQueryKey: SourceFetchState<UsageReport>] = [:],
+        codexHistory: SourceFetchState<CodexLegacySummary> = SourceFetchState(staleAfterSeconds: 1800),
+        codexTokenHistory: SourceFetchState<CodexRolloutHistorySummary> = SourceFetchState(staleAfterSeconds: 1800),
+        claudeHistory: SourceFetchState<ClaudeArchiveSummary> = SourceFetchState(staleAfterSeconds: 1800),
+        agyHistory: SourceFetchState<AntigravityArchiveSummary> = SourceFetchState(staleAfterSeconds: 1800),
+        agyTokenHistory: SourceFetchState<AgyTokenHistorySummary> = SourceFetchState(staleAfterSeconds: 600),
+        cursorHistory: SourceFetchState<CursorLocalSummary> = SourceFetchState(staleAfterSeconds: 1800),
+        deepProbeCooldownUntil: Date? = nil,
+        isLowPowerOrAsleep: Bool = false,
+        lastKnownCodexCutoff: Date? = nil
+    ) {
+        self.ocxAccounts = ocxAccounts
+        self.agyAccounts = agyAccounts
+        self.ocxUsageToday = ocxUsageToday
+        self.ocxUsage7d = ocxUsage7d
+        self.ocxUsage30d = ocxUsage30d
+        self.ocxUsageAll = ocxUsageAll
+        self.ocxUsageBySurface = ocxUsageBySurface
+        self.codexHistory = codexHistory
+        self.codexTokenHistory = codexTokenHistory
+        self.claudeHistory = claudeHistory
+        self.agyHistory = agyHistory
+        self.agyTokenHistory = agyTokenHistory
+        self.cursorHistory = cursorHistory
+        self.deepProbeCooldownUntil = deepProbeCooldownUntil
+        self.isLowPowerOrAsleep = isLowPowerOrAsleep
+        self.lastKnownCodexCutoff = lastKnownCodexCutoff
+    }
+
+    public static func accountStaleAfter(for interval: TimeInterval) -> TimeInterval {
+        guard interval.isFinite else { return 30 }
+        return max(30, interval * 3)
+    }
+
+    public static func makeSnapshot(
+        from cached: AppSnapshotCache?,
+        preferences: UserPreferences,
+        currentTimeZone: TimeZone = .current
+    ) -> CoordinatorSnapshot {
+        var snapshot = CoordinatorSnapshot()
+        snapshot.ocxAccounts.staleAfterSeconds = accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
+        snapshot.agyAccounts.staleAfterSeconds = accountStaleAfter(for: preferences.agyPollIntervalSeconds)
+
+        guard let cached else { return snapshot }
+        snapshot.ocxAccounts = clearingRefreshing(cached.ocxAccounts, staleAfterSeconds: snapshot.ocxAccounts.staleAfterSeconds)
+        snapshot.agyAccounts = clearingRefreshing(cached.agyAccounts, staleAfterSeconds: snapshot.agyAccounts.staleAfterSeconds)
+        snapshot.ocxUsageToday = clearingRefreshing(cached.ocxUsageToday)
+        snapshot.ocxUsage7d = clearingRefreshing(cached.ocxUsage7d)
+        snapshot.ocxUsage30d = clearingRefreshing(cached.ocxUsage30d)
+        snapshot.ocxUsageAll = clearingRefreshing(cached.ocxUsageAll)
+        snapshot.codexHistory = clearingRefreshing(cached.codexHistory)
+        snapshot.lastKnownCodexCutoff = cached.codexRolloutCutoffDate
+        let resolvedCutoff = OverviewReport.resolveCodexCutoff(
+            ocxAll: snapshot.ocxUsageAll.value,
+            fallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
+            fallbackCutoff: cached.codexRolloutCutoffDate,
+            timeZone: currentTimeZone
+        )
+        if isCodexRolloutCacheCompatible(cached, timeZone: currentTimeZone) {
+            var cachedCodexTokens = clearingRefreshing(cached.codexTokenHistory)
+            if let summary = cachedCodexTokens.value {
+                if summary.events != nil {
+                    cachedCodexTokens.value = summary.reaggregating(
+                        cutoffDate: resolvedCutoff,
+                        timeZone: currentTimeZone
+                    )
+                    snapshot.codexTokenHistory = cachedCodexTokens
+                } else if snapshot.ocxUsageAll.value == nil || summary.cutoffDate == resolvedCutoff {
+                    snapshot.codexTokenHistory = cachedCodexTokens
+                }
+            } else {
+                snapshot.codexTokenHistory = cachedCodexTokens
+            }
+        }
+        snapshot.claudeHistory = clearingRefreshing(cached.claudeHistory)
+        snapshot.agyHistory = clearingRefreshing(cached.agyHistory)
+        if isAgyTokenCacheCompatible(cached, timeZone: currentTimeZone) {
+            snapshot.agyTokenHistory = clearingRefreshing(cached.agyTokenHistory)
+        }
+        snapshot.cursorHistory = clearingRefreshing(cached.cursorHistory)
+        return snapshot
+    }
+
+    static func isCodexRolloutCacheCompatible(_ cached: AppSnapshotCache, timeZone _: TimeZone) -> Bool {
+        guard cached.codexRolloutReaderVersion == CodexRolloutReader.currentReaderVersion else {
+            return false
+        }
+        if cached.codexRolloutFileCache.values.contains(where: {
+            $0.readerVersion != CodexRolloutReader.currentReaderVersion
+                || !$0.fingerprint.hasFileIdentity
+                || $0.events.contains { $0.timestamp == nil }
+        }) {
+            return false
+        }
+        return true
+    }
+
+    static func isAgyTokenCacheCompatible(_ cached: AppSnapshotCache, timeZone: TimeZone) -> Bool {
+        guard cached.agyTokenReaderVersion == AgyTokenHistoryReader.currentReaderVersion,
+              cached.agyTokenPriceCatalogVersion == ModelPriceCatalog.version else {
+            return false
+        }
+        let tzID = timeZone.identifier
+        if let cachedTZ = cached.agyTokenTimeZoneIdentifier, cachedTZ != tzID {
+            return false
+        }
+        if cached.agyTokenFileCache.values.contains(where: {
+            $0.readerVersion != AgyTokenHistoryReader.currentReaderVersion
+                || $0.timeZoneIdentifier != tzID
+                || $0.priceCatalogVersion != ModelPriceCatalog.version
+        }) {
+            return false
+        }
+        return true
+    }
+
+    private static func clearingRefreshing<Value>(
+        _ state: SourceFetchState<Value>,
+        staleAfterSeconds: TimeInterval? = nil
+    ) -> SourceFetchState<Value> {
+        var copy = state
+        copy.isRefreshing = false
+        if let staleAfterSeconds {
+            copy.staleAfterSeconds = staleAfterSeconds
+        }
+        return copy
+    }
+
+    public static func defaultStaleAfter(for range: UsageRange) -> TimeInterval {
+        switch range {
+        case .today: return 300
+        case .sevenDays, .thirtyDays: return 600
+        case .all: return 1200
+        }
+    }
+
+    public func usageState(for range: UsageRange, surface: UsageSurface = .all) -> SourceFetchState<UsageReport> {
+        if surface == .all {
+            switch range {
+            case .today: return ocxUsageToday
+            case .sevenDays: return ocxUsage7d
+            case .thirtyDays: return ocxUsage30d
+            case .all: return ocxUsageAll
+            }
+        }
+        return ocxUsageBySurface[UsageQueryKey(range: range, surface: surface)]
+            ?? SourceFetchState(staleAfterSeconds: Self.defaultStaleAfter(for: range))
+    }
+
+    public func focusStatus(preferences: UserPreferences) -> FocusStatus {
+        FocusAggregator.evaluate(
+            ocxState: ocxAccounts,
+            agyState: agyAccounts,
+            preferences: preferences
+        )
+    }
+
+    public func deepProbeCooldownRemaining(now: Date = Date()) -> TimeInterval {
+        guard let deepProbeCooldownUntil else { return 0 }
+        return max(0, deepProbeCooldownUntil.timeIntervalSince(now))
+    }
+
+    public var lastQuotaUpdatedAt: Date? {
+        [ocxAccounts.fetchedAt, agyAccounts.fetchedAt].compactMap { $0 }.max()
+    }
+}
+
+public struct DumpUnpricedTokensPayload: Equatable, Codable, Sendable {
+    public let codex: Int64
+    public let agy: Int64
+    public let claudeCode: Int64
+    public let ocxToday: Int64
+    public let ocxAll: Int64
+    public let total: Int64
+}
+
+public struct DumpCostSummaryPayload: Equatable, Codable, Sendable {
+    public let priceCatalogVersion: String
+    public let codexEstimatedCostUsd: Double?
+    public let agyEstimatedCostUsd: Double?
+    public let agyCostByModelUsd: [String: Double]
+    public let claudeCodeEstimatedCostUsd: Double?
+    public let ocxTodaySupplementedCostUsd: Double?
+    public let ocxAllSupplementedCostUsd: Double?
+    public let ocxAllActualSpendUsd: Double?
+    public let unpricedTokens: DumpUnpricedTokensPayload
+}
+
+public struct DumpHistoryPayload: Equatable, Codable, Sendable {
+    public let codexCutoffDate: Date?
+    public let codexIncludedEventCount: Int
+    public let codexPreOcx: SourceFetchState<CodexLegacySummary>
+    public let codexTokens: SourceFetchState<CodexRolloutHistorySummary>
+    public let claudeCode: SourceFetchState<ClaudeArchiveSummary>
+    public let antigravity: SourceFetchState<AntigravityArchiveSummary>
+    public let antigravityTokens: SourceFetchState<AgyTokenHistorySummary>
+    public let cursor: SourceFetchState<CursorLocalSummary>
+}
+
+public struct DumpOverviewModelDisplayEntry: Equatable, Codable, Sendable {
+    public let canonicalID: String
+    public let displayName: String
+
+    public init(canonicalID: String, displayName: String) {
+        self.canonicalID = canonicalID
+        self.displayName = displayName
+    }
+}
+
+public struct DumpOverviewModelEntry: Equatable, Codable, Sendable {
+    public let canonicalID: String
+    public let displayName: String
+    public let requests: Int
+    public let totalTokens: Int64
+    public let cacheReadTokens: Int64
+    public let cacheWriteTokens: Int64
+    public let cacheObservedInputTokens: Int64?
+    public let cacheHitRate: Double?
+
+    public init(from row: OverviewBreakdownRow) {
+        self.canonicalID = row.key
+        self.displayName = row.displayName
+        self.requests = row.requests
+        self.totalTokens = row.totalTokens
+        self.cacheReadTokens = row.cacheReadTokens
+        self.cacheWriteTokens = row.cacheWriteTokens
+        self.cacheObservedInputTokens = row.cacheObservedInputTokens
+        self.cacheHitRate = row.cacheHitRate
+    }
+}
+
+public struct DumpOverviewVariantPayload: Equatable, Codable, Sendable {
+    public let codexCutoffDate: Date?
+    public let span: DateSpan?
+    public let dayCount: Int
+    public let summary: OverviewSummary
+    public let coverageBreakdown: OverviewCoverageBreakdown
+    public let modelDisplayNames: [DumpOverviewModelDisplayEntry]
+    public let models: [DumpOverviewModelEntry]
+
+    public init(from report: OverviewReport) {
+        let first = report.days.first?.date
+        let last = report.days.last?.date
+        self.codexCutoffDate = report.codexCutoffDate
+        self.span = (first != nil && last != nil) ? DateSpan(start: first!, end: last!) : nil
+        self.dayCount = report.days.count
+        self.summary = report.summary
+        self.coverageBreakdown = report.coverageBreakdown
+        self.modelDisplayNames = report.models.map {
+            DumpOverviewModelDisplayEntry(canonicalID: $0.key, displayName: $0.displayName)
+        }
+        self.models = report.models.map(DumpOverviewModelEntry.init(from:))
+    }
+}
+
+public struct DumpOverviewPayload: Equatable, Codable, Sendable {
+    public let ocxAll: DumpOverviewVariantPayload
+    public let codexAll: DumpOverviewVariantPayload
+    public let claudeAll: DumpOverviewVariantPayload
+    public let agyAll: DumpOverviewVariantPayload
+    public let combinedAll: DumpOverviewVariantPayload
+}
+
+public struct DumpSnapshotPayload: Equatable, Codable, Sendable {
+    public let schemaVersion: Int
+    public let generatedAt: Date
+    public let ocxAccounts: SourceFetchState<[QuotaAccount]>
+    public let agyAccounts: SourceFetchState<[QuotaAccount]>
+    public let focusStatus: FocusStatus
+    public let ocxUsageToday: SourceFetchState<UsageReport>
+    public let costSummary: DumpCostSummaryPayload
+    public let overviewAll: DumpOverviewPayload
+    public let history: DumpHistoryPayload
+}
+
+public actor RefreshCoordinator {
+    public static let deepProbeCooldownSeconds: TimeInterval = 60
+    public static let maxBackoffSeconds: TimeInterval = 15 * 60
+
+    private struct BackoffRecord: Equatable {
+        var consecutiveFailures: Int
+        var nextAllowedAttemptAt: Date?
+    }
+
+    private let toolLocator: ToolLocator
+    private let commandRunner: CommandRunner
+    private let ocxClient: any OcxDataClient
+    private let agyClient: any AgyDataClient
+    private let codexReader: CodexHistoryReader
+    private let codexRolloutReader: CodexRolloutReader
+    private let claudeReader: ClaudeHistoryReader
+    private let agyHistoryReader: AgyHistoryReader
+    private let agyTokenReader: AgyTokenHistoryReader
+    private let cursorReader: CursorHistoryReader
+    private let cacheStore: SnapshotCacheStore
+    private let nowProvider: @Sendable () -> Date
+
+    private var preferences: UserPreferences
+    private var snapshot = CoordinatorSnapshot()
+    private var needsRunnerPathSync: Bool
+    private var inFlightTasks: [RefreshSourceKey: Task<Void, Never>] = [:]
+    private var inFlightTaskTokens: [RefreshSourceKey: UUID] = [:]
+    private var inFlightDetailGenerations: [RefreshSourceKey: UInt64] = [:]
+    private var activeUsageRefreshOwners: [RefreshSourceKey: UUID] = [:]
+    private var detailGeneration: UInt64 = 0
+    private var ocxInFlightIsDeepProbe = false
+    private var pendingDeepProbeRequested = false
+
+    private var retryRecords: [RefreshSourceKey: BackoffRecord] = [:]
+    private var lastHistoryStamps: [RefreshSourceKey: HistoryFileStamp] = [:]
+    private var codexRolloutFileCache: [String: CodexRolloutFileCacheEntry] = [:]
+    private var codexRolloutTimeZoneIdentifier: String?
+    private var codexRolloutCutoffDate: Date?
+    private var agyTokenFileCache: [String: AgyTokenFileCacheEntry] = [:]
+    private var agyTokenTimeZoneIdentifier: String?
+    private var codexLegacyRescanTask: Task<Void, Never>?
+    private var codexRolloutRescanTask: Task<Void, Never>?
+    private var continuations: [UUID: AsyncStream<CoordinatorSnapshot>.Continuation] = [:]
+
+    private var backgroundLoopTask: Task<Void, Never>?
+    private var agyColdScanTask: Task<Void, Never>?
+    private var wakeRefreshTask: Task<Void, Never>?
+    private var pathSyncTask: Task<Void, Never>?
+    private var isLowPower = false
+    private var isScreenAsleep = false
+
+    public init(
+        preferences: UserPreferences = UserPreferences(),
+        toolLocator: ToolLocator = ToolLocator(),
+        cacheStore: SnapshotCacheStore = SnapshotCacheStore(),
+        initialCache: AppSnapshotCache? = nil,
+        codexReader: CodexHistoryReader = CodexHistoryReader(),
+        codexRolloutReader: CodexRolloutReader? = nil,
+        claudeReader: ClaudeHistoryReader = ClaudeHistoryReader(),
+        agyHistoryReader: AgyHistoryReader = AgyHistoryReader(),
+        agyTokenReader: AgyTokenHistoryReader = AgyTokenHistoryReader(),
+        cursorReader: CursorHistoryReader = CursorHistoryReader(),
+        nowProvider: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        let runner = CommandRunner(
+            locator: toolLocator,
+            customOcxPath: preferences.customOcxPath,
+            customAgyPath: preferences.customAgyPath
+        )
+        self.toolLocator = toolLocator
+        self.commandRunner = runner
+        self.ocxClient = OcxCLIClient(runner: runner)
+        self.agyClient = AgyCLIClient(runner: runner)
+        self.codexReader = codexReader
+        self.codexRolloutReader = codexRolloutReader ?? CodexRolloutReader(
+            databasePath: codexReader.configuredDatabasePath,
+            homeDirectory: codexReader.configuredHomeDirectory,
+            timeZone: codexReader.effectiveTimeZone,
+            toolLocator: toolLocator
+        )
+        self.claudeReader = claudeReader
+        self.agyHistoryReader = agyHistoryReader
+        self.agyTokenReader = agyTokenReader
+        self.cursorReader = cursorReader
+        self.cacheStore = cacheStore
+        self.preferences = preferences
+        self.nowProvider = nowProvider
+        self.needsRunnerPathSync = false
+        self.snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
+        self.snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.agyPollIntervalSeconds)
+        if let initialCache {
+            Self.populateState(
+                from: initialCache,
+                preferences: preferences,
+                currentTimeZone: agyTokenReader.effectiveTimeZone,
+                codexTimeZone: self.codexRolloutReader.effectiveTimeZone,
+                snapshot: &self.snapshot,
+                lastHistoryStamps: &self.lastHistoryStamps,
+                codexRolloutFileCache: &self.codexRolloutFileCache,
+                codexRolloutTimeZoneIdentifier: &self.codexRolloutTimeZoneIdentifier,
+                codexRolloutCutoffDate: &self.codexRolloutCutoffDate,
+                agyTokenFileCache: &self.agyTokenFileCache,
+                agyTokenTimeZoneIdentifier: &self.agyTokenTimeZoneIdentifier
+            )
+        }
+    }
+
+    public init(
+        preferences: UserPreferences = UserPreferences(),
+        commandRunner: CommandRunner = CommandRunner(),
+        ocxClient: any OcxDataClient,
+        agyClient: any AgyDataClient,
+        codexReader: CodexHistoryReader = CodexHistoryReader(),
+        codexRolloutReader: CodexRolloutReader? = nil,
+        claudeReader: ClaudeHistoryReader = ClaudeHistoryReader(),
+        agyHistoryReader: AgyHistoryReader = AgyHistoryReader(),
+        agyTokenReader: AgyTokenHistoryReader = AgyTokenHistoryReader(),
+        cursorReader: CursorHistoryReader = CursorHistoryReader(),
+        cacheStore: SnapshotCacheStore = SnapshotCacheStore(),
+        initialCache: AppSnapshotCache? = nil,
+        nowProvider: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.toolLocator = commandRunner.locator
+        self.commandRunner = commandRunner
+        self.ocxClient = ocxClient
+        self.agyClient = agyClient
+        self.codexReader = codexReader
+        self.codexRolloutReader = codexRolloutReader ?? CodexRolloutReader(
+            databasePath: codexReader.configuredDatabasePath,
+            homeDirectory: codexReader.configuredHomeDirectory,
+            timeZone: codexReader.effectiveTimeZone,
+            toolLocator: commandRunner.locator
+        )
+        self.claudeReader = claudeReader
+        self.agyHistoryReader = agyHistoryReader
+        self.agyTokenReader = agyTokenReader
+        self.cursorReader = cursorReader
+        self.cacheStore = cacheStore
+        self.preferences = preferences
+        self.nowProvider = nowProvider
+        self.needsRunnerPathSync = (preferences.customOcxPath != nil || preferences.customAgyPath != nil)
+        self.snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
+        self.snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.agyPollIntervalSeconds)
+        if let initialCache {
+            Self.populateState(
+                from: initialCache,
+                preferences: preferences,
+                currentTimeZone: agyTokenReader.effectiveTimeZone,
+                codexTimeZone: self.codexRolloutReader.effectiveTimeZone,
+                snapshot: &self.snapshot,
+                lastHistoryStamps: &self.lastHistoryStamps,
+                codexRolloutFileCache: &self.codexRolloutFileCache,
+                codexRolloutTimeZoneIdentifier: &self.codexRolloutTimeZoneIdentifier,
+                codexRolloutCutoffDate: &self.codexRolloutCutoffDate,
+                agyTokenFileCache: &self.agyTokenFileCache,
+                agyTokenTimeZoneIdentifier: &self.agyTokenTimeZoneIdentifier
+            )
+        }
+    }
+
+    public func currentSnapshot() -> CoordinatorSnapshot {
+        snapshot
+    }
+
+    public func retryInfo(for key: RefreshSourceKey) -> SourceRetryInfo {
+        let record = retryRecords[key]
+        return SourceRetryInfo(
+            lastSuccessAt: lastSuccessAt(for: key),
+            consecutiveFailures: record?.consecutiveFailures ?? 0,
+            nextAllowedAttemptAt: record?.nextAllowedAttemptAt
+        )
+    }
+
+    var activeSubscriberCount: Int {
+        continuations.count
+    }
+
+    public func snapshots() -> AsyncStream<CoordinatorSnapshot> {
+        subscribe().stream
+    }
+
+    public func subscribe() -> (id: UUID, stream: AsyncStream<CoordinatorSnapshot>) {
+        let id = UUID()
+        let stream = AsyncStream<CoordinatorSnapshot>(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            continuations[id] = continuation
+            continuation.yield(snapshot)
+            continuation.onTermination = { [weak self] _ in
+                Task {
+                    await self?.removeContinuation(id)
+                }
+            }
+        }
+        return (id, stream)
+    }
+
+    public func cancelSubscription(_ id: UUID) {
+        let continuation = continuations.removeValue(forKey: id)
+        continuation?.finish()
+    }
+
+    public func finishAllSubscriptions() {
+        let existing = continuations.values
+        continuations.removeAll()
+        for continuation in existing {
+            continuation.finish()
+        }
+    }
+
+    private func removeContinuation(_ id: UUID) {
+        continuations[id] = nil
+    }
+
+    private func broadcast() {
+        for continuation in continuations.values {
+            continuation.yield(snapshot)
+        }
+    }
+
+    public func updatePreferences(_ newPreferences: UserPreferences) async {
+        self.preferences = newPreferences
+        snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: newPreferences.ocxPollIntervalSeconds)
+        snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: newPreferences.agyPollIntervalSeconds)
+        if let pathSyncTask {
+            await pathSyncTask.value
+        }
+        await commandRunner.updateCustomPaths(
+            ocxPath: newPreferences.customOcxPath,
+            agyPath: newPreferences.customAgyPath
+        )
+        needsRunnerPathSync = false
+        broadcast()
+    }
+
+    public func setPowerCondition(isLowPower: Bool, isScreenAsleep: Bool) {
+        self.isLowPower = isLowPower
+        self.isScreenAsleep = isScreenAsleep
+        snapshot.isLowPowerOrAsleep = isLowPower || isScreenAsleep
+        broadcast()
+    }
+
+    public func handleSystemWake() {
+        wakeRefreshTask?.cancel()
+        wakeRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            await self?.performWakeRefresh()
+        }
+    }
+
+    private func performWakeRefresh() async {
+        let now = nowProvider()
+        await withTaskGroup(of: Void.self) { group in
+            if !isBackedOff(key: .ocxAccounts, now: now) {
+                group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
+            }
+            if !isBackedOff(key: .agyAccounts, now: now) {
+                group.addTask { await self.refreshAgyAccounts() }
+            }
+        }
+    }
+
+    public func handleTimeZoneDidChange(activeRollingOcxQueries: [UsageQueryKey] = []) async {
+        NSTimeZone.resetSystemTimeZone()
+        if let existing = inFlightTasks[.agyTokenHistory] {
+            await existing.value
+        }
+        if let existingCodex = inFlightTasks[.codexHistory] {
+            await existingCodex.value
+        }
+        if let existingCodexTokens = inFlightTasks[.codexTokenHistory] {
+            await existingCodexTokens.value
+        }
+        let rollingOcxInFlight = inFlightTasks.compactMap { key, task -> Task<Void, Never>? in
+            if case .ocxUsage(let range, _) = key, range != .all {
+                return task
+            }
+            return nil
+        }
+        for task in rollingOcxInFlight {
+            await task.value
+        }
+
+        let newTZ = agyTokenReader.effectiveTimeZone.identifier
+        let hadAgyData = !agyTokenFileCache.isEmpty || snapshot.agyTokenHistory.value != nil
+        if agyTokenTimeZoneIdentifier != newTZ {
+            agyTokenFileCache = agyTokenFileCache.filter {
+                $0.value.timeZoneIdentifier == newTZ
+                    && $0.value.readerVersion == AgyTokenHistoryReader.currentReaderVersion
+                    && $0.value.priceCatalogVersion == ModelPriceCatalog.version
+            }
+            agyTokenTimeZoneIdentifier = nil
+            if hadAgyData {
+                snapshot.agyTokenHistory = SourceFetchState(staleAfterSeconds: snapshot.agyTokenHistory.staleAfterSeconds)
+            }
+        }
+
+        let newCodexTZ = codexRolloutReader.effectiveTimeZone.identifier
+        let hadCodexRolloutData = !codexRolloutFileCache.isEmpty || snapshot.codexTokenHistory.value != nil
+        codexRolloutTimeZoneIdentifier = newCodexTZ
+        codexLegacyRescanTask?.cancel()
+        codexLegacyRescanTask = nil
+        codexRolloutRescanTask?.cancel()
+        codexRolloutRescanTask = nil
+
+        if let existingRollouts = snapshot.codexTokenHistory.value, existingRollouts.events != nil {
+            let rolloutCutoff = resolveRolloutCutoffDate()
+            snapshot.codexTokenHistory.value = existingRollouts.reaggregating(
+                cutoffDate: rolloutCutoff,
+                timeZone: codexRolloutReader.effectiveTimeZone
+            )
+        }
+
+        func timeZonesMatch(_ reportTZ: String?, _ targetID: String) -> Bool {
+            guard let reportTZ else { return false }
+            if reportTZ == targetID { return true }
+            return TimeZone(identifier: reportTZ)?.identifier == targetID
+        }
+        func expireStaleRollingState(_ state: inout SourceFetchState<UsageReport>) {
+            guard let report = state.value else { return }
+            if !timeZonesMatch(report.generatedTimeZoneIdentifier, newTZ) {
+                state.fetchedAt = nil
+            }
+        }
+        expireStaleRollingState(&snapshot.ocxUsageToday)
+        expireStaleRollingState(&snapshot.ocxUsage7d)
+        expireStaleRollingState(&snapshot.ocxUsage30d)
+        var expiredRollingSurfaceKeys: Set<UsageQueryKey> = []
+        for queryKey in Array(snapshot.ocxUsageBySurface.keys) where queryKey.range != .all {
+            if var state = snapshot.ocxUsageBySurface[queryKey] {
+                expireStaleRollingState(&state)
+                snapshot.ocxUsageBySurface[queryKey] = state
+                if state.value != nil {
+                    expiredRollingSurfaceKeys.insert(queryKey)
+                }
+            }
+        }
+
+        broadcast()
+
+        if hadAgyData {
+            await refreshAgyTokenHistory(force: true)
+        }
+        if snapshot.codexHistory.value != nil, currentExpectedCodexCutoffDate() != nil {
+            await refreshCodexLegacyHistory(force: true)
+        }
+        if hadCodexRolloutData, snapshot.codexTokenHistory.value?.events == nil {
+            await refreshCodexRolloutHistory(force: true)
+        }
+
+        var queriesToRefresh: Set<UsageQueryKey> = expiredRollingSurfaceKeys
+        for range in [UsageRange.today, .sevenDays, .thirtyDays] {
+            if snapshot.usageState(for: range, surface: .all).value != nil {
+                queriesToRefresh.insert(UsageQueryKey(range: range, surface: .all))
+            }
+        }
+        for active in activeRollingOcxQueries where active.range != .all {
+            queriesToRefresh.insert(active)
+        }
+
+        let now = nowProvider()
+        await withTaskGroup(of: Void.self) { group in
+            for query in queriesToRefresh {
+                let state = snapshot.usageState(for: query.range, surface: query.surface)
+                let key = RefreshSourceKey.ocxUsage(query.range, query.surface)
+                let isActiveSelection = activeRollingOcxQueries.contains(query)
+                let needsTimezoneRefetch = state.value.map { !timeZonesMatch($0.generatedTimeZoneIdentifier, newTZ) } ?? isActiveSelection
+                if !isBackedOff(key: key, now: now),
+                   (needsTimezoneRefetch || isDue(key: key, state: state, interval: 60, now: now)) {
+                    group.addTask { await self.refreshOcxUsage(range: query.range, surface: query.surface) }
+                }
+            }
+        }
+    }
+
+    public func loadCachedSnapshot() {
+        guard let cached = cacheStore.load() else { return }
+        Self.populateState(
+            from: cached,
+            preferences: preferences,
+            currentTimeZone: agyTokenReader.effectiveTimeZone,
+            codexTimeZone: codexRolloutReader.effectiveTimeZone,
+            snapshot: &snapshot,
+            lastHistoryStamps: &lastHistoryStamps,
+            codexRolloutFileCache: &codexRolloutFileCache,
+            codexRolloutTimeZoneIdentifier: &codexRolloutTimeZoneIdentifier,
+            codexRolloutCutoffDate: &codexRolloutCutoffDate,
+            agyTokenFileCache: &agyTokenFileCache,
+            agyTokenTimeZoneIdentifier: &agyTokenTimeZoneIdentifier
+        )
+        codexLegacyRescanTask?.cancel()
+        codexLegacyRescanTask = nil
+        codexRolloutRescanTask?.cancel()
+        codexRolloutRescanTask = nil
+        broadcast()
+    }
+
+    private static func populateState(
+        from cached: AppSnapshotCache,
+        preferences: UserPreferences,
+        currentTimeZone: TimeZone,
+        codexTimeZone: TimeZone,
+        snapshot: inout CoordinatorSnapshot,
+        lastHistoryStamps: inout [RefreshSourceKey: HistoryFileStamp],
+        codexRolloutFileCache: inout [String: CodexRolloutFileCacheEntry],
+        codexRolloutTimeZoneIdentifier: inout String?,
+        codexRolloutCutoffDate: inout Date?,
+        agyTokenFileCache: inout [String: AgyTokenFileCacheEntry],
+        agyTokenTimeZoneIdentifier: inout String?
+    ) {
+        let deepProbeCooldown = snapshot.deepProbeCooldownUntil
+        let isLowPower = snapshot.isLowPowerOrAsleep
+        snapshot = CoordinatorSnapshot.makeSnapshot(
+            from: cached,
+            preferences: preferences,
+            currentTimeZone: currentTimeZone
+        )
+        snapshot.deepProbeCooldownUntil = deepProbeCooldown
+        snapshot.isLowPowerOrAsleep = isLowPower
+
+        lastHistoryStamps.removeAll()
+        for key in [RefreshSourceKey.codexHistory, .codexTokenHistory, .claudeHistory, .agyHistory, .cursorHistory] {
+            if let stamp = cached.historyFileStamps[key.storageKey] {
+                lastHistoryStamps[key] = stamp
+            }
+        }
+        codexRolloutCutoffDate = cached.codexRolloutCutoffDate
+        if let ocxAll = snapshot.ocxUsageAll.value,
+           let computed = CodexHistoryReader.resolveCutoffDate(
+               ocxAll: ocxAll,
+               fallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
+               fallbackTimeZone: codexTimeZone
+           ) {
+            codexRolloutCutoffDate = computed
+        }
+        snapshot.lastKnownCodexCutoff = codexRolloutCutoffDate
+
+        if CoordinatorSnapshot.isCodexRolloutCacheCompatible(cached, timeZone: codexTimeZone) {
+            codexRolloutFileCache = cached.codexRolloutFileCache
+            codexRolloutTimeZoneIdentifier = cached.codexRolloutTimeZoneIdentifier
+            if let summary = snapshot.codexTokenHistory.value, summary.events != nil {
+                snapshot.codexTokenHistory.value = summary.reaggregating(
+                    cutoffDate: codexRolloutCutoffDate,
+                    timeZone: codexTimeZone
+                )
+            }
+        } else {
+            codexRolloutFileCache = [:]
+            codexRolloutTimeZoneIdentifier = nil
+            snapshot.codexTokenHistory = SourceFetchState(staleAfterSeconds: snapshot.codexTokenHistory.staleAfterSeconds)
+        }
+        if CoordinatorSnapshot.isAgyTokenCacheCompatible(cached, timeZone: currentTimeZone) {
+            agyTokenFileCache = cached.agyTokenFileCache
+            agyTokenTimeZoneIdentifier = cached.agyTokenTimeZoneIdentifier
+        } else {
+            agyTokenFileCache = [:]
+            agyTokenTimeZoneIdentifier = nil
+        }
+    }
+
+    public func startBackgroundLoop() {
+        guard backgroundLoopTask == nil else { return }
+        backgroundLoopTask = Task { [weak self] in
+            await self?.runBackgroundLoop()
+        }
+    }
+
+    public func stopBackgroundLoop() {
+        backgroundLoopTask?.cancel()
+        backgroundLoopTask = nil
+        agyColdScanTask?.cancel()
+        agyColdScanTask = nil
+        wakeRefreshTask?.cancel()
+        wakeRefreshTask = nil
+        codexLegacyRescanTask?.cancel()
+        codexLegacyRescanTask = nil
+        codexRolloutRescanTask?.cancel()
+        codexRolloutRescanTask = nil
+    }
+
+    private func runBackgroundLoop() async {
+        await syncRunnerPathsIfNeeded()
+
+        _ = launchOcxAccountsIfIdle(deepProbe: false)
+        do {
+            try await Task.sleep(for: .milliseconds(500))
+        } catch {
+            return
+        }
+        guard !Task.isCancelled else { return }
+        _ = launchAgyAccountsIfIdle()
+
+        if snapshot.agyTokenHistory.value == nil && agyColdScanTask == nil {
+            agyColdScanTask = Task(priority: .utility) { [weak self] in
+                await self?.refreshAgyTokenHistory(force: false)
+            }
+        }
+
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .seconds(1))
+            } catch {
+                break
+            }
+            guard !Task.isCancelled else { break }
+            _ = launchDueBackgroundRefreshes()
+        }
+    }
+
+    @discardableResult
+    func launchDueBackgroundRefreshes() -> [Task<Void, Never>] {
+        let now = nowProvider()
+        let multiplier: Double = (isLowPower || isScreenAsleep) ? 2.0 : 1.0
+        let ocxInterval = preferences.ocxPollIntervalSeconds * multiplier
+        let agyInterval = preferences.agyPollIntervalSeconds * multiplier
+
+        var launched: [Task<Void, Never>] = []
+        if inFlightTasks[.ocxAccounts] == nil,
+           isDue(key: .ocxAccounts, state: snapshot.ocxAccounts, interval: ocxInterval, now: now),
+           let task = launchOcxAccountsIfIdle(deepProbe: false) {
+            launched.append(task)
+        }
+        if inFlightTasks[.agyAccounts] == nil,
+           isDue(key: .agyAccounts, state: snapshot.agyAccounts, interval: agyInterval, now: now),
+           let task = launchAgyAccountsIfIdle() {
+            launched.append(task)
+        }
+        return launched
+    }
+
+    func performBackgroundPollTick() async {
+        let launched = launchDueBackgroundRefreshes()
+        for task in launched {
+            await task.value
+        }
+    }
+
+    public func onPanelOpened(activeTab: PanelTabKind, usageRange: UsageRange, surface: UsageSurface = .all) async {
+        let now = nowProvider()
+        let needOcx = isDue(
+            key: .ocxAccounts,
+            state: snapshot.ocxAccounts,
+            interval: preferences.ocxPollIntervalSeconds,
+            now: now
+        )
+        let needAgy = isDue(
+            key: .agyAccounts,
+            state: snapshot.agyAccounts,
+            interval: preferences.agyPollIntervalSeconds,
+            now: now
+        )
+
+        await withTaskGroup(of: Void.self) { group in
+            if needOcx {
+                group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
+            }
+            if needAgy {
+                group.addTask { await self.refreshAgyAccounts() }
+            }
+            group.addTask { await self.onTabSelected(activeTab, usageRange: usageRange, surface: surface) }
+        }
+    }
+
+    public func onTabSelected(_ tab: PanelTabKind, usageRange: UsageRange, surface: UsageSurface = .all) async {
+        let now = nowProvider()
+        switch tab {
+        case .quota:
+            await withTaskGroup(of: Void.self) { group in
+                if isDue(key: .ocxUsage(.today, .all), state: snapshot.ocxUsageToday, interval: 60, now: now) {
+                    group.addTask { await self.refreshOcxUsage(range: .today, surface: .all) }
+                }
+                group.addTask { await self.refreshAgyTokenHistory(force: false, minIntervalSeconds: 60) }
+            }
+        case .usage:
+            await onUsageRangeSelected(usageRange, surface: surface)
+        }
+    }
+
+    public func onUsageRangeSelected(
+        _ range: UsageRange,
+        surface: UsageSurface = .all,
+        expectedDetailGeneration: UInt64? = nil
+    ) async {
+        if surface != .all, let expectedDetailGeneration, expectedDetailGeneration != detailGeneration {
+            return
+        }
+        if range == .all && surface == .all {
+            await refreshHistoryLazily(force: false)
+            return
+        }
+        let now = nowProvider()
+        let ttl: TimeInterval
+        switch range {
+        case .today: ttl = 60
+        case .sevenDays, .thirtyDays: ttl = 180
+        case .all: ttl = 600
+        }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                let state = await self.snapshot.usageState(for: range, surface: surface)
+                if await self.isDue(key: .ocxUsage(range, surface), state: state, interval: ttl, now: now) {
+                    await self.refreshOcxUsage(
+                        range: range,
+                        surface: surface,
+                        expectedDetailGeneration: expectedDetailGeneration
+                    )
+                }
+                if range == .all && surface == .all {
+                    await self.refreshCodexSources(force: false)
+                }
+            }
+            group.addTask { await self.refreshAgyTokenHistory(force: false, minIntervalSeconds: 60) }
+            if range == .all && surface == .all {
+                group.addTask { await self.refreshClaudeHistory(force: false) }
+            }
+        }
+    }
+
+    @discardableResult
+    public func openDetailSession() -> UInt64 {
+        detailGeneration &+= 1
+        return detailGeneration
+    }
+
+    public func onDetailWindowOpened() async {
+        await refreshHistoryLazily(force: false)
+    }
+
+    public func clearDetailSurfaceCaches() {
+        detailGeneration &+= 1
+
+        let surfaceKeys = inFlightTasks.keys.filter { key in
+            if case .ocxUsage(_, let surface) = key, surface != .all {
+                return true
+            }
+            return false
+        }
+        for key in surfaceKeys {
+            inFlightTasks.removeValue(forKey: key)?.cancel()
+            inFlightTaskTokens.removeValue(forKey: key)
+            inFlightDetailGenerations.removeValue(forKey: key)
+            activeUsageRefreshOwners.removeValue(forKey: key)
+        }
+        let ownerKeys = activeUsageRefreshOwners.keys.filter { key in
+            if case .ocxUsage(_, let surface) = key, surface != .all {
+                return true
+            }
+            return false
+        }
+        for key in ownerKeys {
+            activeUsageRefreshOwners.removeValue(forKey: key)
+        }
+
+        guard !snapshot.ocxUsageBySurface.isEmpty else { return }
+        snapshot.ocxUsageBySurface.removeAll()
+        broadcast()
+    }
+
+    public func redetectTool(_ tool: ManagedTool) async -> ToolDiscoveryInfo {
+        await syncRunnerPathsIfNeeded()
+        return await commandRunner.redetectTool(tool)
+    }
+
+    public func toolDiscoverySnapshot() async -> [ManagedTool: ToolDiscoveryInfo] {
+        await syncRunnerPathsIfNeeded()
+        let ocxInfo = await commandRunner.discoveryInfo(for: .ocx)
+        let agyInfo = await commandRunner.discoveryInfo(for: .agy)
+        let zstdInfo = await toolLocator.resolveWithInfo(.zstd)
+        return [.ocx: ocxInfo, .agy: agyInfo, .zstd: zstdInfo]
+    }
+
+    public func diagnosticsSnapshot() async -> DiagnosticsSnapshot {
+        let codexPath = codexReader.resolveDatabasePath()
+        let rolloutDiagItem = codexRolloutReader.diagnosticsFileItem(for: snapshot.codexTokenHistory.value)
+        let claudePath = claudeReader.resolvedFilePath
+        let agyHistoryPath = agyHistoryReader.resolvedDatabasePath
+        let agyTokenDirs = agyTokenReader.resolvedDirectories
+        let cursorStatePath = cursorReader.resolvedStateVscdbPath
+        let cursorTrackPath = cursorReader.resolvedAiTrackingDbPath
+        let cacheFilePath = cacheStore.fileURL.path
+
+        let localFiles = await Task.detached(priority: .utility) {
+            Self.collectLocalFileDiagnostics(
+                codexPath: codexPath,
+                codexRolloutItem: rolloutDiagItem,
+                claudePath: claudePath,
+                agyHistoryPath: agyHistoryPath,
+                agyTokenDirs: agyTokenDirs,
+                cursorStatePath: cursorStatePath,
+                cursorTrackPath: cursorTrackPath,
+                cacheFilePath: cacheFilePath
+            )
+        }.value
+
+        await syncRunnerPathsIfNeeded()
+        let ocxInfo = await commandRunner.discoveryInfo(for: .ocx)
+        let agyInfo = await commandRunner.discoveryInfo(for: .agy)
+        let zstdInfo = await toolLocator.resolveWithInfo(.zstd)
+        let now = nowProvider()
+        let sources = buildSourceDiagnostics(now: now)
+        return DiagnosticsSnapshot(
+            ocxTool: ocxInfo,
+            agyTool: agyInfo,
+            zstdTool: zstdInfo,
+            localFiles: localFiles,
+            sources: sources,
+            generatedAt: now
+        )
+    }
+
+    public func refreshNow(
+        deepProbe: Bool = false,
+        activeTab: PanelTabKind? = nil,
+        visibleUsageRange: UsageRange? = nil,
+        visibleUsageSurface: UsageSurface = .all,
+        includeHistory: Bool = false
+    ) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.refreshOcxAccounts(deepProbe: deepProbe)
+            }
+            group.addTask {
+                await self.refreshAgyAccounts()
+            }
+            if activeTab == .quota || activeTab == .usage || visibleUsageRange == .today {
+                group.addTask {
+                    await self.refreshOcxUsage(range: .today, surface: visibleUsageSurface)
+                }
+            }
+            if let range = visibleUsageRange, range != .today {
+                group.addTask {
+                    await self.refreshOcxUsage(range: range, surface: visibleUsageSurface)
+                    if range == .all && visibleUsageSurface == .all && !includeHistory {
+                        await self.refreshCodexSources(force: false)
+                    }
+                }
+                if range == .all && visibleUsageSurface == .all && !includeHistory {
+                    group.addTask {
+                        await self.refreshClaudeHistory(force: false)
+                    }
+                }
+            }
+            if activeTab == .quota || activeTab == .usage || visibleUsageRange != nil {
+                group.addTask {
+                    await self.refreshAgyTokenHistory(force: true)
+                }
+            }
+            if includeHistory {
+                group.addTask {
+                    await self.refreshHistoryLazily(force: true)
+                }
+            }
+        }
+    }
+
+    public func refreshSource(_ key: RefreshSourceKey) async {
+        await syncRunnerPathsIfNeeded()
+        switch key {
+        case .ocxAccounts:
+            await refreshOcxAccounts(deepProbe: false)
+        case .agyAccounts:
+            await refreshAgyAccounts()
+        case .ocxUsage(let range, let surface):
+            await refreshOcxUsage(range: range, surface: surface)
+            if range == .all && surface == .all {
+                await refreshCodexSources(force: false)
+            }
+        case .codexHistory:
+            if currentExpectedCodexCutoffDate() == nil {
+                await refreshOcxUsage(range: .all, surface: .all)
+            }
+            await refreshCodexLegacyHistory(force: true)
+        case .codexTokenHistory:
+            await refreshCodexRolloutHistory(force: true)
+        case .claudeHistory:
+            await refreshClaudeHistory(force: true)
+        case .agyHistory:
+            await refreshAgyHistory(force: true)
+        case .agyTokenHistory:
+            await refreshAgyTokenHistory(force: true)
+        case .cursorHistory:
+            await refreshCursorHistory(force: true)
+        }
+    }
+
+    public func refreshQuotaSources(deepProbe: Bool = false) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.refreshOcxAccounts(deepProbe: deepProbe) }
+            group.addTask { await self.refreshAgyAccounts() }
+        }
+    }
+
+    public func refreshOcxAccounts(deepProbe: Bool = false) async {
+        if let existing = inFlightTasks[.ocxAccounts] {
+            if deepProbe && !ocxInFlightIsDeepProbe && snapshot.deepProbeCooldownRemaining(now: nowProvider()) <= 0 {
+                pendingDeepProbeRequested = true
+            }
+            await existing.value
+            if deepProbe || pendingDeepProbeRequested {
+                if pendingDeepProbeRequested && inFlightTasks[.ocxAccounts] == nil {
+                    let canRunDeep = snapshot.deepProbeCooldownRemaining(now: nowProvider()) <= 0
+                    pendingDeepProbeRequested = false
+                    if canRunDeep {
+                        await launchAndAwaitOcxAccountsRefresh(deepProbe: true)
+                    }
+                } else if let followUp = inFlightTasks[.ocxAccounts] {
+                    await followUp.value
+                }
+            }
+            return
+        }
+
+        let effectiveRefresh = deepProbe && snapshot.deepProbeCooldownRemaining(now: nowProvider()) <= 0
+        pendingDeepProbeRequested = false
+        await launchAndAwaitOcxAccountsRefresh(deepProbe: effectiveRefresh)
+    }
+
+    private func launchAndAwaitOcxAccountsRefresh(deepProbe: Bool) async {
+        if let task = launchOcxAccountsIfIdle(deepProbe: deepProbe) {
+            await task.value
+        }
+    }
+
+    private func launchOcxAccountsIfIdle(deepProbe: Bool) -> Task<Void, Never>? {
+        guard inFlightTasks[.ocxAccounts] == nil else {
+            return nil
+        }
+        if deepProbe {
+            snapshot.deepProbeCooldownUntil = nowProvider().addingTimeInterval(Self.deepProbeCooldownSeconds)
+            broadcast()
+        }
+        ocxInFlightIsDeepProbe = deepProbe
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.performOcxAccountsRefresh(deepProbe: deepProbe)
+            await self.finishInFlightOcxAccounts()
+        }
+        inFlightTasks[.ocxAccounts] = task
+        return task
+    }
+
+    private func finishInFlightOcxAccounts() {
+        inFlightTasks[.ocxAccounts] = nil
+        ocxInFlightIsDeepProbe = false
+    }
+
+    private func performOcxAccountsRefresh(deepProbe: Bool) async {
+        await syncRunnerPathsIfNeeded()
+        snapshot.ocxAccounts.isRefreshing = true
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+        do {
+            let accounts = try await ocxClient.fetchAccounts(refresh: deepProbe)
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.ocxAccounts.value = accounts
+            snapshot.ocxAccounts.fetchedAt = nowProvider()
+            snapshot.ocxAccounts.lastError = nil
+            snapshot.ocxAccounts.lastDurationMs = durationMs
+            recordSuccess(for: .ocxAccounts)
+        } catch let err as SourceError {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.ocxAccounts.lastError = err
+            snapshot.ocxAccounts.lastDurationMs = durationMs
+            recordFailure(for: .ocxAccounts)
+        } catch {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.ocxAccounts.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            snapshot.ocxAccounts.lastDurationMs = durationMs
+            recordFailure(for: .ocxAccounts)
+        }
+        snapshot.ocxAccounts.isRefreshing = false
+        broadcast()
+        persistSnapshot()
+    }
+
+    public func refreshAgyAccounts() async {
+        await awaitOrLaunch(key: .agyAccounts) {
+            await self.performAgyAccountsRefresh()
+        }
+    }
+
+    private func launchAgyAccountsIfIdle() -> Task<Void, Never>? {
+        guard inFlightTasks[.agyAccounts] == nil else {
+            return nil
+        }
+        let token = UUID()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.performAgyAccountsRefresh()
+            await self.clearInFlightTask(for: .agyAccounts, token: token)
+        }
+        inFlightTasks[.agyAccounts] = task
+        inFlightTaskTokens[.agyAccounts] = token
+        return task
+    }
+
+    private func performAgyAccountsRefresh() async {
+        await syncRunnerPathsIfNeeded()
+        snapshot.agyAccounts.isRefreshing = true
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+        do {
+            let accounts = try await agyClient.fetchAccounts()
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyAccounts.value = accounts
+            snapshot.agyAccounts.fetchedAt = nowProvider()
+            snapshot.agyAccounts.lastError = nil
+            snapshot.agyAccounts.lastDurationMs = durationMs
+            recordSuccess(for: .agyAccounts)
+        } catch let err as SourceError {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyAccounts.lastError = err
+            snapshot.agyAccounts.lastDurationMs = durationMs
+            recordFailure(for: .agyAccounts)
+        } catch {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyAccounts.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            snapshot.agyAccounts.lastDurationMs = durationMs
+            recordFailure(for: .agyAccounts)
+        }
+        snapshot.agyAccounts.isRefreshing = false
+        broadcast()
+        persistSnapshot()
+    }
+
+    public func refreshOcxUsage(
+        range: UsageRange,
+        surface: UsageSurface = .all,
+        expectedDetailGeneration: UInt64? = nil
+    ) async {
+        await syncRunnerPathsIfNeeded()
+        if surface != .all, let expectedDetailGeneration, expectedDetailGeneration != detailGeneration {
+            return
+        }
+        let key = RefreshSourceKey.ocxUsage(range, surface)
+        let startDetailGen = expectedDetailGeneration ?? detailGeneration
+
+        if surface != .all,
+           let existing = inFlightTasks[key],
+           let existingGen = inFlightDetailGenerations[key],
+           existingGen != startDetailGen {
+            existing.cancel()
+            inFlightTasks.removeValue(forKey: key)
+            inFlightTaskTokens.removeValue(forKey: key)
+            inFlightDetailGenerations.removeValue(forKey: key)
+            activeUsageRefreshOwners.removeValue(forKey: key)
+        }
+
+        if let existing = inFlightTasks[key] {
+            await existing.value
+            return
+        }
+        if surface != .all && detailGeneration != startDetailGen {
+            return
+        }
+
+        let token = UUID()
+        inFlightDetailGenerations[key] = startDetailGen
+        let task = Task {
+            await self.performOcxUsageRefresh(
+                range: range,
+                surface: surface,
+                startDetailGeneration: startDetailGen,
+                ownerToken: token
+            )
+            self.clearInFlightTask(for: key, token: token)
+        }
+        inFlightTasks[key] = task
+        inFlightTaskTokens[key] = token
+        await task.value
+    }
+
+    private func performOcxUsageRefresh(
+        range: UsageRange,
+        surface: UsageSurface,
+        startDetailGeneration: UInt64,
+        ownerToken: UUID
+    ) async {
+        if surface != .all && (detailGeneration != startDetailGeneration || Task.isCancelled) {
+            return
+        }
+        let key = RefreshSourceKey.ocxUsage(range, surface)
+        activeUsageRefreshOwners[key] = ownerToken
+        setUsageRefreshing(range: range, surface: surface, refreshing: true)
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+        let queryTimeZone = agyTokenReader.effectiveTimeZone
+        do {
+            let report = try await ocxClient.fetchUsage(range: range, surface: surface, timeZone: queryTimeZone)
+            if surface == .all || (detailGeneration == startDetailGeneration && !Task.isCancelled) {
+                let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+                setUsageSuccess(range: range, surface: surface, report: report, queryTimeZone: queryTimeZone, durationMs: durationMs)
+                recordSuccess(for: key)
+            }
+        } catch let err as SourceError {
+            if surface == .all || (detailGeneration == startDetailGeneration && !Task.isCancelled) {
+                let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+                setUsageFailure(range: range, surface: surface, error: err, durationMs: durationMs)
+                recordFailure(for: key)
+            }
+        } catch {
+            if surface == .all || (detailGeneration == startDetailGeneration && !Task.isCancelled) {
+                let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+                setUsageFailure(
+                    range: range,
+                    surface: surface,
+                    error: .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription)),
+                    durationMs: durationMs
+                )
+                recordFailure(for: key)
+            }
+        }
+        if activeUsageRefreshOwners[key] == ownerToken {
+            activeUsageRefreshOwners[key] = nil
+            clearUsageRefreshingIfPresent(range: range, surface: surface)
+        }
+        broadcast()
+        if surface == .all {
+            persistSnapshot()
+        }
+    }
+
+    public func refreshHistoryLazily(force: Bool) async {
+        let now = nowProvider()
+        if force || isDue(key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, interval: 600, now: now) {
+            await refreshOcxUsage(range: .all, surface: .all)
+        }
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.refreshCodexSources(force: force) }
+            group.addTask { await self.refreshClaudeHistory(force: force) }
+            group.addTask { await self.refreshAgyHistory(force: force) }
+            group.addTask { await self.refreshAgyTokenHistory(force: force) }
+            group.addTask { await self.refreshCursorHistory(force: force) }
+        }
+    }
+
+    private func refreshCodexSources(force: Bool) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.refreshCodexLegacyHistory(force: force) }
+            group.addTask { await self.refreshCodexRolloutHistory(force: force) }
+        }
+    }
+
+    private func computeCodexCutoff(ocxAll: UsageReport?, ocxToday: UsageReport?) -> Date? {
+        CodexHistoryReader.resolveCutoffDate(
+            ocxAll: ocxAll,
+            fallbackWindowStart: ocxToday?.snapshotWindowStart,
+            fallbackTimeZone: codexReader.effectiveTimeZone
+        )
+    }
+
+    private func currentExpectedCodexCutoffDate() -> Date? {
+        computeCodexCutoff(ocxAll: snapshot.ocxUsageAll.value, ocxToday: snapshot.ocxUsageToday.value)
+            ?? codexRolloutCutoffDate
+            ?? snapshot.lastKnownCodexCutoff
+    }
+
+    private func resolveRolloutCutoffDate() -> Date? {
+        OverviewReport.resolveCodexCutoff(
+            ocxAll: snapshot.ocxUsageAll.value,
+            fallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
+            fallbackCutoff: codexRolloutCutoffDate ?? snapshot.lastKnownCodexCutoff,
+            timeZone: codexRolloutReader.effectiveTimeZone
+        )
+    }
+
+    private func refreshCodexLegacyHistory(force: Bool) async {
+        let currentStamp = HistoryFileStamp(
+            path: codexReader.resolveDatabasePath(),
+            modificationDate: codexReader.modificationDate()
+        )
+        let cutoff = currentExpectedCodexCutoffDate()
+
+        if !force {
+            let now = nowProvider()
+            if isBackedOff(key: .codexHistory, now: now) {
+                return
+            }
+            let cutoffChanged = (cutoff != nil && cutoff != snapshot.codexHistory.value?.cutoffDate)
+            let legacyNeedsReload = shouldReloadLocalHistory(
+                key: .codexHistory,
+                state: snapshot.codexHistory,
+                currentStamp: currentStamp
+            )
+            guard cutoffChanged || legacyNeedsReload else { return }
+        }
+
+        await awaitOrLaunch(key: .codexHistory) {
+            await self.performCodexLegacyHistoryRefresh(currentStamp: currentStamp)
+        }
+    }
+
+    private func refreshCodexRolloutHistory(force: Bool) async {
+        let currentStamp = HistoryFileStamp(
+            path: codexReader.resolveDatabasePath(),
+            modificationDate: codexReader.modificationDate()
+        )
+        let cutoff = resolveRolloutCutoffDate()
+
+        if !force {
+            let needsReload = await shouldReloadCodexRollout(cutoffDate: cutoff, currentStamp: currentStamp)
+            if !needsReload {
+                if let existing = snapshot.codexTokenHistory.value,
+                   existing.events != nil,
+                   existing.cutoffDate != cutoff {
+                    snapshot.codexTokenHistory.value = existing.reaggregating(
+                        cutoffDate: cutoff,
+                        timeZone: codexRolloutReader.effectiveTimeZone
+                    )
+                    broadcast()
+                    persistSnapshot()
+                }
+                return
+            }
+        }
+
+        await awaitOrLaunch(key: .codexTokenHistory) {
+            await self.performCodexRolloutHistoryRefresh(currentStamp: currentStamp)
+        }
+    }
+
+    private func shouldReloadCodexRollout(cutoffDate: Date?, currentStamp: HistoryFileStamp) async -> Bool {
+        let now = nowProvider()
+        if isBackedOff(key: .codexTokenHistory, now: now) {
+            return false
+        }
+        guard let summary = snapshot.codexTokenHistory.value,
+              snapshot.codexTokenHistory.lastError == nil,
+              !summary.hasPartialFailure,
+              let fetchedAt = snapshot.codexTokenHistory.fetchedAt else {
+            return true
+        }
+        if let cutoffDate, let scanUpper = summary.scanUpperBound, cutoffDate != scanUpper {
+            return true
+        }
+        if cutoffDate == nil && summary.scanUpperBound != nil {
+            return true
+        }
+        if summary.events == nil && summary.cutoffDate != cutoffDate {
+            return true
+        }
+        let age = now.timeIntervalSince(fetchedAt)
+        guard age > 300 else { return false }
+        if let previousStamp = lastHistoryStamps[.codexTokenHistory], currentStamp != previousStamp {
+            return true
+        }
+        return await codexRolloutReader.needsRescan(
+            cutoffDate: cutoffDate,
+            cachedEntries: codexRolloutFileCache,
+            summary: summary
+        )
+    }
+
+    private func scheduleCodexLegacyRescan() {
+        codexLegacyRescanTask?.cancel()
+        codexLegacyRescanTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            await self.refreshCodexLegacyHistory(force: false)
+        }
+    }
+
+    private func scheduleCodexRolloutRescan() {
+        codexRolloutRescanTask?.cancel()
+        codexRolloutRescanTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            await self.refreshCodexRolloutHistory(force: false)
+        }
+    }
+
+    private func performCodexLegacyHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        snapshot.codexHistory.isRefreshing = true
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+
+        guard let cutoff = currentExpectedCodexCutoffDate() else {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            let err = snapshot.ocxUsageAll.lastError ?? .decodeFailed(summary: "缺少 Codex 切分边界")
+            snapshot.codexHistory.lastError = err
+            snapshot.codexHistory.lastDurationMs = durationMs
+            recordFailure(for: .codexHistory)
+            snapshot.codexHistory.isRefreshing = false
+            broadcast()
+            persistSnapshot()
+            return
+        }
+
+        do {
+            let summary = try codexReader.readSummary(cutoffDate: cutoff)
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.codexHistory.value = summary
+            snapshot.codexHistory.fetchedAt = nowProvider()
+            snapshot.codexHistory.lastError = nil
+            snapshot.codexHistory.lastDurationMs = durationMs
+            lastHistoryStamps[.codexHistory] = currentStamp
+            recordSuccess(for: .codexHistory)
+        } catch let err as SourceError {
+            snapshot.codexHistory.lastError = err
+            snapshot.codexHistory.lastDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            recordFailure(for: .codexHistory)
+        } catch {
+            snapshot.codexHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            snapshot.codexHistory.lastDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            recordFailure(for: .codexHistory)
+        }
+
+        snapshot.codexHistory.isRefreshing = false
+        broadcast()
+        persistSnapshot()
+    }
+
+    private func performCodexRolloutHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        snapshot.codexTokenHistory.isRefreshing = true
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+
+        let scanCutoff = resolveRolloutCutoffDate()
+        enum RolloutStepOutcome {
+            case success(CodexRolloutScanResult)
+            case sourceError(SourceError)
+            case cancelled
+        }
+        let outcome: RolloutStepOutcome
+        do {
+            let scanResult = try await codexRolloutReader.scan(
+                cutoffDate: scanCutoff,
+                cachedEntries: codexRolloutFileCache
+            )
+            outcome = .success(scanResult)
+        } catch let err as SourceError {
+            outcome = .sourceError(err)
+        } catch is CancellationError {
+            outcome = .cancelled
+        } catch {
+            outcome = .sourceError(.decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription)))
+        }
+
+        let rolloutDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+        switch outcome {
+        case .cancelled:
+            snapshot.codexTokenHistory.lastDurationMs = rolloutDurationMs
+            snapshot.codexTokenHistory.isRefreshing = false
+            broadcast()
+            return
+
+        case .success(let scanResult):
+            codexRolloutFileCache = scanResult.updatedCache
+            codexRolloutTimeZoneIdentifier = codexRolloutReader.effectiveTimeZone.identifier
+            let latestCutoff = resolveRolloutCutoffDate()
+            snapshot.codexTokenHistory.value = scanResult.summary.reaggregating(
+                cutoffDate: latestCutoff,
+                timeZone: codexRolloutReader.effectiveTimeZone
+            )
+            snapshot.codexTokenHistory.lastDurationMs = rolloutDurationMs
+
+            if scanResult.summary.hasPartialFailure {
+                let otherFailedCount = scanResult.summary.failedFileCount
+                    + scanResult.summary.overLimitFileCount
+                    + scanResult.summary.timedOutFileCount
+                    + scanResult.summary.missingFileCount
+                if scanResult.summary.missingZstdFileCount > 0 && otherFailedCount == 0 {
+                    snapshot.codexTokenHistory.lastError = .binaryNotFound(tool: "zstd")
+                } else {
+                    var reasons: [String] = []
+                    if scanResult.summary.missingFileCount > 0 {
+                        reasons.append("缺失 \(scanResult.summary.missingFileCount)")
+                    }
+                    if scanResult.summary.missingZstdFileCount > 0 {
+                        reasons.append("缺 zstd \(scanResult.summary.missingZstdFileCount)")
+                    }
+                    if scanResult.summary.overLimitFileCount > 0 {
+                        reasons.append("超限 \(scanResult.summary.overLimitFileCount)")
+                    }
+                    if scanResult.summary.timedOutFileCount > 0 {
+                        reasons.append("超时 \(scanResult.summary.timedOutFileCount)")
+                    }
+                    if scanResult.summary.failedFileCount > 0 {
+                        reasons.append("异常 \(scanResult.summary.failedFileCount)")
+                    }
+                    snapshot.codexTokenHistory.lastError = .partialRead(
+                        failedDatabases: otherFailedCount + scanResult.summary.missingZstdFileCount,
+                        failedDirectories: 0,
+                        summary: "Codex rollout 部分文件跳过（\(reasons.joined(separator: "、"))）"
+                    )
+                }
+                lastHistoryStamps.removeValue(forKey: .codexTokenHistory)
+                recordFailure(for: .codexTokenHistory)
+            } else {
+                snapshot.codexTokenHistory.fetchedAt = nowProvider()
+                snapshot.codexTokenHistory.lastError = nil
+                lastHistoryStamps[.codexTokenHistory] = currentStamp
+                recordSuccess(for: .codexTokenHistory)
+            }
+
+            if let latestCutoff,
+               let scanUpper = scanResult.summary.scanUpperBound,
+               latestCutoff != scanUpper {
+                scheduleCodexRolloutRescan()
+            }
+
+        case .sourceError(let err):
+            snapshot.codexTokenHistory.lastError = err
+            snapshot.codexTokenHistory.lastDurationMs = rolloutDurationMs
+            recordFailure(for: .codexTokenHistory)
+        }
+
+        snapshot.codexTokenHistory.isRefreshing = false
+        broadcast()
+        persistSnapshot()
+    }
+
+    private func refreshClaudeHistory(force: Bool) async {
+        let currentStamp = HistoryFileStamp(path: nil, modificationDate: claudeReader.modificationDate())
+        guard force || shouldReloadLocalHistory(key: .claudeHistory, state: snapshot.claudeHistory, currentStamp: currentStamp) else {
+            return
+        }
+        await awaitOrLaunch(key: .claudeHistory) {
+            await self.performClaudeHistoryRefresh(currentStamp: currentStamp)
+        }
+    }
+
+    private func performClaudeHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        snapshot.claudeHistory.isRefreshing = true
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+        do {
+            let summary = try claudeReader.readSummary()
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.claudeHistory.value = summary
+            snapshot.claudeHistory.fetchedAt = nowProvider()
+            snapshot.claudeHistory.lastError = nil
+            snapshot.claudeHistory.lastDurationMs = durationMs
+            lastHistoryStamps[.claudeHistory] = currentStamp
+            recordSuccess(for: .claudeHistory)
+        } catch let err as SourceError {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.claudeHistory.lastError = err
+            snapshot.claudeHistory.lastDurationMs = durationMs
+            recordFailure(for: .claudeHistory)
+        } catch {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.claudeHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            snapshot.claudeHistory.lastDurationMs = durationMs
+            recordFailure(for: .claudeHistory)
+        }
+        snapshot.claudeHistory.isRefreshing = false
+        broadcast()
+        persistSnapshot()
+    }
+
+    private func refreshAgyHistory(force: Bool) async {
+        let currentStamp = HistoryFileStamp(path: nil, modificationDate: agyHistoryReader.modificationDate())
+        guard force || shouldReloadLocalHistory(key: .agyHistory, state: snapshot.agyHistory, currentStamp: currentStamp) else {
+            return
+        }
+        await awaitOrLaunch(key: .agyHistory) {
+            await self.performAgyHistoryRefresh(currentStamp: currentStamp)
+        }
+    }
+
+    private func performAgyHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        snapshot.agyHistory.isRefreshing = true
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+        do {
+            let summary = try agyHistoryReader.readSummary()
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyHistory.value = summary
+            snapshot.agyHistory.fetchedAt = nowProvider()
+            snapshot.agyHistory.lastError = nil
+            snapshot.agyHistory.lastDurationMs = durationMs
+            lastHistoryStamps[.agyHistory] = currentStamp
+            recordSuccess(for: .agyHistory)
+        } catch let err as SourceError {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyHistory.lastError = err
+            snapshot.agyHistory.lastDurationMs = durationMs
+            recordFailure(for: .agyHistory)
+        } catch {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            snapshot.agyHistory.lastDurationMs = durationMs
+            recordFailure(for: .agyHistory)
+        }
+        snapshot.agyHistory.isRefreshing = false
+        broadcast()
+        persistSnapshot()
+    }
+
+    public func refreshAgyTokenHistory(force: Bool = false, minIntervalSeconds: TimeInterval = 300) async {
+        let now = nowProvider()
+        if !force {
+            if isBackedOff(key: .agyTokenHistory, now: now) {
+                return
+            }
+            if snapshot.agyTokenHistory.value != nil,
+               let fetchedAt = snapshot.agyTokenHistory.fetchedAt,
+               now.timeIntervalSince(fetchedAt) <= minIntervalSeconds {
+                return
+            }
+        }
+        await awaitOrLaunch(key: .agyTokenHistory) {
+            await self.performAgyTokenHistoryRefresh()
+        }
+    }
+
+    private func performAgyTokenHistoryRefresh() async {
+        snapshot.agyTokenHistory.isRefreshing = true
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+        let cachedSnapshot = agyTokenFileCache
+        let scanTZ = agyTokenReader.effectiveTimeZone.identifier
+        do {
+            let result = try await agyTokenReader.scan(cachedEntries: cachedSnapshot)
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyTokenHistory.value = result.summary
+            snapshot.agyTokenHistory.lastDurationMs = durationMs
+            agyTokenFileCache = result.updatedCache
+            agyTokenTimeZoneIdentifier = scanTZ
+
+            if result.summary.hasPartialFailure {
+                snapshot.agyTokenHistory.lastError = .partialRead(
+                    failedDatabases: result.summary.failedDatabaseCount,
+                    failedDirectories: result.summary.failedDirectoryCount,
+                    summary: "部分库读取失败"
+                )
+                recordFailure(for: .agyTokenHistory)
+            } else {
+                snapshot.agyTokenHistory.fetchedAt = nowProvider()
+                snapshot.agyTokenHistory.lastError = nil
+                recordSuccess(for: .agyTokenHistory)
+            }
+        } catch let err as SourceError {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyTokenHistory.lastError = err
+            snapshot.agyTokenHistory.lastDurationMs = durationMs
+            recordFailure(for: .agyTokenHistory)
+        } catch {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.agyTokenHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            snapshot.agyTokenHistory.lastDurationMs = durationMs
+            recordFailure(for: .agyTokenHistory)
+        }
+        snapshot.agyTokenHistory.isRefreshing = false
+        broadcast()
+        persistSnapshot()
+    }
+
+    private func refreshCursorHistory(force: Bool) async {
+        let currentStamp = HistoryFileStamp(path: nil, modificationDate: cursorReader.modificationDate())
+        guard force || shouldReloadLocalHistory(key: .cursorHistory, state: snapshot.cursorHistory, currentStamp: currentStamp) else {
+            return
+        }
+        await awaitOrLaunch(key: .cursorHistory) {
+            await self.performCursorHistoryRefresh(currentStamp: currentStamp)
+        }
+    }
+
+    private func performCursorHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        snapshot.cursorHistory.isRefreshing = true
+        broadcast()
+        let started = DispatchTime.now().uptimeNanoseconds
+        do {
+            let summary = try cursorReader.readSummary()
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.cursorHistory.value = summary
+            snapshot.cursorHistory.fetchedAt = nowProvider()
+            snapshot.cursorHistory.lastError = nil
+            snapshot.cursorHistory.lastDurationMs = durationMs
+            lastHistoryStamps[.cursorHistory] = currentStamp
+            recordSuccess(for: .cursorHistory)
+        } catch let err as SourceError {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.cursorHistory.lastError = err
+            snapshot.cursorHistory.lastDurationMs = durationMs
+            recordFailure(for: .cursorHistory)
+        } catch {
+            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            snapshot.cursorHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            snapshot.cursorHistory.lastDurationMs = durationMs
+            recordFailure(for: .cursorHistory)
+        }
+        snapshot.cursorHistory.isRefreshing = false
+        broadcast()
+        persistSnapshot()
+    }
+
+    public func dumpLiveSnapshot() async -> DumpSnapshotPayload {
+        await commandRunner.updateCustomPaths(
+            ocxPath: preferences.customOcxPath,
+            agyPath: preferences.customAgyPath
+        )
+        needsRunnerPathSync = false
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
+            group.addTask { await self.refreshAgyAccounts() }
+            group.addTask { await self.refreshOcxUsage(range: .today, surface: .all) }
+            group.addTask { await self.refreshOcxUsage(range: .all, surface: .all) }
+            group.addTask { await self.refreshClaudeHistory(force: true) }
+            group.addTask { await self.refreshAgyHistory(force: true) }
+            group.addTask { await self.refreshAgyTokenHistory(force: true) }
+            group.addTask { await self.refreshCursorHistory(force: true) }
+        }
+        await refreshCodexSources(force: true)
+
+        let ocxAllReport = snapshot.ocxUsageAll.value
+        let tz = agyTokenReader.effectiveTimeZone
+        let fallbackWindowStart = snapshot.ocxUsageToday.value?.snapshotWindowStart
+        let fallbackCodexCutoff = codexRolloutCutoffDate ?? snapshot.lastKnownCodexCutoff
+        let effectiveCodexCutoff = OverviewReport.resolveCodexCutoff(
+            ocxAll: ocxAllReport,
+            fallbackWindowStart: fallbackWindowStart,
+            fallbackCutoff: fallbackCodexCutoff,
+            timeZone: tz
+        )
+        let codexTokens = snapshot.codexTokenHistory.value?.reaggregating(
+            cutoffDate: effectiveCodexCutoff,
+            timeZone: tz
+        )
+        let codexIncludedEventCount = codexTokens?.includedEventCount(before: effectiveCodexCutoff) ?? 0
+        var codexTokensState = snapshot.codexTokenHistory
+        codexTokensState.value = codexTokens
+        let claudeSummary = snapshot.claudeHistory.value
+        let agyTokens = snapshot.agyTokenHistory.value
+        let agyByModel = (agyTokens?.models ?? []).reduce(into: [String: Double]()) { dict, row in
+            if let cost = row.estimatedCostUsd {
+                dict[TextSanitizer.sanitize(row.model)] = cost
+            }
+        }
+        let codexUnpriced = codexTokens?.totals.unpricedTokens ?? 0
+        let agyUnpriced = agyTokens?.totals.unpricedTokens ?? 0
+        let claudeUnpriced = claudeSummary?.unpricedTokens ?? 0
+        let ocxTodayUnpriced = snapshot.ocxUsageToday.value?.summary.unpricedTokens ?? 0
+        let ocxAllUnpriced = ocxAllReport?.summary.unpricedTokens ?? 0
+        let effectiveOcxUnpriced = ocxAllReport != nil ? ocxAllUnpriced : ocxTodayUnpriced
+        let totalUnpriced = SaturatingMath.add(
+            SaturatingMath.add(codexUnpriced, agyUnpriced),
+            SaturatingMath.add(claudeUnpriced, effectiveOcxUnpriced)
+        )
+
+        let costSummary = DumpCostSummaryPayload(
+            priceCatalogVersion: ModelPriceCatalog.version,
+            codexEstimatedCostUsd: codexTokens?.totals.estimatedCostUsd,
+            agyEstimatedCostUsd: agyTokens?.totals.estimatedCostUsd,
+            agyCostByModelUsd: agyByModel,
+            claudeCodeEstimatedCostUsd: claudeSummary?.estimatedCostUsd,
+            ocxTodaySupplementedCostUsd: snapshot.ocxUsageToday.value?.summary.supplementedCostUsd,
+            ocxAllSupplementedCostUsd: ocxAllReport?.summary.supplementedCostUsd,
+            ocxAllActualSpendUsd: ocxAllReport?.summary.actualSpendUsd,
+            unpricedTokens: DumpUnpricedTokensPayload(
+                codex: codexUnpriced,
+                agy: agyUnpriced,
+                claudeCode: claudeUnpriced,
+                ocxToday: ocxTodayUnpriced,
+                ocxAll: ocxAllUnpriced,
+                total: totalUnpriced
+            )
+        )
+
+        let now = nowProvider()
+        let overviewOcx = OverviewReport.build(
+            ocx: ocxAllReport,
+            codex: nil,
+            claude: nil,
+            agy: nil,
+            range: .all,
+            sourceFilter: .ocx,
+            now: now,
+            timeZone: tz,
+            ocxFallbackWindowStart: fallbackWindowStart,
+            ocxAllReport: ocxAllReport,
+            fallbackCodexCutoff: fallbackCodexCutoff
+        )
+        let overviewCodex = OverviewReport.build(
+            ocx: nil,
+            codex: codexTokens,
+            claude: nil,
+            agy: nil,
+            range: .all,
+            sourceFilter: .codex,
+            now: now,
+            timeZone: tz,
+            ocxFallbackWindowStart: fallbackWindowStart,
+            ocxAllReport: ocxAllReport,
+            fallbackCodexCutoff: fallbackCodexCutoff
+        )
+        let overviewClaude = OverviewReport.build(
+            ocx: nil,
+            codex: nil,
+            claude: claudeSummary,
+            agy: nil,
+            range: .all,
+            sourceFilter: .claude,
+            now: now,
+            timeZone: tz,
+            ocxFallbackWindowStart: fallbackWindowStart,
+            ocxAllReport: ocxAllReport,
+            fallbackCodexCutoff: fallbackCodexCutoff
+        )
+        let overviewAgy = OverviewReport.build(
+            ocx: nil,
+            codex: nil,
+            claude: nil,
+            agy: agyTokens,
+            range: .all,
+            sourceFilter: .agy,
+            now: now,
+            timeZone: tz,
+            ocxFallbackWindowStart: fallbackWindowStart,
+            ocxAllReport: ocxAllReport,
+            fallbackCodexCutoff: fallbackCodexCutoff
+        )
+        let overviewCombined = OverviewReport.build(
+            ocx: ocxAllReport,
+            codex: codexTokens,
+            claude: claudeSummary,
+            agy: agyTokens,
+            range: .all,
+            sourceFilter: .all,
+            now: now,
+            timeZone: tz,
+            ocxFallbackWindowStart: fallbackWindowStart,
+            ocxAllReport: ocxAllReport,
+            fallbackCodexCutoff: fallbackCodexCutoff
+        )
+
+        return DumpSnapshotPayload(
+            schemaVersion: AppSnapshotCache.currentSchemaVersion,
+            generatedAt: now,
+            ocxAccounts: snapshot.ocxAccounts,
+            agyAccounts: snapshot.agyAccounts,
+            focusStatus: snapshot.focusStatus(preferences: preferences),
+            ocxUsageToday: snapshot.ocxUsageToday,
+            costSummary: costSummary,
+            overviewAll: DumpOverviewPayload(
+                ocxAll: DumpOverviewVariantPayload(from: overviewOcx),
+                codexAll: DumpOverviewVariantPayload(from: overviewCodex),
+                claudeAll: DumpOverviewVariantPayload(from: overviewClaude),
+                agyAll: DumpOverviewVariantPayload(from: overviewAgy),
+                combinedAll: DumpOverviewVariantPayload(from: overviewCombined)
+            ),
+            history: DumpHistoryPayload(
+                codexCutoffDate: effectiveCodexCutoff,
+                codexIncludedEventCount: codexIncludedEventCount,
+                codexPreOcx: snapshot.codexHistory,
+                codexTokens: codexTokensState,
+                claudeCode: snapshot.claudeHistory,
+                antigravity: snapshot.agyHistory,
+                antigravityTokens: snapshot.agyTokenHistory,
+                cursor: snapshot.cursorHistory
+            )
+        )
+    }
+
+    private func syncRunnerPathsIfNeeded() async {
+        if let pathSyncTask {
+            await pathSyncTask.value
+            return
+        }
+        guard needsRunnerPathSync else { return }
+        needsRunnerPathSync = false
+        let ocxPath = preferences.customOcxPath
+        let agyPath = preferences.customAgyPath
+        let task = Task {
+            await self.commandRunner.updateCustomPaths(
+                ocxPath: ocxPath,
+                agyPath: agyPath
+            )
+        }
+        pathSyncTask = task
+        await task.value
+        pathSyncTask = nil
+    }
+
+    private func awaitOrLaunch(key: RefreshSourceKey, work: @escaping @Sendable () async -> Void) async {
+        if let existing = inFlightTasks[key] {
+            await existing.value
+            return
+        }
+        let token = UUID()
+        let task = Task {
+            await work()
+            self.clearInFlightTask(for: key, token: token)
+        }
+        inFlightTasks[key] = task
+        inFlightTaskTokens[key] = token
+        await task.value
+    }
+
+    private func clearInFlightTask(for key: RefreshSourceKey, token: UUID) {
+        if inFlightTaskTokens[key] == token {
+            inFlightTasks[key] = nil
+            inFlightTaskTokens[key] = nil
+            inFlightDetailGenerations[key] = nil
+        }
+    }
+
+    private func isBackedOff(key: RefreshSourceKey, now: Date) -> Bool {
+        if let nextAllowed = retryRecords[key]?.nextAllowedAttemptAt, now < nextAllowed {
+            return true
+        }
+        return false
+    }
+
+    private func isRollingOcxReportExpired(_ report: UsageReport, range: UsageRange, now: Date) -> Bool {
+        guard range != .all else { return false }
+        let tz = agyTokenReader.effectiveTimeZone
+        let todayDay = TimestampNormalizer.dayString(from: now, timeZone: tz)
+        let reportDay = report.generatedLocalDay ?? TimestampNormalizer.dayString(from: report.generatedAt, timeZone: tz)
+        if reportDay != todayDay {
+            return true
+        }
+        if let reportTZ = report.generatedTimeZoneIdentifier,
+           reportTZ != tz.identifier,
+           TimeZone(identifier: reportTZ)?.identifier != tz.identifier {
+            return true
+        }
+        return false
+    }
+
+    private func isDue<Value>(key: RefreshSourceKey, state: SourceFetchState<Value>, interval: TimeInterval, now: Date) -> Bool {
+        if isBackedOff(key: key, now: now) {
+            return false
+        }
+        if case .ocxUsage(let range, _) = key,
+           let report = state.value as? UsageReport,
+           isRollingOcxReportExpired(report, range: range, now: now) {
+            return true
+        }
+        guard let fetchedAt = state.fetchedAt else { return true }
+        return now.timeIntervalSince(fetchedAt) >= interval
+    }
+
+    private func shouldReloadLocalHistory<Value>(
+        key: RefreshSourceKey,
+        state: SourceFetchState<Value>,
+        currentStamp: HistoryFileStamp
+    ) -> Bool {
+        let now = nowProvider()
+        if isBackedOff(key: key, now: now) {
+            return false
+        }
+        guard state.value != nil, let fetchedAt = state.fetchedAt else {
+            return true
+        }
+        let age = now.timeIntervalSince(fetchedAt)
+        guard age > 300 else { return false }
+        if let previousStamp = lastHistoryStamps[key] {
+            return currentStamp != previousStamp
+        }
+        return true
+    }
+
+    private func recordSuccess(for key: RefreshSourceKey) {
+        retryRecords[key] = BackoffRecord(consecutiveFailures: 0, nextAllowedAttemptAt: nil)
+    }
+
+    private func recordFailure(for key: RefreshSourceKey) {
+        let previous = retryRecords[key]?.consecutiveFailures ?? 0
+        let count = previous + 1
+        let exponent = min(count - 1, 10)
+        let delay = min(Self.maxBackoffSeconds, 60.0 * pow(2.0, Double(exponent)))
+        retryRecords[key] = BackoffRecord(
+            consecutiveFailures: count,
+            nextAllowedAttemptAt: nowProvider().addingTimeInterval(delay)
+        )
+    }
+
+    private func lastSuccessAt(for key: RefreshSourceKey) -> Date? {
+        switch key {
+        case .ocxAccounts: return snapshot.ocxAccounts.fetchedAt
+        case .agyAccounts: return snapshot.agyAccounts.fetchedAt
+        case .ocxUsage(let range, let surface): return snapshot.usageState(for: range, surface: surface).fetchedAt
+        case .codexHistory: return snapshot.codexHistory.fetchedAt
+        case .codexTokenHistory: return snapshot.codexTokenHistory.fetchedAt
+        case .claudeHistory: return snapshot.claudeHistory.fetchedAt
+        case .agyHistory: return snapshot.agyHistory.fetchedAt
+        case .agyTokenHistory: return snapshot.agyTokenHistory.fetchedAt
+        case .cursorHistory: return snapshot.cursorHistory.fetchedAt
+        }
+    }
+
+    private func clearingRefreshing<Value>(_ state: SourceFetchState<Value>) -> SourceFetchState<Value> {
+        var copy = state
+        copy.isRefreshing = false
+        return copy
+    }
+
+    private func clearUsageRefreshingIfPresent(range: UsageRange, surface: UsageSurface) {
+        if surface == .all {
+            setUsageRefreshing(range: range, surface: .all, refreshing: false)
+            return
+        }
+        let queryKey = UsageQueryKey(range: range, surface: surface)
+        guard var state = snapshot.ocxUsageBySurface[queryKey] else { return }
+        state.isRefreshing = false
+        if state.value == nil && state.fetchedAt == nil && state.lastError == nil && state.lastDurationMs == nil {
+            snapshot.ocxUsageBySurface.removeValue(forKey: queryKey)
+        } else {
+            snapshot.ocxUsageBySurface[queryKey] = state
+        }
+    }
+
+    private func setUsageRefreshing(range: UsageRange, surface: UsageSurface, refreshing: Bool) {
+        if surface == .all {
+            switch range {
+            case .today: snapshot.ocxUsageToday.isRefreshing = refreshing
+            case .sevenDays: snapshot.ocxUsage7d.isRefreshing = refreshing
+            case .thirtyDays: snapshot.ocxUsage30d.isRefreshing = refreshing
+            case .all: snapshot.ocxUsageAll.isRefreshing = refreshing
+            }
+            return
+        }
+        let queryKey = UsageQueryKey(range: range, surface: surface)
+        var state = snapshot.ocxUsageBySurface[queryKey]
+            ?? SourceFetchState(staleAfterSeconds: CoordinatorSnapshot.defaultStaleAfter(for: range))
+        state.isRefreshing = refreshing
+        snapshot.ocxUsageBySurface[queryKey] = state
+    }
+
+    private func setUsageSuccess(
+        range: UsageRange,
+        surface: UsageSurface,
+        report: UsageReport,
+        queryTimeZone: TimeZone,
+        durationMs: Int
+    ) {
+        let fetchedAt = nowProvider()
+        let stampedReport: UsageReport
+        if report.generatedLocalDay == nil || report.generatedTimeZoneIdentifier == nil {
+            let effectiveReportTZ = report.generatedTimeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? queryTimeZone
+            let reportDay = report.generatedLocalDay ?? TimestampNormalizer.dayString(from: report.generatedAt, timeZone: effectiveReportTZ)
+            let reportTZIdentifier = report.generatedTimeZoneIdentifier ?? effectiveReportTZ.identifier
+            stampedReport = report.withGenerationContext(localDay: reportDay, timeZoneIdentifier: reportTZIdentifier)
+        } else {
+            stampedReport = report
+        }
+        if surface == .all {
+            switch range {
+            case .today:
+                snapshot.ocxUsageToday.value = stampedReport
+                snapshot.ocxUsageToday.fetchedAt = fetchedAt
+                snapshot.ocxUsageToday.lastError = nil
+                snapshot.ocxUsageToday.lastDurationMs = durationMs
+                if let existingAll = snapshot.ocxUsageAll.value,
+                   existingAll.snapshotWindowStart == nil {
+                    handleCodexCutoffUpdate(
+                        fromOcxAll: existingAll,
+                        fallbackWindowStart: stampedReport.snapshotWindowStart
+                    )
+                }
+            case .sevenDays:
+                snapshot.ocxUsage7d.value = stampedReport
+                snapshot.ocxUsage7d.fetchedAt = fetchedAt
+                snapshot.ocxUsage7d.lastError = nil
+                snapshot.ocxUsage7d.lastDurationMs = durationMs
+            case .thirtyDays:
+                snapshot.ocxUsage30d.value = stampedReport
+                snapshot.ocxUsage30d.fetchedAt = fetchedAt
+                snapshot.ocxUsage30d.lastError = nil
+                snapshot.ocxUsage30d.lastDurationMs = durationMs
+            case .all:
+                snapshot.ocxUsageAll.value = stampedReport
+                snapshot.ocxUsageAll.fetchedAt = fetchedAt
+                snapshot.ocxUsageAll.lastError = nil
+                snapshot.ocxUsageAll.lastDurationMs = durationMs
+                handleCodexCutoffUpdate(
+                    fromOcxAll: stampedReport,
+                    fallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart
+                )
+            }
+            return
+        }
+        let queryKey = UsageQueryKey(range: range, surface: surface)
+        var state = snapshot.ocxUsageBySurface[queryKey]
+            ?? SourceFetchState(staleAfterSeconds: CoordinatorSnapshot.defaultStaleAfter(for: range))
+        state.value = stampedReport
+        state.fetchedAt = fetchedAt
+        state.lastError = nil
+        state.lastDurationMs = durationMs
+        snapshot.ocxUsageBySurface[queryKey] = state
+    }
+
+    private func setUsageFailure(range: UsageRange, surface: UsageSurface, error: SourceError, durationMs: Int) {
+        if surface == .all {
+            switch range {
+            case .today:
+                snapshot.ocxUsageToday.lastError = error
+                snapshot.ocxUsageToday.lastDurationMs = durationMs
+            case .sevenDays:
+                snapshot.ocxUsage7d.lastError = error
+                snapshot.ocxUsage7d.lastDurationMs = durationMs
+            case .thirtyDays:
+                snapshot.ocxUsage30d.lastError = error
+                snapshot.ocxUsage30d.lastDurationMs = durationMs
+            case .all:
+                snapshot.ocxUsageAll.lastError = error
+                snapshot.ocxUsageAll.lastDurationMs = durationMs
+            }
+            return
+        }
+        let queryKey = UsageQueryKey(range: range, surface: surface)
+        var state = snapshot.ocxUsageBySurface[queryKey]
+            ?? SourceFetchState(staleAfterSeconds: CoordinatorSnapshot.defaultStaleAfter(for: range))
+        state.lastError = error
+        state.lastDurationMs = durationMs
+        snapshot.ocxUsageBySurface[queryKey] = state
+    }
+
+    private func handleCodexCutoffUpdate(fromOcxAll ocxAll: UsageReport, fallbackWindowStart: Date?) {
+        let rolloutCutoff = CodexHistoryReader.resolveCutoffDate(
+            ocxAll: ocxAll,
+            fallbackWindowStart: fallbackWindowStart,
+            fallbackTimeZone: codexRolloutReader.effectiveTimeZone
+        )
+        if let rolloutCutoff {
+            codexRolloutCutoffDate = rolloutCutoff
+            snapshot.lastKnownCodexCutoff = rolloutCutoff
+        }
+
+        if let existingRollouts = snapshot.codexTokenHistory.value {
+            let needsRescan: Bool
+            if let rolloutCutoff, let upper = existingRollouts.scanUpperBound {
+                needsRescan = rolloutCutoff != upper
+            } else if rolloutCutoff == nil && existingRollouts.scanUpperBound != nil {
+                needsRescan = true
+            } else {
+                needsRescan = existingRollouts.events == nil && existingRollouts.cutoffDate != rolloutCutoff
+            }
+            if existingRollouts.events != nil && !needsRescan {
+                snapshot.codexTokenHistory.value = existingRollouts.reaggregating(
+                    cutoffDate: rolloutCutoff,
+                    timeZone: codexRolloutReader.effectiveTimeZone
+                )
+            }
+            if needsRescan {
+                scheduleCodexRolloutRescan()
+            }
+        }
+
+        let legacyCutoff = CodexHistoryReader.resolveCutoffDate(
+            ocxAll: ocxAll,
+            fallbackWindowStart: fallbackWindowStart,
+            fallbackTimeZone: codexReader.effectiveTimeZone
+        )
+        if let legacyCutoff,
+           (snapshot.codexHistory.value != nil || snapshot.codexHistory.lastError != nil),
+           snapshot.codexHistory.value?.cutoffDate != legacyCutoff {
+            scheduleCodexLegacyRescan()
+        }
+    }
+
+    private func persistSnapshot() {
+        var stampsByKey: [String: HistoryFileStamp] = [:]
+        for (key, stamp) in lastHistoryStamps {
+            stampsByKey[key.storageKey] = stamp
+        }
+
+        let cache = AppSnapshotCache(
+            schemaVersion: AppSnapshotCache.currentSchemaVersion,
+            savedAt: nowProvider(),
+            ocxAccounts: clearingRefreshing(snapshot.ocxAccounts),
+            agyAccounts: clearingRefreshing(snapshot.agyAccounts),
+            ocxUsageToday: clearingRefreshing(snapshot.ocxUsageToday),
+            ocxUsage7d: clearingRefreshing(snapshot.ocxUsage7d),
+            ocxUsage30d: clearingRefreshing(snapshot.ocxUsage30d),
+            ocxUsageAll: clearingRefreshing(snapshot.ocxUsageAll),
+            codexHistory: clearingRefreshing(snapshot.codexHistory),
+            codexTokenHistory: clearingRefreshing(snapshot.codexTokenHistory),
+            claudeHistory: clearingRefreshing(snapshot.claudeHistory),
+            agyHistory: clearingRefreshing(snapshot.agyHistory),
+            agyTokenHistory: clearingRefreshing(snapshot.agyTokenHistory),
+            cursorHistory: clearingRefreshing(snapshot.cursorHistory),
+            historyFileStamps: stampsByKey,
+            codexRolloutFileCache: codexRolloutFileCache,
+            codexRolloutReaderVersion: CodexRolloutReader.currentReaderVersion,
+            codexRolloutCutoffDate: codexRolloutCutoffDate ?? snapshot.lastKnownCodexCutoff,
+            codexRolloutTimeZoneIdentifier: codexRolloutTimeZoneIdentifier,
+            codexRolloutPriceCatalogVersion: ModelPriceCatalog.version,
+            agyTokenFileCache: agyTokenFileCache,
+            agyTokenReaderVersion: AgyTokenHistoryReader.currentReaderVersion,
+            agyTokenTimeZoneIdentifier: agyTokenTimeZoneIdentifier,
+            agyTokenPriceCatalogVersion: ModelPriceCatalog.version,
+            ocxDerivedCostVersion: OcxUsageMapper.derivedCostAlgorithmVersion,
+            ocxPriceCatalogVersion: ModelPriceCatalog.version,
+            claudeAllocationVersion: ClaudeHistoryReader.allocationAlgorithmVersion,
+            claudePriceCatalogVersion: ModelPriceCatalog.version
+        )
+        try? cacheStore.save(cache)
+    }
+
+    private func buildSourceDiagnostics(now: Date) -> [SourceDiagnosticEntry] {
+        [
+            makeSourceDiagnostic(label: "ocx 额度", key: .ocxAccounts, state: snapshot.ocxAccounts, now: now),
+            makeSourceDiagnostic(label: "Antigravity 额度", key: .agyAccounts, state: snapshot.agyAccounts, now: now),
+            makeSourceDiagnostic(label: "ocx 今日用量", key: .ocxUsage(.today, .all), state: snapshot.ocxUsageToday, now: now),
+            makeSourceDiagnostic(label: "ocx 7 天用量", key: .ocxUsage(.sevenDays, .all), state: snapshot.ocxUsage7d, now: now),
+            makeSourceDiagnostic(label: "ocx 30 天用量", key: .ocxUsage(.thirtyDays, .all), state: snapshot.ocxUsage30d, now: now),
+            makeSourceDiagnostic(label: "ocx 全量用量", key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, now: now),
+            makeSourceDiagnostic(label: "Codex 原生历史", key: .codexHistory, state: snapshot.codexHistory, now: now),
+            makeSourceDiagnostic(label: "Codex 原生逐回合", key: .codexTokenHistory, state: snapshot.codexTokenHistory, now: now),
+            makeSourceDiagnostic(label: "Claude Code 历史", key: .claudeHistory, state: snapshot.claudeHistory, now: now),
+            makeSourceDiagnostic(label: "Antigravity 摘要库", key: .agyHistory, state: snapshot.agyHistory, now: now),
+            makeSourceDiagnostic(label: "Antigravity Token 扫描", key: .agyTokenHistory, state: snapshot.agyTokenHistory, now: now),
+            makeSourceDiagnostic(label: "Grok Build (Cursor) 本地历史", key: .cursorHistory, state: snapshot.cursorHistory, now: now)
+        ]
+    }
+
+    private func makeSourceDiagnostic<Value>(
+        label: String,
+        key: RefreshSourceKey,
+        state: SourceFetchState<Value>,
+        now: Date
+    ) -> SourceDiagnosticEntry {
+        let failures = retryRecords[key]?.consecutiveFailures ?? 0
+        let statusText: String
+        let isError: Bool
+        let isStale: Bool
+        if state.isRefreshing {
+            statusText = "刷新中"
+            isError = false
+            isStale = false
+        } else {
+            switch state.freshness(now: now) {
+            case .errorWithCache(let err):
+                if case .partialRead = err {
+                    statusText = "部分读取：\(err.shortChineseDescription)"
+                } else {
+                    statusText = "错误（使用缓存）：\(err.shortChineseDescription)"
+                }
+                isError = true
+                isStale = false
+            case .errorEmpty(let err):
+                if case .partialRead = err {
+                    statusText = "部分读取：\(err.shortChineseDescription)"
+                } else {
+                    statusText = "错误：\(err.shortChineseDescription)"
+                }
+                isError = true
+                isStale = false
+            case .stale:
+                let ageText = Self.formatExpiredAge(since: state.fetchedAt, now: now)
+                statusText = "已过期 · \(ageText)"
+                isError = false
+                isStale = true
+            case .fresh:
+                if case .ocxUsage(let range, _) = key,
+                   let report = state.value as? UsageReport,
+                   isRollingOcxReportExpired(report, range: range, now: now) {
+                    let ageText = Self.formatExpiredAge(since: state.fetchedAt, now: now)
+                    statusText = "已过期 · \(ageText)"
+                    isError = false
+                    isStale = true
+                } else {
+                    statusText = "正常"
+                    isError = false
+                    isStale = false
+                }
+            case .empty:
+                if state.value != nil {
+                    statusText = "已过期 · 时间未知"
+                    isError = false
+                    isStale = true
+                } else {
+                    statusText = "未加载"
+                    isError = false
+                    isStale = false
+                }
+            }
+        }
+
+        return SourceDiagnosticEntry(
+            label: label,
+            statusText: statusText,
+            isError: isError,
+            isStale: isStale,
+            fetchedAt: state.fetchedAt,
+            lastDurationMs: state.lastDurationMs,
+            consecutiveFailures: failures
+        )
+    }
+
+    private static func formatExpiredAge(since date: Date?, now: Date) -> String {
+        guard let date else { return "时间未知" }
+        let interval = max(0, now.timeIntervalSince(date))
+        guard interval.isFinite else { return "时间未知" }
+        if interval < 3_600 {
+            let minutes = max(1, Int(interval) / 60)
+            return "\(minutes) 分钟前"
+        }
+        return MetricFormatters.formatRelativeAge(since: date, now: now)
+    }
+
+    private static func collectLocalFileDiagnostics(
+        codexPath: String?,
+        codexRolloutItem: LocalFileDiagnosticItem,
+        claudePath: String,
+        agyHistoryPath: String,
+        agyTokenDirs: [String],
+        cursorStatePath: String,
+        cursorTrackPath: String,
+        cacheFilePath: String
+    ) -> [LocalFileDiagnosticItem] {
+        var items: [LocalFileDiagnosticItem] = []
+
+        if let codexPath {
+            items.append(inspectFileDiagnostic(label: "Codex 原生 SQLite", path: codexPath))
+        } else {
+            items.append(LocalFileDiagnosticItem(
+                label: "Codex 原生 SQLite",
+                displayPath: "~/.codex/state_*.sqlite",
+                exists: false,
+                byteSize: nil,
+                modifiedAt: nil,
+                note: "未检测到状态库"
+            ))
+        }
+
+        items.append(codexRolloutItem)
+
+        items.append(inspectFileDiagnostic(label: "Claude Code 统计缓存", path: claudePath))
+        items.append(inspectFileDiagnostic(label: "Antigravity 对话摘要库", path: agyHistoryPath))
+        items.append(inspectAgyTokenDirectoryDiagnostics(dirs: agyTokenDirs))
+        items.append(inspectFileDiagnostic(label: "Grok Build (Cursor) 全局状态库", path: cursorStatePath))
+        items.append(inspectFileDiagnostic(label: "Grok Build (Cursor) 代码追踪库", path: cursorTrackPath))
+        items.append(inspectFileDiagnostic(label: "Quota 本地快照缓存", path: cacheFilePath))
+
+        return items
+    }
+
+    private static func inspectFileDiagnostic(label: String, path: String) -> LocalFileDiagnosticItem {
+        let fm = FileManager.default
+        let exists = fm.fileExists(atPath: path)
+        var totalSize: Int64?
+        var latestMTime: Date?
+
+        if exists {
+            if let attrs = try? fm.attributesOfItem(atPath: path) {
+                totalSize = (attrs[.size] as? NSNumber)?.int64Value
+                latestMTime = attrs[.modificationDate] as? Date
+            }
+            let walPath = path + "-wal"
+            if fm.fileExists(atPath: walPath),
+               let walAttrs = try? fm.attributesOfItem(atPath: walPath) {
+                if let walSize = (walAttrs[.size] as? NSNumber)?.int64Value {
+                    totalSize = SaturatingMath.add(totalSize ?? 0, max(0, walSize))
+                }
+                if let walDate = walAttrs[.modificationDate] as? Date {
+                    latestMTime = latestMTime.map { max($0, walDate) } ?? walDate
+                }
+            }
+        }
+
+        return LocalFileDiagnosticItem(
+            label: label,
+            displayPath: DiagnosticsFormatter.sanitizePath(path),
+            exists: exists,
+            byteSize: totalSize,
+            modifiedAt: latestMTime
+        )
+    }
+
+    private static func inspectAgyTokenDirectoryDiagnostics(dirs: [String]) -> LocalFileDiagnosticItem {
+        let collected = AgyTokenHistoryReader.collectSafeDatabasePathsForDiagnostics(directories: dirs)
+        let existingDirs = collected.existingDirectories
+        var totalSize: Int64 = 0
+        var latestMTime: Date?
+        var fileCount = 0
+
+        for dbPath in collected.databasePaths {
+            var dbSt = stat()
+            if lstat(dbPath, &dbSt) == 0, (dbSt.st_mode & S_IFMT) == S_IFREG {
+                fileCount += 1
+                totalSize = SaturatingMath.add(totalSize, Int64(dbSt.st_size))
+                let mtime = Date(timeIntervalSince1970: TimeInterval(dbSt.st_mtimespec.tv_sec) + TimeInterval(dbSt.st_mtimespec.tv_nsec) / 1_000_000_000)
+                latestMTime = latestMTime.map { max($0, mtime) } ?? mtime
+            }
+            let walPath = dbPath + "-wal"
+            var walSt = stat()
+            if lstat(walPath, &walSt) == 0, (walSt.st_mode & S_IFMT) == S_IFREG {
+                totalSize = SaturatingMath.add(totalSize, Int64(walSt.st_size))
+                let walMTime = Date(timeIntervalSince1970: TimeInterval(walSt.st_mtimespec.tv_sec) + TimeInterval(walSt.st_mtimespec.tv_nsec) / 1_000_000_000)
+                latestMTime = latestMTime.map { max($0, walMTime) } ?? walMTime
+            }
+        }
+
+        let displayPath = existingDirs.first.map { DiagnosticsFormatter.sanitizePath($0) }
+            ?? DiagnosticsFormatter.sanitizePath(dirs.first ?? "~/.gemini/antigravity-cli/conversations")
+        let extraDirs = max(0, existingDirs.count - 1)
+        let dirSuffix = extraDirs > 0 ? "（含另外 \(extraDirs) 个目录）" : ""
+        let note = fileCount > 0 ? "共 \(fileCount) 个对话库\(dirSuffix)" : nil
+
+        return LocalFileDiagnosticItem(
+            label: "Antigravity 对话详情库",
+            displayPath: displayPath,
+            exists: !existingDirs.isEmpty && fileCount > 0,
+            byteSize: fileCount > 0 ? totalSize : nil,
+            modifiedAt: latestMTime,
+            note: note
+        )
+    }
+}

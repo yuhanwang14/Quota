@@ -1,0 +1,1993 @@
+[
+  {
+    "provider": "OpenAI",
+    "model": "gpt-6.2-sol",
+    "displayName": "GPT-6.2 Sol",
+    "currency": "USD",
+    "inputPerMTok": 2,
+    "cachedInputPerMTok": 0.1,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 10,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 4,
+    "longContextOutputPerMTok": 15,
+    "longContextCachedInputPerMTok": 0.2,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-11-17",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+      "dateSourceURL": "https://help.openai.com/en/articles/9624314-model-release-notes",
+      "cacheWrite30mPerMTok": 2.5,
+      "cacheWrite12hPerMTok": 5,
+      "longContextCacheWrite30mPerMTok": 5,
+      "longContextCacheWrite12hPerMTok": 10,
+      "batch": {
+        "inputPerMTok": 1,
+        "cachedInputPerMTok": 0.05,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 5,
+        "cacheWrite30mPerMTok": 1.25,
+        "cacheWrite12hPerMTok": 2.5
+      },
+      "batchLongContext": {
+        "inputPerMTok": 2,
+        "cachedInputPerMTok": 0.1,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 7.5,
+        "cacheWrite30mPerMTok": 2.5,
+        "cacheWrite12hPerMTok": 5
+      }
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-6.2-astra",
+    "displayName": "GPT-6.2 Astra",
+    "currency": "USD",
+    "inputPerMTok": 8,
+    "cachedInputPerMTok": 0.4,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 40,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 16,
+    "longContextOutputPerMTok": 60,
+    "longContextCachedInputPerMTok": 0.8,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-11-17",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-6.2-astra",
+      "dateSourceURL": "https://help.openai.com/en/articles/9624314-model-release-notes",
+      "cacheWrite30mPerMTok": 10,
+      "cacheWrite12hPerMTok": 20,
+      "longContextCacheWrite30mPerMTok": 20,
+      "longContextCacheWrite12hPerMTok": 40,
+      "batch": {
+        "inputPerMTok": 4,
+        "cachedInputPerMTok": 0.2,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 20,
+        "cacheWrite30mPerMTok": 5,
+        "cacheWrite12hPerMTok": 10
+      },
+      "batchLongContext": {
+        "inputPerMTok": 8,
+        "cachedInputPerMTok": 0.4,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 30,
+        "cacheWrite30mPerMTok": 10,
+        "cacheWrite12hPerMTok": 20
+      }
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-6.1-sol",
+    "displayName": "GPT-6.1 Sol",
+    "currency": "USD",
+    "inputPerMTok": 2,
+    "cachedInputPerMTok": 0.1,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 10,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 4,
+    "longContextOutputPerMTok": 15,
+    "longContextCachedInputPerMTok": 0.2,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-29",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+      "dateSourceURL": "https://developers.openai.com/api/docs/changelog",
+      "cacheWrite30mPerMTok": 2.5,
+      "cacheWrite12hPerMTok": 5,
+      "longContextCacheWrite30mPerMTok": 5,
+      "longContextCacheWrite12hPerMTok": 10,
+      "batch": {
+        "inputPerMTok": 1,
+        "cachedInputPerMTok": 0.05,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 5,
+        "cacheWrite30mPerMTok": 1.25,
+        "cacheWrite12hPerMTok": 2.5
+      },
+      "batchLongContext": {
+        "inputPerMTok": 2,
+        "cachedInputPerMTok": 0.1,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 7.5,
+        "cacheWrite30mPerMTok": 2.5,
+        "cacheWrite12hPerMTok": 5
+      }
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-6.1-terra",
+    "displayName": "GPT-6.1 Terra",
+    "currency": "USD",
+    "inputPerMTok": 1,
+    "cachedInputPerMTok": 0.05,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 5,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 2,
+    "longContextOutputPerMTok": 7.5,
+    "longContextCachedInputPerMTok": 0.1,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-10-26",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+      "dateSourceURL": "https://help.openai.com/en/articles/9624314-model-release-notes",
+      "cacheWrite30mPerMTok": 1.25,
+      "cacheWrite12hPerMTok": 2.5,
+      "longContextCacheWrite30mPerMTok": 2.5,
+      "longContextCacheWrite12hPerMTok": 5,
+      "batch": {
+        "inputPerMTok": 0.5,
+        "cachedInputPerMTok": 0.025,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 2.5,
+        "cacheWrite30mPerMTok": 0.625,
+        "cacheWrite12hPerMTok": 1.25
+      },
+      "batchLongContext": {
+        "inputPerMTok": 1,
+        "cachedInputPerMTok": 0.05,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 3.75,
+        "cacheWrite30mPerMTok": 1.25,
+        "cacheWrite12hPerMTok": 2.5
+      }
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-6-astra",
+    "displayName": "GPT-6 Astra",
+    "currency": "USD",
+    "inputPerMTok": 10,
+    "cachedInputPerMTok": 1,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 50,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 20,
+    "longContextOutputPerMTok": 75,
+    "longContextCachedInputPerMTok": 2,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-03",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+      "dateSourceURL": "https://developers.openai.com/api/docs/changelog",
+      "cacheWrite30mPerMTok": 12.5,
+      "cacheWrite12hPerMTok": 25,
+      "longContextCacheWrite30mPerMTok": 25,
+      "longContextCacheWrite12hPerMTok": 50,
+      "batch": {
+        "inputPerMTok": 5,
+        "cachedInputPerMTok": 0.5,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 25,
+        "cacheWrite30mPerMTok": 6.25,
+        "cacheWrite12hPerMTok": 12.5
+      },
+      "batchLongContext": {
+        "inputPerMTok": 10,
+        "cachedInputPerMTok": 1,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 37.5,
+        "cacheWrite30mPerMTok": 12.5,
+        "cacheWrite12hPerMTok": 25
+      },
+      "launchPriceSourceURL": "https://openai.com/index/gpt-6-astra/"
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-6-luna",
+    "displayName": "GPT-6 Luna",
+    "currency": "USD",
+    "inputPerMTok": 0.1,
+    "cachedInputPerMTok": 0.01,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 0.5,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 0.2,
+    "longContextOutputPerMTok": 0.75,
+    "longContextCachedInputPerMTok": 0.02,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-22",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+      "dateSourceURL": "https://developers.openai.com/api/docs/changelog",
+      "cacheWrite30mPerMTok": 0.125,
+      "cacheWrite12hPerMTok": 0.25,
+      "longContextCacheWrite30mPerMTok": 0.25,
+      "longContextCacheWrite12hPerMTok": 0.5,
+      "batch": {
+        "inputPerMTok": 0.05,
+        "cachedInputPerMTok": 0.005,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 0.25,
+        "cacheWrite30mPerMTok": 0.0625,
+        "cacheWrite12hPerMTok": 0.125
+      },
+      "batchLongContext": {
+        "inputPerMTok": 0.1,
+        "cachedInputPerMTok": 0.01,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 0.375,
+        "cacheWrite30mPerMTok": 0.125,
+        "cacheWrite12hPerMTok": 0.25
+      }
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-5.6-sol",
+    "displayName": "GPT-5.6 Sol",
+    "currency": "USD",
+    "inputPerMTok": 5,
+    "cachedInputPerMTok": 0.5,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 30,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 10,
+    "longContextOutputPerMTok": 45,
+    "longContextCachedInputPerMTok": 1,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-12-01",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "2026-11-30 促销截止，12-01 恢复表列标准价。按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
+      "dateSourceURL": "https://developers.openai.com/api/docs/pricing?context-length=long&site_locale=en",
+      "cacheWrite30mPerMTok": 6.25,
+      "cacheWrite12hPerMTok": 12.5,
+      "longContextCacheWrite30mPerMTok": 12.5,
+      "longContextCacheWrite12hPerMTok": 25,
+      "batch": {
+        "inputPerMTok": 2.5,
+        "cachedInputPerMTok": 0.25,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 15,
+        "cacheWrite30mPerMTok": 3.125,
+        "cacheWrite12hPerMTok": 6.25
+      },
+      "batchLongContext": {
+        "inputPerMTok": 5,
+        "cachedInputPerMTok": 0.5,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 22.5,
+        "cacheWrite30mPerMTok": 6.25,
+        "cacheWrite12hPerMTok": 12.5
+      }
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-5.6-luna",
+    "displayName": "GPT-5.6 Luna",
+    "currency": "USD",
+    "inputPerMTok": 0.2,
+    "cachedInputPerMTok": 0.02,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 1.2,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 0.4,
+    "longContextOutputPerMTok": 1.8,
+    "longContextCachedInputPerMTok": 0.04,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-07-30",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+      "dateSourceURL": "https://developers.openai.com/api/docs/changelog",
+      "cacheWrite30mPerMTok": 0.25,
+      "cacheWrite12hPerMTok": 0.5,
+      "longContextCacheWrite30mPerMTok": 0.5,
+      "longContextCacheWrite12hPerMTok": 1,
+      "batch": {
+        "inputPerMTok": 0.1,
+        "cachedInputPerMTok": 0.01,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 0.6,
+        "cacheWrite30mPerMTok": 0.125,
+        "cacheWrite12hPerMTok": 0.25
+      },
+      "batchLongContext": {
+        "inputPerMTok": 0.2,
+        "cachedInputPerMTok": 0.02,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 0.9,
+        "cacheWrite30mPerMTok": 0.25,
+        "cacheWrite12hPerMTok": 0.5
+      }
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-5.6-terra",
+    "displayName": "GPT-5.6 Terra",
+    "currency": "USD",
+    "inputPerMTok": 2,
+    "cachedInputPerMTok": 0.2,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 12,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 4,
+    "longContextOutputPerMTok": 18,
+    "longContextCachedInputPerMTok": 0.4,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-07-30",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "按单次请求的输入总量判档。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-5.6-terra",
+      "dateSourceURL": "https://developers.openai.com/api/docs/changelog",
+      "cacheWrite30mPerMTok": 2.5,
+      "cacheWrite12hPerMTok": 5,
+      "longContextCacheWrite30mPerMTok": 5,
+      "longContextCacheWrite12hPerMTok": 10,
+      "batch": {
+        "inputPerMTok": 1,
+        "cachedInputPerMTok": 0.1,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 6,
+        "cacheWrite30mPerMTok": 1.25,
+        "cacheWrite12hPerMTok": 2.5
+      },
+      "batchLongContext": {
+        "inputPerMTok": 2,
+        "cachedInputPerMTok": 0.2,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 9,
+        "cacheWrite30mPerMTok": 2.5,
+        "cacheWrite12hPerMTok": 5
+      }
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-5.4-mini",
+    "displayName": "GPT-5.4 mini",
+    "currency": "USD",
+    "inputPerMTok": 0.75,
+    "cachedInputPerMTok": 0.075,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 4.5,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-03-17",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "标准价覆盖公开定价页所列范围，未列长上下文溢价或独立写价。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-5.4-mini",
+      "batch": {
+        "inputPerMTok": 0.375,
+        "cachedInputPerMTok": 0.0375,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 2.25
+      },
+      "dateSourceURL": "https://openai.com/index/introducing-gpt-5-4-mini-and-nano/"
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-image-2",
+    "displayName": "GPT-Image-2",
+    "currency": "USD",
+    "inputPerMTok": null,
+    "cachedInputPerMTok": null,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 30,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": null,
+    "effectiveDate": "2026-04-21",
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official",
+    "notes": "输入需区分文本和图像，缓存价仅适用 Responses API 生成图像；输出为图像。已弃用，计划 2027-02-10 停用。 顶层输出价只适用于图像输出；按模态拆分输入和缓存读取。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "modalities": {
+        "text": {
+          "inputPerMTok": 5,
+          "cachedInputPerMTok": 1.25,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": null
+        },
+        "image": {
+          "inputPerMTok": 8,
+          "cachedInputPerMTok": 2,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 30
+        }
+      },
+      "batchModalities": {
+        "text": {
+          "inputPerMTok": 2.5,
+          "cachedInputPerMTok": 0.625,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": null
+        },
+        "image": {
+          "inputPerMTok": 4,
+          "cachedInputPerMTok": 1,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 15
+        }
+      },
+      "retirementDate": "2027-02-10",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-image-2",
+      "lifecycleSourceURL": "https://developers.openai.com/api/docs/deprecations",
+      "dateSourceURL": "https://developers.openai.com/api/docs/changelog",
+      "dateScope": "公开 API 发布日"
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-live",
+    "displayName": "GPT-Live",
+    "currency": "USD",
+    "inputPerMTok": null,
+    "cachedInputPerMTok": null,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": null,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": null,
+    "effectiveDate": null,
+    "sourceURL": "https://developers.openai.com/api/docs/pricing.md",
+    "confidence": "official-ambiguous",
+    "notes": "无公开 token 价，且裸 ID 未证实指向哪个公开版本。官方 gpt-live-1 和 gpt-live-1.1 的语音会话按秒计费。",
+    "rateDetails": {
+      "market": "OpenAI GPT-Live API",
+      "publicModelIDs": [
+        "gpt-live-1",
+        "gpt-live-1.1"
+      ],
+      "activePerMinute": 0.05,
+      "standbyPerMinute": 0.02,
+      "billingUnit": "second",
+      "confirmedLogMapping": false,
+      "priceByPublicModelVersionSourceURL": "https://developers.openai.com/api/docs/changelog"
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-reserve",
+    "displayName": null,
+    "currency": null,
+    "inputPerMTok": null,
+    "cachedInputPerMTok": null,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": null,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": null,
+    "effectiveDate": null,
+    "sourceURL": null,
+    "confidence": "unavailable",
+    "notes": "无公开价格，公开模型目录和价目表未列该 ID。",
+    "rateDetails": {
+      "checkedSourceURLs": [
+        "https://developers.openai.com/api/docs/pricing.md",
+        "https://developers.openai.com/api/docs/models"
+      ]
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-opus-5-5",
+    "displayName": "Claude Opus 5.5",
+    "currency": "USD",
+    "inputPerMTok": 4,
+    "cachedInputPerMTok": 0.2,
+    "cacheWrite5mPerMTok": 5,
+    "cacheWrite1hPerMTok": 8,
+    "outputPerMTok": 20,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-22",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-opus-5-5",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://www.anthropic.com/claude-opus-5-5",
+      "batch": {
+        "inputPerMTok": 2,
+        "cachedInputPerMTok": 0.1,
+        "cacheWrite5mPerMTok": 2.5,
+        "cacheWrite1hPerMTok": 4,
+        "outputPerMTok": 10
+      },
+      "fastRateMultiplier": 2
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-opus-5",
+    "displayName": "Claude Opus 5",
+    "currency": "USD",
+    "inputPerMTok": 5,
+    "cachedInputPerMTok": 0.5,
+    "cacheWrite5mPerMTok": 6.25,
+    "cacheWrite1hPerMTok": 10,
+    "outputPerMTok": 25,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-07-24",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-opus-5",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://www.anthropic.com/news/claude-opus-5",
+      "batch": {
+        "inputPerMTok": 2.5,
+        "cachedInputPerMTok": 0.25,
+        "cacheWrite5mPerMTok": 3.125,
+        "cacheWrite1hPerMTok": 5,
+        "outputPerMTok": 12.5
+      },
+      "fastRateMultiplier": 2
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-sonnet-5-5",
+    "displayName": "Claude Sonnet 5.5",
+    "currency": "USD",
+    "inputPerMTok": 2,
+    "cachedInputPerMTok": 0.1,
+    "cacheWrite5mPerMTok": 2.5,
+    "cacheWrite1hPerMTok": 4,
+    "outputPerMTok": 10,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-28",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-sonnet-5-5",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://www.anthropic.com/claude-sonnet-5-5",
+      "batch": {
+        "inputPerMTok": 1,
+        "cachedInputPerMTok": 0.05,
+        "cacheWrite5mPerMTok": 1.25,
+        "cacheWrite1hPerMTok": 2,
+        "outputPerMTok": 5
+      }
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-haiku-5-5",
+    "displayName": "Claude Haiku 5.5",
+    "currency": "USD",
+    "inputPerMTok": 0.1,
+    "cachedInputPerMTok": 0.01,
+    "cacheWrite5mPerMTok": 0.125,
+    "cacheWrite1hPerMTok": 0.2,
+    "outputPerMTok": 0.5,
+    "longContextThresholdTokens": 100000,
+    "longContextInputPerMTok": 0.5,
+    "longContextOutputPerMTok": 2.5,
+    "longContextCachedInputPerMTok": 0.05,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-10-07",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "超过 100,000 输入 token 即整个请求换价，门槛包含缓存读写。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-haiku-5-5",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://www.anthropic.com/claude-haiku-5-5",
+      "batch": {
+        "inputPerMTok": 0.05,
+        "cachedInputPerMTok": 0.005,
+        "cacheWrite5mPerMTok": 0.0625,
+        "cacheWrite1hPerMTok": 0.1,
+        "outputPerMTok": 0.25
+      },
+      "longContextOperator": ">",
+      "longContextCacheWrite5mPerMTok": 0.625,
+      "longContextCacheWrite1hPerMTok": 1,
+      "batchLongContext": {
+        "inputPerMTok": 0.25,
+        "cachedInputPerMTok": 0.025,
+        "cacheWrite5mPerMTok": 0.3125,
+        "cacheWrite1hPerMTok": 0.5,
+        "outputPerMTok": 1.25
+      }
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-fable-5-2",
+    "displayName": "Claude Fable 5.2",
+    "currency": "USD",
+    "inputPerMTok": 8,
+    "cachedInputPerMTok": 0.2,
+    "cacheWrite5mPerMTok": 10,
+    "cacheWrite1hPerMTok": 16,
+    "outputPerMTok": 40,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-11-09",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-fable-5-2",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://www.anthropic.com/claude-fable-and-mythos-5-2",
+      "batch": {
+        "inputPerMTok": 4,
+        "cachedInputPerMTok": 0.1,
+        "cacheWrite5mPerMTok": 5,
+        "cacheWrite1hPerMTok": 8,
+        "outputPerMTok": 20
+      },
+      "fastRateMultiplier": 2
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-fable-5-1",
+    "displayName": "Claude Fable 5.1",
+    "currency": "USD",
+    "inputPerMTok": 10,
+    "cachedInputPerMTok": 0.25,
+    "cacheWrite5mPerMTok": 12.5,
+    "cacheWrite1hPerMTok": 20,
+    "outputPerMTok": 50,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-08-31",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-fable-5-1",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://assets.claude.com/9e03129acc36d31970777d336f969bb53dc84355.pdf",
+      "batch": {
+        "inputPerMTok": 5,
+        "cachedInputPerMTok": 0.125,
+        "cacheWrite5mPerMTok": 6.25,
+        "cacheWrite1hPerMTok": 10,
+        "outputPerMTok": 25
+      },
+      "effectiveDateBasis": "官方 2026-08-31 价目版本，可能早于该版本已开始适用。"
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-fable-5",
+    "displayName": "Claude Fable 5",
+    "currency": "USD",
+    "inputPerMTok": 10,
+    "cachedInputPerMTok": 1,
+    "cacheWrite5mPerMTok": 12.5,
+    "cacheWrite1hPerMTok": 20,
+    "outputPerMTok": 50,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-06-09",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-fable-5",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://www.anthropic.com/news/claude-fable-5-mythos-5",
+      "batch": {
+        "inputPerMTok": 5,
+        "cachedInputPerMTok": 0.5,
+        "cacheWrite5mPerMTok": 6.25,
+        "cacheWrite1hPerMTok": 10,
+        "outputPerMTok": 25
+      }
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-opus-4-7",
+    "displayName": "Claude Opus 4.7",
+    "currency": "USD",
+    "inputPerMTok": 5,
+    "cachedInputPerMTok": 0.5,
+    "cacheWrite5mPerMTok": 6.25,
+    "cacheWrite1hPerMTok": 10,
+    "outputPerMTok": 25,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-08-31",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-opus-4-7",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://assets.claude.com/9e03129acc36d31970777d336f969bb53dc84355.pdf",
+      "batch": {
+        "inputPerMTok": 2.5,
+        "cachedInputPerMTok": 0.25,
+        "cacheWrite5mPerMTok": 3.125,
+        "cacheWrite1hPerMTok": 5,
+        "outputPerMTok": 12.5
+      },
+      "effectiveDateBasis": "官方 2026-08-31 价目版本，可能早于该版本已开始适用。"
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-opus-4-6",
+    "displayName": "Claude Opus 4.6",
+    "currency": "USD",
+    "inputPerMTok": 5,
+    "cachedInputPerMTok": 0.5,
+    "cacheWrite5mPerMTok": 6.25,
+    "cacheWrite1hPerMTok": 10,
+    "outputPerMTok": 25,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-08-31",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-opus-4-6",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://assets.claude.com/9e03129acc36d31970777d336f969bb53dc84355.pdf",
+      "batch": {
+        "inputPerMTok": 2.5,
+        "cachedInputPerMTok": 0.25,
+        "cacheWrite5mPerMTok": 3.125,
+        "cacheWrite1hPerMTok": 5,
+        "outputPerMTok": 12.5
+      },
+      "effectiveDateBasis": "官方 2026-08-31 价目版本，可能早于该版本已开始适用。"
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-sonnet-4-6",
+    "displayName": "Claude Sonnet 4.6",
+    "currency": "USD",
+    "inputPerMTok": 3,
+    "cachedInputPerMTok": 0.3,
+    "cacheWrite5mPerMTok": 3.75,
+    "cacheWrite1hPerMTok": 6,
+    "outputPerMTok": 15,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-08-31",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "当前第一方标准价在 1M 窗口内统一。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-sonnet-4-6",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://assets.claude.com/9e03129acc36d31970777d336f969bb53dc84355.pdf",
+      "batch": {
+        "inputPerMTok": 1.5,
+        "cachedInputPerMTok": 0.15,
+        "cacheWrite5mPerMTok": 1.875,
+        "cacheWrite1hPerMTok": 3,
+        "outputPerMTok": 7.5
+      },
+      "effectiveDateBasis": "官方 2026-08-31 价目版本，可能早于该版本已开始适用。"
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-sonnet-4-5",
+    "displayName": "Claude Sonnet 4.5",
+    "currency": "USD",
+    "inputPerMTok": null,
+    "cachedInputPerMTok": null,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": null,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": null,
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official-ambiguous",
+    "notes": "Anthropic 第一方 API 与不带日期的别名均已于 2026-11-30 退役。仅供历史估值。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-sonnet-4-5-20250929",
+      "contextWindowTokens": 200000,
+      "dateSourceURL": null,
+      "retirementDate": "2026-11-30",
+      "lifecycleSourceURL": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+      "historicalStandard": {
+        "inputPerMTok": 3,
+        "cachedInputPerMTok": 0.3,
+        "cacheWrite5mPerMTok": 3.75,
+        "cacheWrite1hPerMTok": 6,
+        "outputPerMTok": 15
+      },
+      "historicalBatch": {
+        "inputPerMTok": 1.5,
+        "cachedInputPerMTok": 0.15,
+        "cacheWrite5mPerMTok": 1.875,
+        "cacheWrite1hPerMTok": 3,
+        "outputPerMTok": 7.5
+      }
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-haiku-4-5",
+    "displayName": "Claude Haiku 4.5",
+    "currency": "USD",
+    "inputPerMTok": 1,
+    "cachedInputPerMTok": 0.1,
+    "cacheWrite5mPerMTok": 1.25,
+    "cacheWrite1hPerMTok": 2,
+    "outputPerMTok": 5,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-08-31",
+    "sourceURL": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "confidence": "official",
+    "notes": "日志短名对应官方日期版本，官方上下文上限 200K。",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-haiku-4-5-20251001",
+      "contextWindowTokens": 200000,
+      "dateSourceURL": "https://assets.claude.com/9e03129acc36d31970777d336f969bb53dc84355.pdf",
+      "batch": {
+        "inputPerMTok": 0.5,
+        "cachedInputPerMTok": 0.05,
+        "cacheWrite5mPerMTok": 0.625,
+        "cacheWrite1hPerMTok": 1,
+        "outputPerMTok": 2.5
+      },
+      "effectiveDateBasis": "官方 2026-08-31 价目版本，可能早于该版本已开始适用。"
+    }
+  },
+  {
+    "provider": "Google",
+    "model": "gemini-4-hydrogen",
+    "displayName": "Gemini 4 Hydrogen",
+    "currency": "USD",
+    "inputPerMTok": 1.5,
+    "cachedInputPerMTok": 0.075,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 7.5,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-11-12",
+    "sourceURL": "https://aistudio.google.com/docs/pricing#gemini-4-hydrogen",
+    "confidence": "official",
+    "notes": "Gemini Developer API 仅隐式缓存。",
+    "rateDetails": {
+      "market": "Gemini Developer API Paid Standard",
+      "dateSourceURL": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/",
+      "implicitCacheOnly": true,
+      "cacheStoragePerMTokHour": null,
+      "batch": {
+        "inputPerMTok": 0.75,
+        "cachedInputPerMTok": 0.0375,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 3.75
+      },
+      "vertexAI": {
+        "sourceURL": "https://cloud.google.com/model-garden/pricing",
+        "currency": "USD",
+        "global": {
+          "inputPerMTok": 1.5,
+          "cachedInputPerMTok": 0.075,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 7.5
+        },
+        "nonGlobal": {
+          "inputPerMTok": 1.65,
+          "cachedInputPerMTok": 0.0825,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 8.25
+        },
+        "globalBatch": {
+          "inputPerMTok": 0.75,
+          "cachedInputPerMTok": 0.0375,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 3.75
+        },
+        "nonGlobalBatch": {
+          "inputPerMTok": 0.825,
+          "cachedInputPerMTok": 0.04125,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 4.125
+        }
+      }
+    }
+  },
+  {
+    "provider": "Google",
+    "model": "gemini-4-neon",
+    "displayName": "Gemini 4 Neon",
+    "currency": "USD",
+    "inputPerMTok": 3,
+    "cachedInputPerMTok": 0.15,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 15,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-11-18",
+    "sourceURL": "https://aistudio.google.com/docs/pricing#gemini-4-neon",
+    "confidence": "official",
+    "notes": "Gemini Developer API 仅隐式缓存。",
+    "rateDetails": {
+      "market": "Gemini Developer API Paid Standard",
+      "dateSourceURL": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/",
+      "implicitCacheOnly": true,
+      "cacheStoragePerMTokHour": null,
+      "batch": {
+        "inputPerMTok": 1.5,
+        "cachedInputPerMTok": 0.075,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 7.5
+      },
+      "vertexAI": {
+        "sourceURL": "https://cloud.google.com/model-garden/pricing",
+        "currency": "USD",
+        "global": {
+          "inputPerMTok": 3,
+          "cachedInputPerMTok": 0.15,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 15
+        },
+        "nonGlobal": {
+          "inputPerMTok": 3.3,
+          "cachedInputPerMTok": 0.165,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 16.5
+        },
+        "globalBatch": {
+          "inputPerMTok": 1.5,
+          "cachedInputPerMTok": 0.075,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 7.5
+        },
+        "nonGlobalBatch": {
+          "inputPerMTok": 1.65,
+          "cachedInputPerMTok": 0.0825,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 8.25
+        }
+      }
+    }
+  },
+  {
+    "provider": "Google",
+    "model": "gemini-4-carbon",
+    "displayName": "Gemini 4 Carbon",
+    "currency": "USD",
+    "inputPerMTok": 4,
+    "cachedInputPerMTok": 0.2,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 20,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-12-01",
+    "sourceURL": "https://aistudio.google.com/docs/pricing#gemini-4-carbon",
+    "confidence": "official",
+    "notes": "Gemini Developer API 仅隐式缓存。 11-30 优惠结束。",
+    "rateDetails": {
+      "market": "Gemini Developer API Paid Standard",
+      "dateSourceURL": "https://cloud.google.com/model-garden/pricing",
+      "implicitCacheOnly": true,
+      "cacheStoragePerMTokHour": null,
+      "batch": {
+        "inputPerMTok": 2,
+        "cachedInputPerMTok": 0.1,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 10
+      },
+      "vertexAI": {
+        "sourceURL": "https://cloud.google.com/model-garden/pricing",
+        "currency": "USD",
+        "global": {
+          "inputPerMTok": 4,
+          "cachedInputPerMTok": 0.2,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 20
+        },
+        "nonGlobal": {
+          "inputPerMTok": 4.4,
+          "cachedInputPerMTok": 0.22,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 22
+        },
+        "globalBatch": {
+          "inputPerMTok": 2,
+          "cachedInputPerMTok": 0.1,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 10
+        },
+        "nonGlobalBatch": {
+          "inputPerMTok": 2.2,
+          "cachedInputPerMTok": 0.11,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 11
+        }
+      }
+    }
+  },
+  {
+    "provider": "Google",
+    "model": "gemini-4-argon",
+    "displayName": "Gemini 4 Argon",
+    "currency": "USD",
+    "inputPerMTok": 4,
+    "cachedInputPerMTok": 0.2,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 20,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-12-01",
+    "sourceURL": "https://aistudio.google.com/docs/pricing#gemini-4-argon",
+    "confidence": "official",
+    "notes": "Gemini Developer API 仅隐式缓存。 Antigravity 消费套餐于 11-30 移除；Gemini Developer API 于 12-15 自动转到 Carbon。",
+    "rateDetails": {
+      "market": "Gemini Developer API Paid Standard",
+      "dateSourceURL": "https://cloud.google.com/model-garden/pricing",
+      "implicitCacheOnly": true,
+      "cacheStoragePerMTokHour": null,
+      "batch": {
+        "inputPerMTok": 2,
+        "cachedInputPerMTok": 0.1,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 10
+      },
+      "vertexAI": {
+        "sourceURL": "https://cloud.google.com/model-garden/pricing",
+        "currency": "USD",
+        "global": {
+          "inputPerMTok": 4,
+          "cachedInputPerMTok": 0.2,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 20
+        },
+        "nonGlobal": {
+          "inputPerMTok": 4.4,
+          "cachedInputPerMTok": 0.22,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 22
+        },
+        "globalBatch": {
+          "inputPerMTok": 2,
+          "cachedInputPerMTok": 0.1,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 10
+        },
+        "nonGlobalBatch": {
+          "inputPerMTok": 2.2,
+          "cachedInputPerMTok": 0.11,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 11
+        }
+      },
+      "developerAPIRedirect": {
+        "effectiveDate": "2026-12-15",
+        "toModelID": "gemini-4-carbon"
+      },
+      "antigravityConsumerRemovalDate": "2026-11-30"
+    }
+  },
+  {
+    "provider": "Google",
+    "model": "gemini-3.8-flash",
+    "displayName": "Gemini 3.8 Flash",
+    "currency": "USD",
+    "inputPerMTok": 0.75,
+    "cachedInputPerMTok": 0.075,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 3.75,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-02",
+    "sourceURL": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash",
+    "confidence": "official",
+    "notes": "显式缓存存储为 USD 0.50/百万 token·小时。 Antigravity 消费套餐于 11-30 移除；公开 API 该优惠至 12-31，2027-01-01 改价。",
+    "rateDetails": {
+      "market": "Gemini Developer API Paid Standard",
+      "dateSourceURL": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/3-8-flash-and-3-8-flash-cyber/",
+      "implicitCacheOnly": false,
+      "cacheStoragePerMTokHour": 0.5,
+      "batch": {
+        "inputPerMTok": 0.375,
+        "cachedInputPerMTok": 0.0375,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 1.875
+      },
+      "vertexAI": {
+        "sourceURL": "https://cloud.google.com/model-garden/pricing",
+        "currency": "USD",
+        "global": {
+          "inputPerMTok": 0.75,
+          "cachedInputPerMTok": 0.075,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 3.75
+        },
+        "nonGlobal": {
+          "inputPerMTok": 0.825,
+          "cachedInputPerMTok": 0.0825,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 4.125
+        },
+        "globalBatch": {
+          "inputPerMTok": 0.375,
+          "cachedInputPerMTok": 0.0375,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 1.875
+        },
+        "nonGlobalBatch": {
+          "inputPerMTok": 0.4125,
+          "cachedInputPerMTok": 0.04125,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 2.0625
+        }
+      },
+      "validThrough": "2026-12-31",
+      "nextRates": {
+        "effectiveDate": "2027-01-01",
+        "standard": {
+          "inputPerMTok": 1.5,
+          "cachedInputPerMTok": 0.15,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 7.5
+        },
+        "batch": {
+          "inputPerMTok": 0.75,
+          "cachedInputPerMTok": 0.075,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 3.75
+        },
+        "cacheStoragePerMTokHour": 1
+      },
+      "antigravityConsumerRemovalDate": "2026-11-30"
+    }
+  },
+  {
+    "provider": "DeepSeek",
+    "model": "deepseek-v4-flash",
+    "displayName": "DeepSeek-V4.1-Flash-1017",
+    "currency": "USD",
+    "inputPerMTok": 0.15,
+    "cachedInputPerMTok": 0.003,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 0.6,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-10",
+    "sourceURL": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "confidence": "official",
+    "notes": "旧 ID 仍可用，官方转发至 V4.1-Flash-1017，沿用 Flash 费率。",
+    "rateDetails": {
+      "market": "DeepSeek API USD off-peak",
+      "apiModelID": "deepseek-flash",
+      "dateSourceURL": "https://api-docs.deepseek.com/news/news260910/",
+      "effectiveTimeUTC": "04:00",
+      "rateSchedule": {
+        "timeZone": "Asia/Shanghai",
+        "peakDays": [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday"
+        ],
+        "peakIntervalsLocal": [
+          {
+            "start": "09:00",
+            "end": "12:00"
+          },
+          {
+            "start": "14:00",
+            "end": "18:00"
+          }
+        ],
+        "chinesePublicHolidaysAreOffPeak": true
+      },
+      "usd": {
+        "currency": "USD",
+        "offPeak": {
+          "inputPerMTok": 0.15,
+          "cachedInputPerMTok": 0.003,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 0.6
+        },
+        "peak": {
+          "inputPerMTok": 0.3,
+          "cachedInputPerMTok": 0.006,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 1.2
+        },
+        "sourceURL": "https://api-docs.deepseek.com/quick_start/pricing/"
+      },
+      "cny": {
+        "currency": "CNY",
+        "offPeak": {
+          "inputPerMTok": 1,
+          "cachedInputPerMTok": 0.02,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 4
+        },
+        "peak": {
+          "inputPerMTok": 2,
+          "cachedInputPerMTok": 0.04,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 8
+        },
+        "sourceURL": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
+      },
+      "batch": null,
+      "contextWindowReported": "1M"
+    }
+  },
+  {
+    "provider": "DeepSeek",
+    "model": "deepseek-v4-pro",
+    "displayName": "DeepSeek-V4-Pro-0813",
+    "currency": "USD",
+    "inputPerMTok": 0.66,
+    "cachedInputPerMTok": 0.022,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 1.98,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-08-16",
+    "sourceURL": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "confidence": "official",
+    "notes": "当前官方仍独立供应 Pro，9 月的下线计划已撤回。",
+    "rateDetails": {
+      "market": "DeepSeek API USD off-peak",
+      "apiModelID": "deepseek-v4-pro",
+      "dateSourceURL": "https://api-docs.deepseek.com/news/news260813/",
+      "effectiveTimeUTC": "16:00",
+      "rateSchedule": {
+        "timeZone": "Asia/Shanghai",
+        "peakDays": [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday"
+        ],
+        "peakIntervalsLocal": [
+          {
+            "start": "09:00",
+            "end": "12:00"
+          },
+          {
+            "start": "14:00",
+            "end": "18:00"
+          }
+        ],
+        "chinesePublicHolidaysAreOffPeak": true
+      },
+      "usd": {
+        "currency": "USD",
+        "offPeak": {
+          "inputPerMTok": 0.66,
+          "cachedInputPerMTok": 0.022,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 1.98
+        },
+        "peak": {
+          "inputPerMTok": 1.32,
+          "cachedInputPerMTok": 0.044,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 3.96
+        },
+        "sourceURL": "https://api-docs.deepseek.com/quick_start/pricing/"
+      },
+      "cny": {
+        "currency": "CNY",
+        "offPeak": {
+          "inputPerMTok": 4.5,
+          "cachedInputPerMTok": 0.15,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 13.5
+        },
+        "peak": {
+          "inputPerMTok": 9,
+          "cachedInputPerMTok": 0.3,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 27
+        },
+        "sourceURL": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
+      },
+      "batch": null,
+      "contextWindowReported": "1M"
+    }
+  },
+  {
+    "provider": "Z.ai",
+    "model": "glm-5.4",
+    "displayName": "GLM-5.4",
+    "currency": "USD",
+    "inputPerMTok": 1.4,
+    "cachedInputPerMTok": 0.26,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 4.4,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": null,
+    "effectiveDate": null,
+    "sourceURL": "https://docs.z.ai/guides/overview/pricing",
+    "confidence": "official",
+    "notes": "国际站与 BigModel 国内站分开计费，均为 1M 窗口统一价。缓存存储限时免费。官方返回 reasoning_content，未核实其在收费输出中的拆分口径。",
+    "rateDetails": {
+      "market": "Z.AI international API",
+      "cacheStoragePromotion": "limited-time free",
+      "cacheStoragePerMTokHour": 0,
+      "batch": null,
+      "cny": {
+        "market": "BigModel 国内站",
+        "currency": "CNY",
+        "inputPerMTok": 8,
+        "cachedInputPerMTok": 2,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 28,
+        "cacheStoragePerMTokHour": 0,
+        "cacheStoragePromotion": "limited-time free",
+        "batch": null,
+        "sourceURL": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+      },
+      "reasoningSourceURL": "https://docs.z.ai/api-reference/llm/chat-completion",
+      "batchPolicySourceURL": "https://docs.bigmodel.cn/cn/guide/tools/batch",
+      "contextWindowReported": "1M"
+    }
+  },
+  {
+    "provider": "Z.ai",
+    "model": "glm-5.3",
+    "displayName": "GLM-5.3",
+    "currency": "USD",
+    "inputPerMTok": 1.4,
+    "cachedInputPerMTok": 0.26,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 4.4,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": null,
+    "effectiveDate": null,
+    "sourceURL": "https://docs.z.ai/guides/overview/pricing",
+    "confidence": "official",
+    "notes": "国际站与 BigModel 国内站分开计费，均为 1M 窗口统一价。缓存存储限时免费。官方返回 reasoning_content，未核实其在收费输出中的拆分口径。",
+    "rateDetails": {
+      "market": "Z.AI international API",
+      "cacheStoragePromotion": "limited-time free",
+      "cacheStoragePerMTokHour": 0,
+      "batch": null,
+      "cny": {
+        "market": "BigModel 国内站",
+        "currency": "CNY",
+        "inputPerMTok": 8,
+        "cachedInputPerMTok": 2,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 28,
+        "cacheStoragePerMTokHour": 0,
+        "cacheStoragePromotion": "limited-time free",
+        "batch": null,
+        "sourceURL": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+      },
+      "reasoningSourceURL": "https://docs.z.ai/api-reference/llm/chat-completion",
+      "batchPolicySourceURL": "https://docs.bigmodel.cn/cn/guide/tools/batch",
+      "contextWindowReported": "1M"
+    }
+  },
+  {
+    "provider": "Z.ai",
+    "model": "glm-5.2",
+    "displayName": "GLM-5.2",
+    "currency": "USD",
+    "inputPerMTok": 1.4,
+    "cachedInputPerMTok": 0.26,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 4.4,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": null,
+    "effectiveDate": null,
+    "sourceURL": "https://docs.z.ai/guides/overview/pricing",
+    "confidence": "official",
+    "notes": "国际站与 BigModel 国内站分开计费，均为 1M 窗口统一价。缓存存储限时免费。官方返回 reasoning_content，未核实其在收费输出中的拆分口径。",
+    "rateDetails": {
+      "market": "Z.AI international API",
+      "cacheStoragePromotion": "limited-time free",
+      "cacheStoragePerMTokHour": 0,
+      "batch": null,
+      "cny": {
+        "market": "BigModel 国内站",
+        "currency": "CNY",
+        "inputPerMTok": 8,
+        "cachedInputPerMTok": 2,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 28,
+        "cacheStoragePerMTokHour": 0,
+        "cacheStoragePromotion": "limited-time free",
+        "batch": null,
+        "sourceURL": "https://docs.bigmodel.cn/cn/guide/start/pricing"
+      },
+      "reasoningSourceURL": "https://docs.z.ai/api-reference/llm/chat-completion",
+      "batchPolicySourceURL": "https://docs.bigmodel.cn/cn/guide/tools/batch",
+      "contextWindowReported": "1M"
+    }
+  },
+  {
+    "provider": "xAI",
+    "model": "grok-4.5",
+    "displayName": "Grok 4.5",
+    "currency": "USD",
+    "inputPerMTok": 2,
+    "cachedInputPerMTok": 0.3,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 6,
+    "longContextThresholdTokens": 200000,
+    "longContextInputPerMTok": 4,
+    "longContextOutputPerMTok": 12,
+    "longContextCachedInputPerMTok": 0.6,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-07-16",
+    "sourceURL": "https://docs.grok.com/developers/pricing.md",
+    "confidence": "official",
+    "notes": "Grok 公共 API 标准。提示词达到 200,000 token 时整个请求按长档。",
+    "rateDetails": {
+      "market": "Grok public API Standard",
+      "dateSourceURL": "https://x.ai/news/grok-4-5",
+      "longContextOperator": ">=",
+      "batch": {
+        "inputPerMTok": 1.6,
+        "cachedInputPerMTok": 0.24,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 4.8
+      },
+      "batchLongContext": {
+        "inputPerMTok": 3.2,
+        "cachedInputPerMTok": 0.48,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 9.6
+      },
+      "reasoningSourceURL": "https://docs.grok.com/developers/advanced-api-usage/prompt-caching/usage-and-pricing",
+      "contextWindowTokens": 500000
+    }
+  },
+  {
+    "provider": "xAI",
+    "model": "grok-4.7",
+    "displayName": "Grok 4.7",
+    "currency": "USD",
+    "inputPerMTok": 2,
+    "cachedInputPerMTok": 0.5,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 6,
+    "longContextThresholdTokens": 200000,
+    "longContextInputPerMTok": 4,
+    "longContextOutputPerMTok": 12,
+    "longContextCachedInputPerMTok": 1,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-21",
+    "sourceURL": "https://docs.grok.com/developers/pricing.md",
+    "confidence": "official",
+    "notes": "Grok 公共 API 标准。提示词达到 200,000 token 时整个请求按长档。",
+    "rateDetails": {
+      "market": "Grok public API Standard",
+      "dateSourceURL": "https://x.ai/news/grok-4-7",
+      "longContextOperator": ">=",
+      "batch": {
+        "inputPerMTok": 1.6,
+        "cachedInputPerMTok": 0.4,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 4.8
+      },
+      "batchLongContext": {
+        "inputPerMTok": 3.2,
+        "cachedInputPerMTok": 0.8,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 9.6
+      },
+      "reasoningSourceURL": "https://docs.grok.com/developers/advanced-api-usage/prompt-caching/usage-and-pricing",
+      "contextWindowTokens": 500000
+    }
+  },
+  {
+    "provider": "xAI",
+    "model": "grok-composer-2.5-fast",
+    "displayName": "Composer 2.5 (Fast)",
+    "currency": "USD",
+    "inputPerMTok": null,
+    "cachedInputPerMTok": null,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": null,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": null,
+    "effectiveDate": null,
+    "sourceURL": "https://docs.grok.com/build/agents-window/models/cursor-composer-2-5",
+    "confidence": "official-ambiguous",
+    "notes": "查到 Grok Build 产品加购标价，公共 Grok API 没有此裸 ID 的费率；官方 SDK 用 composer-2.5 配 fast=true，日志 ID 映射未获官方确认。",
+    "rateDetails": {
+      "market": "Grok Build additional usage",
+      "productRate": {
+        "currency": "USD",
+        "inputPerMTok": 3,
+        "cachedInputPerMTok": 0.5,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 15
+      },
+      "productModelID": "composer-2.5",
+      "productParameters": {
+        "fast": true
+      },
+      "sdkSourceURL": "https://docs.grok.com/build/agents-window/sdk/typescript",
+      "contextWindowTokens": 200000
+    }
+  },
+  {
+    "provider": "Moonshot",
+    "model": "kimi-k3",
+    "displayName": "Kimi K3",
+    "currency": "USD",
+    "inputPerMTok": 3,
+    "cachedInputPerMTok": 0.3,
+    "cacheWrite5mPerMTok": 3,
+    "cacheWrite1hPerMTok": 6,
+    "outputPerMTok": 15,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-09-28",
+    "sourceURL": "https://www.kimi.ai/resources/model-api",
+    "confidence": "official",
+    "notes": "国际 USD 与国内 CNY 独立价目，1,048,576 上下文内统一定价。未缓存、读、写三类输入用量互斥。",
+    "rateDetails": {
+      "market": "Kimi API International",
+      "contextWindowTokens": 1048576,
+      "batch": {
+        "inputPerMTok": 1.8,
+        "cachedInputPerMTok": 0.18,
+        "cacheWrite5mPerMTok": 1.8,
+        "cacheWrite1hPerMTok": 3.6,
+        "outputPerMTok": 9
+      },
+      "batchSourceURL": "https://platform.kimi.ai/docs/pricing/batch",
+      "pricingSourceURL": "https://platform.kimi.ai/docs/pricing/chat",
+      "cny": {
+        "currency": "CNY",
+        "inputPerMTok": 20,
+        "cachedInputPerMTok": 2,
+        "cacheWrite5mPerMTok": 20,
+        "cacheWrite1hPerMTok": 40,
+        "outputPerMTok": 100,
+        "batch": {
+          "inputPerMTok": 12,
+          "cachedInputPerMTok": 1.2,
+          "cacheWrite5mPerMTok": 12,
+          "cacheWrite1hPerMTok": 24,
+          "outputPerMTok": 60
+        },
+        "batchSourceURL": "https://platform.kimi.com/docs/pricing/batch",
+        "sourceURL": "https://www.kimi.com/resources/model-api"
+      },
+      "cacheWriteTierIntroducedDate": "2026-09-28",
+      "cacheWriteDateSourceURL": "https://forum.moonshot.ai/t/context-caching-upgrade-5-min-1-hour-ttl-options/613",
+      "dateSourceURL": "https://forum.moonshot.ai/t/context-caching-upgrade-5-min-1-hour-ttl-options/613",
+      "effectiveDateBasis": "完整的当前费率包含单列 5 分钟和 1 小时缓存写入，自该次发布起可追溯。基础三元组在更早的官方发布时已公布。"
+    }
+  },
+  {
+    "provider": "Alibaba Cloud",
+    "model": "qwen3.8-max",
+    "displayName": "Qwen3.8-Max",
+    "currency": "USD",
+    "inputPerMTok": 2,
+    "cachedInputPerMTok": 0.25,
+    "cacheWrite5mPerMTok": 2.5,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 6,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": null,
+    "sourceURL": "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen3-8-max",
+    "confidence": "official",
+    "notes": "顶层为新加坡国际部署 USD，缓存读取字段为隐式缓存价。北京支持 Batch File 和 Batch Chat；按站点、地区与部署范围选价。",
+    "rateDetails": {
+      "market": "Model Studio Singapore International",
+      "contextWindowTokens": 1000000,
+      "currentSnapshot": "qwen3.8-max-0902",
+      "snapshotDate": "2026-09-05",
+      "snapshotSourceURL": "https://www.alibabacloud.com/en/notice/model_studio_update_notice_for_qwen38max_models_863?_p_lc=1",
+      "explicitCacheReadPerMTok": 0.17,
+      "batch": null,
+      "usdBeijing": {
+        "currency": "USD",
+        "inputPerMTok": 1.65,
+        "cachedInputPerMTok": 0.206,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 4.951,
+        "explicitCacheReadPerMTok": 0.137,
+        "explicitCacheWrite5mPerMTok": 2.063,
+        "batchFile": {
+          "inputPerMTok": 0.825,
+          "cachedInputPerMTok": null,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 2.475
+        },
+        "batchChat": {
+          "inputPerMTok": 1.65,
+          "cachedInputPerMTok": null,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 4.951
+        },
+        "sourceURL": "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen3-8-max"
+      },
+      "usdGlobal": {
+        "currency": "USD",
+        "regions": [
+          "Frankfurt",
+          "Virginia",
+          "Tokyo",
+          "Hong Kong"
+        ],
+        "inputPerMTok": 1.65,
+        "cachedInputPerMTok": 0.206,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 4.951,
+        "explicitCacheReadPerMTok": 0.137,
+        "explicitCacheWrite5mPerMTok": 2.063,
+        "sourceURL": "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen3-8-max"
+      },
+      "usdVirginiaUS": {
+        "currency": "USD",
+        "inputPerMTok": 2,
+        "cachedInputPerMTok": 0.25,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 6,
+        "explicitCacheReadPerMTok": 0.17,
+        "explicitCacheWrite5mPerMTok": 2.5,
+        "sourceURL": "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen3-8-max"
+      },
+      "cnyBeijing": {
+        "currency": "CNY",
+        "inputPerMTok": 12,
+        "cachedInputPerMTok": 1.5,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 36,
+        "explicitCacheReadPerMTok": 1,
+        "explicitCacheWrite5mPerMTok": 15,
+        "batchFile": {
+          "inputPerMTok": 6,
+          "cachedInputPerMTok": null,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 18
+        },
+        "batchChat": {
+          "inputPerMTok": 12,
+          "cachedInputPerMTok": null,
+          "cacheWrite5mPerMTok": null,
+          "cacheWrite1hPerMTok": null,
+          "outputPerMTok": 36
+        },
+        "sourceURL": "https://help.aliyun.com/zh/model-studio/qwen3-8-max"
+      },
+      "cnyGlobal": {
+        "currency": "CNY",
+        "regions": [
+          "Frankfurt",
+          "Virginia",
+          "Tokyo"
+        ],
+        "inputPerMTok": 12,
+        "cachedInputPerMTok": 1.5,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 36,
+        "explicitCacheReadPerMTok": 1,
+        "explicitCacheWrite5mPerMTok": 15,
+        "sourceURL": "https://help.aliyun.com/zh/model-studio/qwen3-8-max"
+      },
+      "cnySingaporeAndVirginiaUS": {
+        "currency": "CNY",
+        "inputPerMTok": 14.988,
+        "cachedInputPerMTok": 1.874,
+        "cacheWrite5mPerMTok": null,
+        "cacheWrite1hPerMTok": null,
+        "outputPerMTok": 44.965,
+        "explicitCacheReadPerMTok": 1.274,
+        "explicitCacheWrite5mPerMTok": 18.736,
+        "sourceURL": "https://help.aliyun.com/zh/model-studio/qwen3-8-max"
+      }
+    }
+  },
+  {
+    "provider": "Grok Build",
+    "model": "auto-intelligence",
+    "displayName": "Auto: Intelligence",
+    "currency": "USD",
+    "inputPerMTok": null,
+    "cachedInputPerMTok": null,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": null,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": null,
+    "effectiveDate": null,
+    "sourceURL": "https://docs.grok.com/build/agents-window/models-and-pricing",
+    "confidence": "official-ambiguous",
+    "notes": "没有独立固定价。按每次路由的实际模型定价，Teams/Enterprise 符合条件的第三方用量另加 USD 0.25/百万相关 token。",
+    "rateDetails": {
+      "market": "Grok Build Router for Teams and Enterprise",
+      "sdkModelID": "auto-smart",
+      "sdkOptimizeFor": "intelligence",
+      "rateDependsOnRoutedModel": true,
+      "thirdPartyFeePerMTok": 0.25,
+      "thirdPartyCacheReadExemptionThresholdPerMTok": 0.1,
+      "thresholdOperator": "<",
+      "requiresAllPricingTiers": true,
+      "routerSourceURL": "https://docs.grok.com/build/agents-window/cursor-router",
+      "usageSourceURL": "https://docs.grok.com/build/agents-window/account/teams/admin-api"
+    }
+  }
+]

@@ -1,0 +1,20 @@
+# Architecture Decision Records
+
+Each record explains one non-obvious design decision, with its context, decision, and consequences. The code contains no comments. To find out why a piece of code is written the way it is, look here first. New records take the next number and follow the format of the existing files.
+
+| ADR | Decision |
+| --- | --- |
+| [0001](0001-read-only-data-access.md) | Read-only access to all data sources |
+| [0002](0002-merge-models-across-pools.md) | Merge the same model across account pools and providers |
+| [0003](0003-ocx-native-cost-with-daily-supplements.md) | Keep ocx native costs and supplement them per day per model |
+| [0004](0004-codex-cutoff-at-display-time.md) | Split Codex native and ocx usage at display time with the same cutoff |
+| [0005](0005-claude-code-daily-allocation.md) | Allocate Claude Code daily data by non-cached share |
+| [0006](0006-no-code-comments.md) | No comments in code |
+| [0007](0007-no-hint-text-in-ui.md) | No hint text in the UI |
+| [0010](0010-price-catalog-overrides-and-cost-formula.md) | Price catalog override rules and the cache-write pricing formula |
+| [0011](0011-usage-normalization-and-cost-reconciliation.md) | Usage normalization, cache accounting, and cost reconciliation rules |
+| [0012](0012-redaction-and-data-source-safety.md) | Text redaction boundaries, tool discovery, and subprocess descriptor isolation |
+| [0013](0013-history-scanning-caching-and-refresh-policy.md) | Local history scanning, cache migration, and refresh scheduling policy |
+| [0014](0014-menubar-panel-and-detail-ui-decisions.md) | Menu bar icon, panel rendering, and UI statistics display rules |
+| [0015](0015-detail-scroll-performance.md) | Detail page scroll performance |
+| [0016](0016-menubar-styles-model-card-and-app-icon.md) | Menu bar styles, hover cards, and the app icon |

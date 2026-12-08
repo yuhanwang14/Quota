@@ -1,0 +1,165 @@
+import Foundation
+
+public struct AgyHistoryReader: Sendable {
+    private let databasePath: String
+
+    public init(
+        databasePath: String? = nil,
+        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) {
+        if let databasePath {
+            self.databasePath = databasePath
+        } else {
+            self.databasePath = URL(fileURLWithPath: homeDirectory)
+                .appendingPathComponent(".gemini/antigravity-cli/conversation_summaries.db")
+                .path
+        }
+    }
+
+    public func modificationDate() -> Date? {
+        ReadOnlySQLite.combinedModificationDate(atPath: databasePath)
+    }
+
+    public var resolvedDatabasePath: String {
+        databasePath
+    }
+
+    public func readSummary() throws -> AntigravityArchiveSummary {
+        struct RawRow {
+            let stepCount: Int
+            let lastModifiedRaw: String?
+            let parentConversationID: String?
+            let workspaceURIsRaw: String?
+        }
+
+        let rows: [RawRow] = try ReadOnlySQLite.withConnection(atPath: databasePath) { db in
+            let cols = try db.tableColumns("conversation_summaries")
+            let workspaceExpr = cols.contains("workspace_uris") ? "workspace_uris" : "NULL"
+            let sql = """
+            SELECT step_count, last_modified_time, parent_conversation_id, \(workspaceExpr)
+            FROM conversation_summaries
+            """
+            return try db.queryRows(sql) { row in
+                RawRow(
+                    stepCount: SaturatingMath.clampedInt(from: row.int64(at: 0) ?? 0),
+                    lastModifiedRaw: row.text(at: 1),
+                    parentConversationID: row.text(at: 2),
+                    workspaceURIsRaw: row.text(at: 3)
+                )
+            }
+        }
+
+        var totalConversations = 0
+        var topLevelConversations = 0
+        var subagentConversations = 0
+        var undatedConversationCount = 0
+        var totalSteps = 0
+        var dailyBuckets: [String: (count: Int, steps: Int)] = [:]
+        var workspaceBuckets: [String: (count: Int, steps: Int)] = [:]
+
+        for row in rows {
+            totalConversations = SaturatingMath.addInt(totalConversations, 1)
+            let steps = max(0, row.stepCount)
+            totalSteps = SaturatingMath.addInt(totalSteps, steps)
+
+            let parent = row.parentConversationID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if parent.isEmpty {
+                topLevelConversations = SaturatingMath.addInt(topLevelConversations, 1)
+            } else {
+                subagentConversations = SaturatingMath.addInt(subagentConversations, 1)
+            }
+
+            let workspaceNames = Self.extractWorkspaceNames(from: row.workspaceURIsRaw)
+            if workspaceNames.isEmpty {
+                let prev = workspaceBuckets["未指定"] ?? (0, 0)
+                workspaceBuckets["未指定"] = (SaturatingMath.addInt(prev.count, 1), SaturatingMath.addInt(prev.steps, steps))
+            } else {
+                for name in workspaceNames {
+                    let prev = workspaceBuckets[name] ?? (0, 0)
+                    workspaceBuckets[name] = (SaturatingMath.addInt(prev.count, 1), SaturatingMath.addInt(prev.steps, steps))
+                }
+            }
+
+            let parsed = TimestampNormalizer.parseTimestamp(row.lastModifiedRaw)
+            if parsed.isZeroYear || parsed.date == nil {
+                undatedConversationCount = SaturatingMath.addInt(undatedConversationCount, 1)
+            } else if let date = parsed.date {
+                let day = TimestampNormalizer.utcDayString(from: date)
+                let prev = dailyBuckets[day] ?? (0, 0)
+                dailyBuckets[day] = (SaturatingMath.addInt(prev.count, 1), SaturatingMath.addInt(prev.steps, steps))
+            }
+        }
+
+        let dailyPoints = dailyBuckets.map { day, value in
+            AntigravityDayPoint(date: day, conversationCount: value.count, stepCount: value.steps)
+        }
+        .sorted { $0.date < $1.date }
+
+        let workspaces = workspaceBuckets.map { name, value in
+            AntigravityWorkspaceRow(workspaceName: name, conversationCount: value.count, stepCount: value.steps)
+        }
+        .sorted { lhs, rhs in
+            if lhs.conversationCount != rhs.conversationCount {
+                return lhs.conversationCount > rhs.conversationCount
+            }
+            if lhs.stepCount != rhs.stepCount {
+                return lhs.stepCount > rhs.stepCount
+            }
+            return lhs.workspaceName < rhs.workspaceName
+        }
+
+        let span: DateSpan?
+        if let first = dailyPoints.first?.date, let last = dailyPoints.last?.date {
+            span = DateSpan(start: first, end: last)
+        } else {
+            span = nil
+        }
+
+        return AntigravityArchiveSummary(
+            totalConversations: totalConversations,
+            topLevelConversations: topLevelConversations,
+            subagentConversations: subagentConversations,
+            undatedConversationCount: undatedConversationCount,
+            totalSteps: totalSteps,
+            span: span,
+            dailyByModifiedDate: dailyPoints,
+            workspaces: workspaces
+        )
+    }
+
+    static func extractWorkspaceNames(from raw: String?) -> [String] {
+        guard let raw else { return [] }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != "[]" else { return [] }
+
+        let uris: [String]
+        if trimmed.hasPrefix("["),
+           let data = trimmed.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([String].self, from: data) {
+            uris = decoded
+        } else {
+            uris = [trimmed]
+        }
+
+        var seen = Set<String>()
+        var result: [String] = []
+        for entry in uris {
+            let clean = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { continue }
+            let path: String
+            if let url = URL(string: clean), !url.path.isEmpty {
+                path = url.path
+            } else {
+                path = clean
+            }
+            let normalized = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+            let lastSegment = (normalized as NSString).lastPathComponent
+            let display = lastSegment.isEmpty ? normalized : lastSegment
+            let safe = TextSanitizer.sanitizeField(display.trimmingCharacters(in: .whitespacesAndNewlines))
+            if !safe.isEmpty && seen.insert(safe).inserted {
+                result.append(safe)
+            }
+        }
+        return result
+    }
+}

@@ -1,0 +1,397 @@
+import Foundation
+
+public enum MenuBarAlertLevel: Int, Comparable, Codable, Sendable {
+    case none = 0
+    case amber = 1
+    case red = 2
+
+    public static func < (lhs: MenuBarAlertLevel, rhs: MenuBarAlertLevel) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
+
+public struct TrackFocusStatus: Equatable, Codable, Sendable {
+    public let remainingFraction: Double?
+    public let usedFraction: Double?
+    public let bottleneckAccountID: String?
+    public let bottleneckLabel: String?
+    public let alertLevel: MenuBarAlertLevel
+    public let isOffline: Bool
+    public let backupHints: [String]
+
+    public init(
+        remainingFraction: Double?,
+        usedFraction: Double?,
+        bottleneckAccountID: String?,
+        bottleneckLabel: String?,
+        alertLevel: MenuBarAlertLevel,
+        isOffline: Bool,
+        backupHints: [String]
+    ) {
+        self.remainingFraction = remainingFraction
+        self.usedFraction = usedFraction
+        self.bottleneckAccountID = bottleneckAccountID
+        self.bottleneckLabel = bottleneckLabel
+        self.alertLevel = alertLevel
+        self.isOffline = isOffline
+        self.backupHints = backupHints
+    }
+
+    public func displayFraction(for direction: QuotaDisplayDirection) -> Double? {
+        switch direction {
+        case .remaining: return remainingFraction
+        case .used: return usedFraction
+        }
+    }
+}
+
+public struct FocusStatus: Equatable, Codable, Sendable {
+    public let resolvedPinnedIDs: Set<String>
+    public let ocxTrack: TrackFocusStatus
+    public let agyTrack: TrackFocusStatus
+    public let overallRemainingFraction: Double?
+    public let overallUsedFraction: Double?
+    public let overallBottleneckLabel: String?
+    public let alertLevel: MenuBarAlertLevel
+    public let backupHints: [String]
+
+    public init(
+        resolvedPinnedIDs: Set<String>,
+        ocxTrack: TrackFocusStatus,
+        agyTrack: TrackFocusStatus,
+        overallRemainingFraction: Double?,
+        overallUsedFraction: Double?,
+        overallBottleneckLabel: String?,
+        alertLevel: MenuBarAlertLevel,
+        backupHints: [String]
+    ) {
+        self.resolvedPinnedIDs = resolvedPinnedIDs
+        self.ocxTrack = ocxTrack
+        self.agyTrack = agyTrack
+        self.overallRemainingFraction = overallRemainingFraction
+        self.overallUsedFraction = overallUsedFraction
+        self.overallBottleneckLabel = overallBottleneckLabel
+        self.alertLevel = alertLevel
+        self.backupHints = backupHints
+    }
+
+    public func overallDisplayFraction(for direction: QuotaDisplayDirection) -> Double? {
+        switch direction {
+        case .remaining: return overallRemainingFraction
+        case .used: return overallUsedFraction
+        }
+    }
+
+    public func summaryText(direction: QuotaDisplayDirection, updatedAt: Date? = nil, now: Date = Date()) -> String {
+        var segments: [String] = []
+
+        if let ocxVal = ocxTrack.displayFraction(for: direction) {
+            let pct = MetricFormatters.formatPercent(ocxVal)
+            let dirWord = direction == .remaining ? "最低剩余" : "最高已用"
+            let sourceSuffix = ocxTrack.bottleneckLabel.map { "（\($0)）" } ?? ""
+            let offlineSuffix = ocxTrack.isOffline ? "（缓存）" : ""
+            segments.append("代理池\(dirWord) \(pct)\(sourceSuffix)\(offlineSuffix)")
+        } else if ocxTrack.isOffline {
+            segments.append("代理池离线")
+        }
+
+        if let agyVal = agyTrack.displayFraction(for: direction) {
+            let pct = MetricFormatters.formatPercent(agyVal)
+            let dirWord = direction == .remaining ? "剩余" : "已用"
+            let offlineSuffix = agyTrack.isOffline ? "（缓存）" : ""
+            segments.append("Antigravity \(dirWord) \(pct)\(offlineSuffix)")
+        } else if agyTrack.isOffline {
+            segments.append("Antigravity 离线")
+        }
+
+        var lines: [String] = []
+        if segments.isEmpty {
+            lines.append("AI 额度，暂无可用数据")
+        } else {
+            lines.append("AI 额度，" + segments.joined(separator: "，"))
+        }
+
+        for hint in backupHints {
+            lines.append(hint)
+        }
+
+        if let updatedAt {
+            lines.append("更新于 \(MetricFormatters.formatRelativeAge(since: updatedAt, now: now))")
+        }
+
+        return lines.joined(separator: "\n")
+    }
+}
+
+public enum FocusAggregator {
+    private static let defaultOcxFocusProviders: Set<ProviderID> = [.openai, .anthropic, .anthropic2]
+    private static let thresholdEpsilon: Double = 1e-9
+
+    public static func evaluate(
+        ocxState: SourceFetchState<[QuotaAccount]>,
+        agyState: SourceFetchState<[QuotaAccount]>,
+        preferences: UserPreferences
+    ) -> FocusStatus {
+        let ocxAccounts = deduplicateByID(ocxState.value ?? [])
+        let agyAccounts = deduplicateByID(agyState.value ?? [])
+        let allAccounts = deduplicateByID(ocxAccounts + agyAccounts)
+
+        let eligibleIDs = Set(
+            allAccounts
+                .filter { !$0.isBalanceOrUnlimitedOrDisabledOnly }
+                .map(\.id)
+        )
+
+        let resolvedFocusIDs: Set<String>
+        if preferences.hasCustomizedPins {
+            let validCustom = preferences.pinnedAccountIDs.filter { eligibleIDs.contains($0) }
+            if !validCustom.isEmpty {
+                resolvedFocusIDs = validCustom
+            } else {
+                resolvedFocusIDs = defaultFocusIDs(ocxAccounts: ocxAccounts, agyAccounts: agyAccounts)
+            }
+        } else {
+            resolvedFocusIDs = defaultFocusIDs(ocxAccounts: ocxAccounts, agyAccounts: agyAccounts)
+        }
+
+        let ocxTrack = evaluateOcxTrack(
+            allOcxAccounts: ocxAccounts,
+            focusedIDs: resolvedFocusIDs,
+            isOffline: ocxState.lastError != nil
+        )
+        let agyTrack = evaluateAgyTrack(
+            allAgyAccounts: agyAccounts,
+            focusedIDs: resolvedFocusIDs,
+            isOffline: agyState.lastError != nil
+        )
+
+        var overallRemaining: Double?
+        var overallLabel: String?
+        if let ocxRem = ocxTrack.remainingFraction, let agyRem = agyTrack.remainingFraction {
+            if ocxRem <= agyRem {
+                overallRemaining = ocxRem
+                overallLabel = ocxTrack.bottleneckLabel
+            } else {
+                overallRemaining = agyRem
+                overallLabel = agyTrack.bottleneckLabel
+            }
+        } else if let ocxRem = ocxTrack.remainingFraction {
+            overallRemaining = ocxRem
+            overallLabel = ocxTrack.bottleneckLabel
+        } else if let agyRem = agyTrack.remainingFraction {
+            overallRemaining = agyRem
+            overallLabel = agyTrack.bottleneckLabel
+        }
+
+        let overallUsed = overallRemaining.map { min(max(1.0 - $0, 0), 1) }
+        let combinedAlert = max(ocxTrack.alertLevel, agyTrack.alertLevel)
+        let combinedHints = ocxTrack.backupHints + agyTrack.backupHints
+
+        return FocusStatus(
+            resolvedPinnedIDs: resolvedFocusIDs,
+            ocxTrack: ocxTrack,
+            agyTrack: agyTrack,
+            overallRemainingFraction: overallRemaining,
+            overallUsedFraction: overallUsed,
+            overallBottleneckLabel: overallLabel,
+            alertLevel: combinedAlert,
+            backupHints: combinedHints
+        )
+    }
+
+    public static func defaultFocusIDs(
+        ocxAccounts: [QuotaAccount],
+        agyAccounts: [QuotaAccount]
+    ) -> Set<String> {
+        var ids: Set<String> = []
+        for account in ocxAccounts where defaultOcxFocusProviders.contains(account.provider) {
+            if account.isActive && !account.isBalanceOrUnlimitedOrDisabledOnly {
+                ids.insert(account.id)
+            }
+        }
+        for account in agyAccounts where !account.isBalanceOrUnlimitedOrDisabledOnly {
+            if isDefaultAgyGemini(account) {
+                ids.insert(account.id)
+            }
+        }
+        return ids
+    }
+
+    public static func capacityWeightedRemainingFractionByGroup(
+        accounts: [QuotaAccount],
+        focusedIDs: Set<String>,
+        capacityMultiplier: (QuotaAccount) -> Double
+    ) -> [VisualProviderGroup: Double] {
+        var poolsByGroup: [VisualProviderGroup: [String: (remaining: Double, capacity: Double)]] = [:]
+        for account in accounts where focusedIDs.contains(account.id) && !account.isBalanceOrUnlimitedOrDisabledOnly {
+            let capacity = capacityMultiplier(account)
+            guard capacity.isFinite, capacity > 0 else { continue }
+            for window in account.primaryWindows {
+                guard let remaining = window.metric.remainingFraction else { continue }
+                let windowKey = "\(window.kind.rawValue):\(window.label)"
+                let pool = poolsByGroup[account.provider.visualGroup, default: [:]][windowKey] ?? (0, 0)
+                poolsByGroup[account.provider.visualGroup, default: [:]][windowKey] = (
+                    pool.remaining + remaining * capacity,
+                    pool.capacity + capacity
+                )
+            }
+        }
+        return poolsByGroup.compactMapValues { pools in
+            pools.values.map { $0.remaining / $0.capacity }.min()
+        }
+    }
+
+    private static func deduplicateByID(_ accounts: [QuotaAccount]) -> [QuotaAccount] {
+        var seen: Set<String> = []
+        var result: [QuotaAccount] = []
+        result.reserveCapacity(accounts.count)
+        for account in accounts where seen.insert(account.id).inserted {
+            result.append(account)
+        }
+        return result
+    }
+
+    private static func isDefaultAgyGemini(_ account: QuotaAccount) -> Bool {
+        if account.id.lowercased() == "agy:gemini models" {
+            return true
+        }
+        return account.displayName.localizedCaseInsensitiveContains("gemini")
+    }
+
+    private static func evaluateOcxTrack(
+        allOcxAccounts: [QuotaAccount],
+        focusedIDs: Set<String>,
+        isOffline: Bool
+    ) -> TrackFocusStatus {
+        let focused = allOcxAccounts.filter {
+            focusedIDs.contains($0.id) && !$0.isBalanceOrUnlimitedOrDisabledOnly
+        }
+        let alertAccounts = deduplicateByID(
+            allOcxAccounts.filter { account in
+                guard account.isActive && !account.isBalanceOrUnlimitedOrDisabledOnly else {
+                    return false
+                }
+                return defaultOcxFocusProviders.contains(account.provider) || focusedIDs.contains(account.id)
+            }
+        )
+
+        var minRemaining: Double?
+        var minAccount: QuotaAccount?
+        for account in focused {
+            if let rem = account.bottleneckRemainingFraction {
+                if minRemaining == nil || rem < minRemaining! {
+                    minRemaining = rem
+                    minAccount = account
+                }
+            }
+        }
+
+        var trackAlert: MenuBarAlertLevel = .none
+        var backupHints: [String] = []
+        for account in alertAccounts {
+            let rem = account.bottleneckRemainingFraction
+            let isCritical = account.isAbnormal || (rem ?? 1.0) <= 0.05 + thresholdEpsilon
+            if isCritical {
+                if let backup = bestEligibleBackup(for: account, among: allOcxAccounts),
+                   let backupRem = backup.bottleneckRemainingFraction {
+                    trackAlert = max(trackAlert, .amber)
+                    let backupName = backupDisplayTitle(backup)
+                    let pct = MetricFormatters.formatPercent(backupRem)
+                    backupHints.append("备用可用：\(backupName) 剩 \(pct)")
+                } else {
+                    trackAlert = max(trackAlert, .red)
+                }
+            } else if let rem, rem <= 0.20 + thresholdEpsilon {
+                trackAlert = max(trackAlert, .amber)
+            }
+        }
+
+        let used = minRemaining.map { min(max(1.0 - $0, 0), 1) }
+        return TrackFocusStatus(
+            remainingFraction: minRemaining,
+            usedFraction: used,
+            bottleneckAccountID: minAccount?.id,
+            bottleneckLabel: minAccount?.provider.visualGroup.displayTitle,
+            alertLevel: trackAlert,
+            isOffline: isOffline,
+            backupHints: backupHints
+        )
+    }
+
+    private static func evaluateAgyTrack(
+        allAgyAccounts: [QuotaAccount],
+        focusedIDs: Set<String>,
+        isOffline: Bool
+    ) -> TrackFocusStatus {
+        let focused = allAgyAccounts.filter {
+            focusedIDs.contains($0.id) && !$0.isBalanceOrUnlimitedOrDisabledOnly
+        }
+        guard !focused.isEmpty else {
+            return TrackFocusStatus(
+                remainingFraction: nil,
+                usedFraction: nil,
+                bottleneckAccountID: nil,
+                bottleneckLabel: nil,
+                alertLevel: .none,
+                isOffline: isOffline,
+                backupHints: []
+            )
+        }
+
+        var minRemaining: Double?
+        var minAccount: QuotaAccount?
+        var trackAlert: MenuBarAlertLevel = .none
+
+        for account in focused {
+            let rem = account.bottleneckRemainingFraction
+            if let rem {
+                if minRemaining == nil || rem < minRemaining! {
+                    minRemaining = rem
+                    minAccount = account
+                }
+            }
+
+            guard account.isActive else { continue }
+            if account.isAbnormal || (rem ?? 1.0) <= 0.05 + thresholdEpsilon {
+                trackAlert = max(trackAlert, .red)
+            } else if let rem, rem <= 0.20 + thresholdEpsilon {
+                trackAlert = max(trackAlert, .amber)
+            }
+        }
+
+        let used = minRemaining.map { min(max(1.0 - $0, 0), 1) }
+        return TrackFocusStatus(
+            remainingFraction: minRemaining,
+            usedFraction: used,
+            bottleneckAccountID: minAccount?.id,
+            bottleneckLabel: minAccount?.displayName ?? "Antigravity",
+            alertLevel: trackAlert,
+            isOffline: isOffline,
+            backupHints: []
+        )
+    }
+
+    private static func bestEligibleBackup(for target: QuotaAccount, among candidates: [QuotaAccount]) -> QuotaAccount? {
+        candidates
+            .filter { candidate in
+                candidate.id != target.id
+                    && !candidate.isActive
+                    && candidate.provider == target.provider
+                    && candidate.health == .healthy
+                    && !candidate.isPaused
+                    && !candidate.needsReauth
+                    && !candidate.quotaUnavailable
+                    && (candidate.bottleneckRemainingFraction ?? 0) > 0.05 + thresholdEpsilon
+            }
+            .max { lhs, rhs in
+                (lhs.bottleneckRemainingFraction ?? 0) < (rhs.bottleneckRemainingFraction ?? 0)
+            }
+    }
+
+    private static func backupDisplayTitle(_ account: QuotaAccount) -> String {
+        if let disambig = account.disambiguator {
+            return "\(account.displayName) (\(disambig))"
+        }
+        return account.displayName
+    }
+}

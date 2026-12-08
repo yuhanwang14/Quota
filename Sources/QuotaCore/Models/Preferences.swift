@@ -1,0 +1,522 @@
+import Foundation
+
+public enum PanelTabKind: String, CaseIterable, Codable, Sendable {
+    case quota
+    case usage
+
+    public var displayTitle: String {
+        switch self {
+        case .quota: return "额度"
+        case .usage: return "用量"
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "quota":
+            self = .quota
+        case "usage", "history":
+            self = .usage
+        default:
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Unsupported PanelTabKind: \(raw)"
+            )
+        }
+    }
+}
+
+public enum SourceError: Error, Equatable, Codable, Sendable {
+    case binaryNotFound(tool: String)
+    case daemonOffline(tool: String)
+    case timeout(seconds: Int)
+    case nonZeroExit(code: Int32, summary: String)
+    case decodeFailed(summary: String)
+    case databaseBusy
+    case fileMissing
+    case databaseOpenFailed(summary: String)
+    case partialRead(failedDatabases: Int, failedDirectories: Int, summary: String)
+
+    public var isPartialRead: Bool {
+        if case .partialRead = self { return true }
+        return false
+    }
+
+    public var shortChineseDescription: String {
+        switch self {
+        case .binaryNotFound(let tool):
+            return "未找到 \(tool)"
+        case .daemonOffline(let tool):
+            return "\(tool) 未运行"
+        case .timeout(let seconds):
+            return "请求超时（\(seconds)s）"
+        case .nonZeroExit(let code, _):
+            return "命令异常（\(code)）"
+        case .decodeFailed:
+            return "解析失败"
+        case .databaseBusy:
+            return "数据库繁忙"
+        case .fileMissing:
+            return "未找到本地文件"
+        case .databaseOpenFailed:
+            return "数据库读取失败"
+        case .partialRead(let failedDatabases, let failedDirectories, _):
+            if failedDatabases > 0 && failedDirectories > 0 {
+                return "部分库读取失败 \(failedDatabases) 个（目录 \(failedDirectories) 个）"
+            }
+            if failedDatabases > 0 {
+                return "部分库读取失败 \(failedDatabases) 个"
+            }
+            if failedDirectories > 0 {
+                return "部分目录读取失败 \(failedDirectories) 个"
+            }
+            return "部分读取"
+        }
+    }
+
+    public func sanitized() -> SourceError {
+        switch self {
+        case .binaryNotFound(let tool):
+            return .binaryNotFound(tool: TextSanitizer.sanitize(tool))
+        case .daemonOffline(let tool):
+            return .daemonOffline(tool: TextSanitizer.sanitize(tool))
+        case .timeout(let seconds):
+            return .timeout(seconds: seconds)
+        case .nonZeroExit(let code, let summary):
+            return .nonZeroExit(code: code, summary: TextSanitizer.sanitize(summary))
+        case .decodeFailed(let summary):
+            return .decodeFailed(summary: TextSanitizer.sanitize(summary))
+        case .databaseBusy:
+            return .databaseBusy
+        case .fileMissing:
+            return .fileMissing
+        case .databaseOpenFailed(let summary):
+            return .databaseOpenFailed(summary: TextSanitizer.sanitize(summary))
+        case .partialRead(let failedDatabases, let failedDirectories, let summary):
+            return .partialRead(
+                failedDatabases: failedDatabases,
+                failedDirectories: failedDirectories,
+                summary: TextSanitizer.sanitize(summary)
+            )
+        }
+    }
+}
+
+public enum DataFreshness: Equatable, Sendable {
+    case fresh
+    case stale(age: TimeInterval)
+    case errorWithCache(SourceError)
+    case errorEmpty(SourceError)
+    case empty
+}
+
+public struct SourceVersionStamp: Equatable, Sendable {
+    public let hasValue: Bool
+    public let valueVersion: UInt64
+    public let fetchedAt: Date?
+    public let lastDurationMs: Int?
+
+    public init(hasValue: Bool, valueVersion: UInt64, fetchedAt: Date?, lastDurationMs: Int?) {
+        self.hasValue = hasValue
+        self.valueVersion = valueVersion
+        self.fetchedAt = fetchedAt
+        self.lastDurationMs = lastDurationMs
+    }
+}
+
+public struct SourceFetchState<Value: Equatable & Codable & Sendable>: Equatable, Codable, Sendable {
+    public var value: Value? {
+        didSet {
+            valueVersion &+= 1
+        }
+    }
+    public var fetchedAt: Date?
+    public var isRefreshing: Bool
+    public var lastError: SourceError?
+    public var lastDurationMs: Int?
+    public var staleAfterSeconds: TimeInterval
+    public private(set) var valueVersion: UInt64
+
+    public init(
+        value: Value? = nil,
+        fetchedAt: Date? = nil,
+        isRefreshing: Bool = false,
+        lastError: SourceError? = nil,
+        lastDurationMs: Int? = nil,
+        staleAfterSeconds: TimeInterval = 240,
+        valueVersion: UInt64? = nil
+    ) {
+        self.value = value
+        self.fetchedAt = fetchedAt
+        self.isRefreshing = isRefreshing
+        self.lastError = lastError
+        self.lastDurationMs = lastDurationMs
+        self.staleAfterSeconds = staleAfterSeconds
+        self.valueVersion = valueVersion ?? (value != nil ? 1 : 0)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case value
+        case fetchedAt
+        case isRefreshing
+        case lastError
+        case lastDurationMs
+        case staleAfterSeconds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedValue = try c.decodeIfPresent(Value.self, forKey: .value)
+        self.value = decodedValue
+        self.fetchedAt = try c.decodeIfPresent(Date.self, forKey: .fetchedAt)
+        self.isRefreshing = try c.decodeIfPresent(Bool.self, forKey: .isRefreshing) ?? false
+        self.lastError = try c.decodeIfPresent(SourceError.self, forKey: .lastError)
+        self.lastDurationMs = try c.decodeIfPresent(Int.self, forKey: .lastDurationMs)
+        self.staleAfterSeconds = try c.decodeIfPresent(TimeInterval.self, forKey: .staleAfterSeconds) ?? 240
+        self.valueVersion = decodedValue != nil ? 1 : 0
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(value, forKey: .value)
+        try c.encodeIfPresent(fetchedAt, forKey: .fetchedAt)
+        try c.encode(isRefreshing, forKey: .isRefreshing)
+        try c.encodeIfPresent(lastError, forKey: .lastError)
+        try c.encodeIfPresent(lastDurationMs, forKey: .lastDurationMs)
+        try c.encode(staleAfterSeconds, forKey: .staleAfterSeconds)
+    }
+
+    public static func == (lhs: SourceFetchState<Value>, rhs: SourceFetchState<Value>) -> Bool {
+        lhs.value == rhs.value
+            && lhs.fetchedAt == rhs.fetchedAt
+            && lhs.isRefreshing == rhs.isRefreshing
+            && lhs.lastError == rhs.lastError
+            && lhs.lastDurationMs == rhs.lastDurationMs
+            && lhs.staleAfterSeconds == rhs.staleAfterSeconds
+    }
+
+    public var versionStamp: SourceVersionStamp {
+        SourceVersionStamp(
+            hasValue: value != nil,
+            valueVersion: valueVersion,
+            fetchedAt: fetchedAt,
+            lastDurationMs: lastDurationMs
+        )
+    }
+
+    public func freshness(now: Date = Date()) -> DataFreshness {
+        if let lastError {
+            return value != nil ? .errorWithCache(lastError) : .errorEmpty(lastError)
+        }
+        guard value != nil, let fetchedAt else {
+            return .empty
+        }
+        let age = max(0, now.timeIntervalSince(fetchedAt))
+        if age > staleAfterSeconds {
+            return .stale(age: age)
+        }
+        return .fresh
+    }
+
+    public func mapValue(_ transform: (Value) -> Value) -> SourceFetchState<Value> {
+        let mapped = value.map(transform)
+        return SourceFetchState(
+            value: mapped,
+            fetchedAt: fetchedAt,
+            isRefreshing: isRefreshing,
+            lastError: lastError?.sanitized(),
+            lastDurationMs: lastDurationMs,
+            staleAfterSeconds: staleAfterSeconds,
+            valueVersion: valueVersion
+        )
+    }
+}
+
+public enum QuotaDisplayDirection: String, CaseIterable, Codable, Sendable {
+    case remaining
+    case used
+
+    public var displayTitle: String {
+        switch self {
+        case .remaining: return "剩余"
+        case .used: return "已用"
+        }
+    }
+}
+
+public enum MenuBarMode: String, CaseIterable, Codable, Sendable {
+    case providerRings
+    case numberedRings
+    case logoAndTokens
+
+    public var displayTitle: String {
+        switch self {
+        case .providerRings: return "三色圆环"
+        case .numberedRings: return "圆环内数字"
+        case .logoAndTokens: return "图标与今日 token"
+        }
+    }
+}
+
+public struct UserPreferences: Equatable, Codable, Sendable {
+    public static let allowedPollIntervals: [TimeInterval] = [5, 10, 30]
+    public static let defaultOcxPollIntervalSeconds: TimeInterval = 10
+    public static let defaultAgyPollIntervalSeconds: TimeInterval = 30
+
+    public var displayDirection: QuotaDisplayDirection
+    public var menuBarMode: MenuBarMode
+    public var hasCustomizedPins: Bool
+    public var pinnedAccountIDs: Set<String>
+    public var customOcxPath: String?
+    public var customAgyPath: String?
+    public var ocxPollIntervalSeconds: TimeInterval
+    public var agyPollIntervalSeconds: TimeInterval
+    public var launchAtLogin: Bool
+    public var capacityMultiplierOverrides: [String: Double]
+
+    public init(
+        displayDirection: QuotaDisplayDirection = .remaining,
+        menuBarMode: MenuBarMode = .providerRings,
+        hasCustomizedPins: Bool = false,
+        pinnedAccountIDs: Set<String> = [],
+        customOcxPath: String? = nil,
+        customAgyPath: String? = nil,
+        ocxPollIntervalSeconds: TimeInterval = UserPreferences.defaultOcxPollIntervalSeconds,
+        agyPollIntervalSeconds: TimeInterval = UserPreferences.defaultAgyPollIntervalSeconds,
+        launchAtLogin: Bool = false,
+        capacityMultiplierOverrides: [String: Double] = [:]
+    ) {
+        self.displayDirection = displayDirection
+        self.menuBarMode = menuBarMode
+        self.hasCustomizedPins = hasCustomizedPins
+        self.pinnedAccountIDs = pinnedAccountIDs
+        self.customOcxPath = customOcxPath
+        self.customAgyPath = customAgyPath
+        self.ocxPollIntervalSeconds = ocxPollIntervalSeconds
+        self.agyPollIntervalSeconds = agyPollIntervalSeconds
+        self.launchAtLogin = launchAtLogin
+        self.capacityMultiplierOverrides = capacityMultiplierOverrides
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case displayDirection
+        case menuBarMode
+        case hasCustomizedPins
+        case pinnedAccountIDs
+        case customOcxPath
+        case customAgyPath
+        case ocxPollIntervalSeconds
+        case agyPollIntervalSeconds
+        case launchAtLogin
+        case capacityMultiplierOverrides
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.displayDirection = (try? c.decodeIfPresent(QuotaDisplayDirection.self, forKey: .displayDirection)) ?? .remaining
+        self.menuBarMode = (try? c.decodeIfPresent(MenuBarMode.self, forKey: .menuBarMode)) ?? .providerRings
+        self.hasCustomizedPins = (try? c.decodeIfPresent(Bool.self, forKey: .hasCustomizedPins)) ?? false
+        self.pinnedAccountIDs = (try? c.decodeIfPresent(Set<String>.self, forKey: .pinnedAccountIDs)) ?? []
+        self.customOcxPath = (try? c.decodeIfPresent(String.self, forKey: .customOcxPath)) ?? nil
+        self.customAgyPath = (try? c.decodeIfPresent(String.self, forKey: .customAgyPath)) ?? nil
+        self.ocxPollIntervalSeconds = (try? c.decodeIfPresent(TimeInterval.self, forKey: .ocxPollIntervalSeconds)) ?? Self.defaultOcxPollIntervalSeconds
+        self.agyPollIntervalSeconds = (try? c.decodeIfPresent(TimeInterval.self, forKey: .agyPollIntervalSeconds)) ?? Self.defaultAgyPollIntervalSeconds
+        self.launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
+        self.capacityMultiplierOverrides = ((try? c.decodeIfPresent([String: Double].self, forKey: .capacityMultiplierOverrides)) ?? [:])
+            .filter { $0.value.isFinite && $0.value > 0 }
+    }
+
+    public static func isAllowedPollInterval(_ value: TimeInterval) -> Bool {
+        value.isFinite && allowedPollIntervals.contains(value)
+    }
+
+    @discardableResult
+    public mutating func migratePollIntervals() -> Bool {
+        var didMigrate = false
+        if !Self.isAllowedPollInterval(ocxPollIntervalSeconds) {
+            ocxPollIntervalSeconds = Self.defaultOcxPollIntervalSeconds
+            didMigrate = true
+        }
+        if !Self.isAllowedPollInterval(agyPollIntervalSeconds) {
+            agyPollIntervalSeconds = Self.defaultAgyPollIntervalSeconds
+            didMigrate = true
+        }
+        return didMigrate
+    }
+
+    public mutating func setCustomPath(_ path: String?, for tool: ManagedTool) {
+        switch tool {
+        case .ocx: customOcxPath = path
+        case .agy: customAgyPath = path
+        case .zstd: break
+        }
+    }
+}
+
+public struct HistoryFileStamp: Equatable, Codable, Sendable {
+    public let path: String?
+    public let modificationDate: Date?
+
+    public init(path: String? = nil, modificationDate: Date? = nil) {
+        self.path = path
+        self.modificationDate = modificationDate
+    }
+}
+
+public struct AppSnapshotCache: Equatable, Codable, Sendable {
+    public static let currentSchemaVersion = 9
+
+    public let schemaVersion: Int
+    public let savedAt: Date
+    public let ocxAccounts: SourceFetchState<[QuotaAccount]>
+    public let agyAccounts: SourceFetchState<[QuotaAccount]>
+    public let ocxUsageToday: SourceFetchState<UsageReport>
+    public let ocxUsage7d: SourceFetchState<UsageReport>
+    public let ocxUsage30d: SourceFetchState<UsageReport>
+    public let ocxUsageAll: SourceFetchState<UsageReport>
+    public let codexHistory: SourceFetchState<CodexLegacySummary>
+    public let codexTokenHistory: SourceFetchState<CodexRolloutHistorySummary>
+    public let claudeHistory: SourceFetchState<ClaudeArchiveSummary>
+    public let agyHistory: SourceFetchState<AntigravityArchiveSummary>
+    public let agyTokenHistory: SourceFetchState<AgyTokenHistorySummary>
+    public let cursorHistory: SourceFetchState<CursorLocalSummary>
+    public let historyFileStamps: [String: HistoryFileStamp]
+    public let codexRolloutFileCache: [String: CodexRolloutFileCacheEntry]
+    public let codexRolloutReaderVersion: Int
+    public let codexRolloutCutoffDate: Date?
+    public let codexRolloutTimeZoneIdentifier: String?
+    public let codexRolloutPriceCatalogVersion: String
+    public let agyTokenFileCache: [String: AgyTokenFileCacheEntry]
+    public let agyTokenReaderVersion: Int
+    public let agyTokenTimeZoneIdentifier: String?
+    public let agyTokenPriceCatalogVersion: String
+    public let ocxDerivedCostVersion: Int
+    public let ocxPriceCatalogVersion: String
+    public let claudeAllocationVersion: Int
+    public let claudePriceCatalogVersion: String
+
+    public init(
+        schemaVersion: Int = AppSnapshotCache.currentSchemaVersion,
+        savedAt: Date,
+        ocxAccounts: SourceFetchState<[QuotaAccount]>,
+        agyAccounts: SourceFetchState<[QuotaAccount]>,
+        ocxUsageToday: SourceFetchState<UsageReport>,
+        ocxUsage7d: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 600),
+        ocxUsage30d: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 600),
+        ocxUsageAll: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 1200),
+        codexHistory: SourceFetchState<CodexLegacySummary> = SourceFetchState(staleAfterSeconds: 1800),
+        codexTokenHistory: SourceFetchState<CodexRolloutHistorySummary> = SourceFetchState(staleAfterSeconds: 1800),
+        claudeHistory: SourceFetchState<ClaudeArchiveSummary> = SourceFetchState(staleAfterSeconds: 1800),
+        agyHistory: SourceFetchState<AntigravityArchiveSummary> = SourceFetchState(staleAfterSeconds: 1800),
+        agyTokenHistory: SourceFetchState<AgyTokenHistorySummary> = SourceFetchState(staleAfterSeconds: 600),
+        cursorHistory: SourceFetchState<CursorLocalSummary> = SourceFetchState(staleAfterSeconds: 1800),
+        historyFileStamps: [String: HistoryFileStamp] = [:],
+        codexRolloutFileCache: [String: CodexRolloutFileCacheEntry] = [:],
+        codexRolloutReaderVersion: Int = CodexRolloutReader.currentReaderVersion,
+        codexRolloutCutoffDate: Date? = nil,
+        codexRolloutTimeZoneIdentifier: String? = nil,
+        codexRolloutPriceCatalogVersion: String = ModelPriceCatalog.version,
+        agyTokenFileCache: [String: AgyTokenFileCacheEntry] = [:],
+        agyTokenReaderVersion: Int = AgyTokenHistoryReader.currentReaderVersion,
+        agyTokenTimeZoneIdentifier: String? = nil,
+        agyTokenPriceCatalogVersion: String = ModelPriceCatalog.version,
+        ocxDerivedCostVersion: Int = OcxUsageMapper.derivedCostAlgorithmVersion,
+        ocxPriceCatalogVersion: String = ModelPriceCatalog.version,
+        claudeAllocationVersion: Int = ClaudeHistoryReader.allocationAlgorithmVersion,
+        claudePriceCatalogVersion: String = ModelPriceCatalog.version
+    ) {
+        self.schemaVersion = schemaVersion
+        self.savedAt = savedAt
+        self.ocxAccounts = ocxAccounts
+        self.agyAccounts = agyAccounts
+        self.ocxUsageToday = ocxUsageToday
+        self.ocxUsage7d = ocxUsage7d
+        self.ocxUsage30d = ocxUsage30d
+        self.ocxUsageAll = ocxUsageAll
+        self.codexHistory = codexHistory
+        self.codexTokenHistory = codexTokenHistory
+        self.claudeHistory = claudeHistory
+        self.agyHistory = agyHistory
+        self.agyTokenHistory = agyTokenHistory
+        self.cursorHistory = cursorHistory
+        self.historyFileStamps = historyFileStamps
+        self.codexRolloutFileCache = codexRolloutFileCache
+        self.codexRolloutReaderVersion = codexRolloutReaderVersion
+        self.codexRolloutCutoffDate = codexRolloutCutoffDate
+        self.codexRolloutTimeZoneIdentifier = codexRolloutTimeZoneIdentifier
+        self.codexRolloutPriceCatalogVersion = codexRolloutPriceCatalogVersion
+        self.agyTokenFileCache = agyTokenFileCache
+        self.agyTokenReaderVersion = agyTokenReaderVersion
+        self.agyTokenTimeZoneIdentifier = agyTokenTimeZoneIdentifier
+        self.agyTokenPriceCatalogVersion = agyTokenPriceCatalogVersion
+        self.ocxDerivedCostVersion = ocxDerivedCostVersion
+        self.ocxPriceCatalogVersion = ocxPriceCatalogVersion
+        self.claudeAllocationVersion = claudeAllocationVersion
+        self.claudePriceCatalogVersion = claudePriceCatalogVersion
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case savedAt
+        case ocxAccounts
+        case agyAccounts
+        case ocxUsageToday
+        case ocxUsage7d
+        case ocxUsage30d
+        case ocxUsageAll
+        case codexHistory
+        case codexTokenHistory
+        case claudeHistory
+        case agyHistory
+        case agyTokenHistory
+        case cursorHistory
+        case historyFileStamps
+        case codexRolloutFileCache
+        case codexRolloutReaderVersion
+        case codexRolloutCutoffDate
+        case codexRolloutTimeZoneIdentifier
+        case codexRolloutPriceCatalogVersion
+        case agyTokenFileCache
+        case agyTokenReaderVersion
+        case agyTokenTimeZoneIdentifier
+        case agyTokenPriceCatalogVersion
+        case ocxDerivedCostVersion
+        case ocxPriceCatalogVersion
+        case claudeAllocationVersion
+        case claudePriceCatalogVersion
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        self.savedAt = try c.decode(Date.self, forKey: .savedAt)
+        self.ocxAccounts = try c.decode(SourceFetchState<[QuotaAccount]>.self, forKey: .ocxAccounts)
+        self.agyAccounts = try c.decode(SourceFetchState<[QuotaAccount]>.self, forKey: .agyAccounts)
+        self.ocxUsageToday = try c.decode(SourceFetchState<UsageReport>.self, forKey: .ocxUsageToday)
+        self.ocxUsage7d = try c.decode(SourceFetchState<UsageReport>.self, forKey: .ocxUsage7d)
+        self.ocxUsage30d = try c.decode(SourceFetchState<UsageReport>.self, forKey: .ocxUsage30d)
+        self.ocxUsageAll = try c.decode(SourceFetchState<UsageReport>.self, forKey: .ocxUsageAll)
+        self.codexHistory = try c.decode(SourceFetchState<CodexLegacySummary>.self, forKey: .codexHistory)
+        self.codexTokenHistory = try c.decodeIfPresent(SourceFetchState<CodexRolloutHistorySummary>.self, forKey: .codexTokenHistory) ?? SourceFetchState(staleAfterSeconds: 1800)
+        self.claudeHistory = try c.decode(SourceFetchState<ClaudeArchiveSummary>.self, forKey: .claudeHistory)
+        self.agyHistory = try c.decode(SourceFetchState<AntigravityArchiveSummary>.self, forKey: .agyHistory)
+        self.agyTokenHistory = try c.decode(SourceFetchState<AgyTokenHistorySummary>.self, forKey: .agyTokenHistory)
+        self.cursorHistory = try c.decode(SourceFetchState<CursorLocalSummary>.self, forKey: .cursorHistory)
+        self.historyFileStamps = try c.decode([String: HistoryFileStamp].self, forKey: .historyFileStamps)
+        self.codexRolloutFileCache = try c.decodeIfPresent([String: CodexRolloutFileCacheEntry].self, forKey: .codexRolloutFileCache) ?? [:]
+        self.codexRolloutReaderVersion = try c.decodeIfPresent(Int.self, forKey: .codexRolloutReaderVersion) ?? 0
+        self.codexRolloutCutoffDate = try c.decodeIfPresent(Date.self, forKey: .codexRolloutCutoffDate)
+        self.codexRolloutTimeZoneIdentifier = try c.decodeIfPresent(String.self, forKey: .codexRolloutTimeZoneIdentifier)
+        self.codexRolloutPriceCatalogVersion = try c.decodeIfPresent(String.self, forKey: .codexRolloutPriceCatalogVersion) ?? ""
+        self.agyTokenFileCache = try c.decode([String: AgyTokenFileCacheEntry].self, forKey: .agyTokenFileCache)
+        self.agyTokenReaderVersion = try c.decode(Int.self, forKey: .agyTokenReaderVersion)
+        self.agyTokenTimeZoneIdentifier = try c.decodeIfPresent(String.self, forKey: .agyTokenTimeZoneIdentifier)
+        self.agyTokenPriceCatalogVersion = try c.decodeIfPresent(String.self, forKey: .agyTokenPriceCatalogVersion) ?? ""
+        self.ocxDerivedCostVersion = try c.decodeIfPresent(Int.self, forKey: .ocxDerivedCostVersion) ?? 0
+        self.ocxPriceCatalogVersion = try c.decodeIfPresent(String.self, forKey: .ocxPriceCatalogVersion) ?? ""
+        self.claudeAllocationVersion = try c.decodeIfPresent(Int.self, forKey: .claudeAllocationVersion) ?? 0
+        self.claudePriceCatalogVersion = try c.decodeIfPresent(String.self, forKey: .claudePriceCatalogVersion) ?? ""
+    }
+}

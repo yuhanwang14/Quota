@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+SEARCH_DIR="$ROOT_DIR/Sources"
+if [[ ! -d "$SEARCH_DIR" ]]; then
+    echo "Error: Sources directory not found at $SEARCH_DIR" >&2
+    exit 1
+fi
+
+FAILED=0
+
+check_forbidden() {
+    local label="$1"
+    local pattern="$2"
+    local flags="${3:--rnE}"
+    local matches
+    matches="$(grep $flags -- "$pattern" "$SEARCH_DIR" || true)"
+    if [[ -n "$matches" ]]; then
+        echo "FAIL [$label]:"
+        echo "$matches"
+        FAILED=1
+    else
+        echo "PASS [$label]"
+    fi
+}
+
+check_forbidden "admin-api-token" "admin-api-token"
+check_forbidden "runtime-port.json" "runtime-port\.json"
+check_forbidden "auth.json" "auth\.json"
+check_forbidden "local-credentials.json" "local-credentials\.json"
+check_forbidden "ItemTable" "ItemTable"
+check_forbidden "cursorAuth" "cursorAuth"
+check_forbidden "URLSession" "URLSession"
+check_forbidden "NWConnection" "NWConnection"
+check_forbidden "reset-credits" "reset-credits"
+check_forbidden "account use" "account[[:space:]]+use|\"use\""
+check_forbidden "account remove" "account[[:space:]]+remove|\"remove\""
+check_forbidden "SQLITE_OPEN_READWRITE" "SQLITE_OPEN_READWRITE"
+check_forbidden "SQLITE_OPEN_CREATE" "SQLITE_OPEN_CREATE"
+check_forbidden "database copy primitives" "copyItem|copyfile|clonefile|sqlite3_backup|NSFileCoordinator|\\bditto\\b"
+check_forbidden "SQL write statements" "INSERT[[:space:]]+INTO|CREATE[[:space:]]+TABLE|UPDATE[[:space:]]+[A-Za-z0-9_]+[[:space:]]+SET|DELETE[[:space:]]+FROM" "-rniE"
+check_forbidden "macOS 27 effectIsInteractive" "effectIsInteractive"
+check_forbidden "zsh fallback for zstd" "command[[:space:]]+-v[[:space:]]+zstd"
+
+CODEX_SESSIONS_OUTSIDE="$(grep -rnE -- "\.codex/sessions|archived_sessions" "$SEARCH_DIR" | grep -v "^$SEARCH_DIR/QuotaCore/Providers/CodexRolloutReader\.swift:" || true)"
+if [[ -n "$CODEX_SESSIONS_OUTSIDE" ]]; then
+    echo "FAIL [codex sessions scan outside CodexRolloutReader.swift]:"
+    echo "$CODEX_SESSIONS_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [codex sessions scan restricted to CodexRolloutReader.swift]"
+fi
+
+ZSTD_COMMAND_RUNNER="$(grep -rnE -- "zstd" "$SEARCH_DIR/QuotaCore/Process/CommandRunner.swift" || true)"
+if [[ -n "$ZSTD_COMMAND_RUNNER" ]]; then
+    echo "FAIL [zstd referenced in CommandRunner.swift]:"
+    echo "$ZSTD_COMMAND_RUNNER"
+    FAILED=1
+else
+    echo "PASS [no zstd in CommandRunner.swift]"
+fi
+
+ZSTD_DC_OUTSIDE="$(grep -rnE -- "\"-dc\"" "$SEARCH_DIR" | grep -v "^$SEARCH_DIR/QuotaCore/Providers/CodexRolloutReader\.swift:" || true)"
+if [[ -n "$ZSTD_DC_OUTSIDE" ]]; then
+    echo "FAIL [zstd -dc flag outside CodexRolloutReader.swift]:"
+    echo "$ZSTD_DC_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [zstd -dc restricted to CodexRolloutReader.swift]"
+fi
+
+SPAWN_OUTSIDE="$(grep -rnE -- "posix_spawn|ProcessExecutor|NSTask|\bProcess\(" "$SEARCH_DIR" | grep -vE "^$SEARCH_DIR/QuotaCore/Process/(CommandRunner|ToolLocator)\.swift:|^$SEARCH_DIR/QuotaCore/Providers/CodexRolloutReader\.swift:" || true)"
+if [[ -n "$SPAWN_OUTSIDE" ]]; then
+    echo "FAIL [process execution outside allowed files]:"
+    echo "$SPAWN_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [process execution restricted to CommandRunner, ToolLocator, CodexRolloutReader]"
+fi
+
+READER_FILE="$SEARCH_DIR/QuotaCore/Providers/CodexRolloutReader.swift"
+if [[ -f "$READER_FILE" ]]; then
+    SPAWN_COUNT="$(grep -cE -- "posix_spawn\(" "$READER_FILE" || true)"
+    OTHER_EXEC="$(grep -nE -- "ProcessExecutor|NSTask|\bProcess\(" "$READER_FILE" || true)"
+    HELPER_DEF_COUNT="$(grep -cE -- "^[[:space:]]*private static func spawnZstdDecompress\(" "$READER_FILE" || true)"
+    HELPER_CALL_COUNT="$(grep -vE -- "func spawnZstdDecompress\(" "$READER_FILE" | grep -cE -- "\bspawnZstdDecompress\(" || true)"
+    HELPER_BODY="$(awk '
+        /^[[:space:]]*private static func spawnZstdDecompress\(/ { in_helper=1 }
+        in_helper { print }
+        in_helper && /^    \}$/ { in_helper=0 }
+    ' "$READER_FILE")"
+    ARG_IN_HELPER="$(printf '%s\n' "$HELPER_BODY" | grep -cE -- 'let argvStrings = \[zstdPath,[[:space:]]*"-dc"\]' || true)"
+    SPAWN_IN_HELPER="$(printf '%s\n' "$HELPER_BODY" | grep -cE -- 'posix_spawn\([^)]*,[[:space:]]*zstdPath,[^)]*&cArgv,' || true)"
+    STDIN_DUP2_IN_HELPER="$(printf '%s\n' "$HELPER_BODY" | grep -cE -- 'posix_spawn_file_actions_adddup2\(&fileActions,[[:space:]]*inputFD,[[:space:]]*STDIN_FILENO\)[[:space:]]*==[[:space:]]*0' || true)"
+    CLOEXEC_IN_HELPER="$(printf '%s\n' "$HELPER_BODY" | grep -cE -- 'POSIX_SPAWN_CLOEXEC_DEFAULT' || true)"
+
+    if [[ "$SPAWN_COUNT" -eq 1 \
+       && -z "$OTHER_EXEC" \
+       && "$HELPER_DEF_COUNT" -eq 1 \
+       && "$HELPER_CALL_COUNT" -eq 1 \
+       && "$ARG_IN_HELPER" -eq 1 \
+       && "$SPAWN_IN_HELPER" -eq 1 \
+       && "$STDIN_DUP2_IN_HELPER" -eq 1 \
+       && "$CLOEXEC_IN_HELPER" -ge 1 ]]; then
+        echo "PASS [CodexRolloutReader spawnZstdDecompress helper strictly verified (1 def, 1 call, [zstdPath, -dc], stdin dup2, CLOEXEC_DEFAULT)]"
+    else
+        echo "FAIL [CodexRolloutReader spawnZstdDecompress verification failed: spawn=$SPAWN_COUNT def=$HELPER_DEF_COUNT call=$HELPER_CALL_COUNT arg=$ARG_IN_HELPER spawnInHelper=$SPAWN_IN_HELPER stdinDup2=$STDIN_DUP2_IN_HELPER cloexec=$CLOEXEC_IN_HELPER]"
+        [[ -n "$OTHER_EXEC" ]] && echo "$OTHER_EXEC"
+        FAILED=1
+    fi
+else
+    echo "FAIL [CodexRolloutReader.swift missing]"
+    FAILED=1
+fi
+
+IMMUTABLE_OUTSIDE="$(grep -rn -- "immutable=1" "$SEARCH_DIR" | grep -v "^$SEARCH_DIR/QuotaCore/Providers/ReadOnlySQLite\.swift:" || true)"
+if [[ -n "$IMMUTABLE_OUTSIDE" ]]; then
+    echo "FAIL [immutable=1 outside ReadOnlySQLite.swift]:"
+    echo "$IMMUTABLE_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [immutable=1 restricted to ReadOnlySQLite.swift]"
+fi
+
+if grep -rnq "SQLITE_OPEN_READONLY" "$SEARCH_DIR" && grep -rnq "sqlite3_busy_timeout" "$SEARCH_DIR"; then
+    echo "PASS [SQLITE_OPEN_READONLY + sqlite3_busy_timeout present]"
+else
+    echo "FAIL [Missing SQLITE_OPEN_READONLY or sqlite3_busy_timeout in Sources]"
+    FAILED=1
+fi
+
+if [[ "$FAILED" -ne 0 ]]; then
+    echo "Read-only static audit FAILED." >&2
+    exit 1
+fi
+
+echo "Read-only static audit PASSED."

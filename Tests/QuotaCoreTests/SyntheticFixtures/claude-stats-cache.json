@@ -1,0 +1,67 @@
+{
+  "version": 3,
+  "lastComputedDate": "2026-03-03",
+  "dailyActivity": [
+    {
+      "date": "2026-03-02",
+      "messageCount": 12,
+      "sessionCount": 2,
+      "toolCallCount": 4
+    },
+    {
+      "date": "2026-03-03",
+      "messageCount": 18,
+      "sessionCount": 3,
+      "toolCallCount": 6
+    }
+  ],
+  "dailyModelTokens": [
+    {
+      "date": "2026-03-01",
+      "tokensByModel": {
+        "claude-opus-4-7": 1000,
+        "claude-sonnet-4-5-20250929": 1500
+      }
+    },
+    {
+      "date": "2026-03-02",
+      "tokensByModel": {
+        "claude-opus-4-7": 2000,
+        "claude-sonnet-4-5-20250929": 3000
+      }
+    },
+    {
+      "date": "2026-03-03",
+      "tokensByModel": {
+        "claude-opus-4-7": 3000,
+        "claude-haiku-4-5-20251001": 2000
+      }
+    }
+  ],
+  "modelUsage": {
+    "claude-opus-4-7": {
+      "inputTokens": 2000,
+      "outputTokens": 4000,
+      "cacheReadInputTokens": 25001,
+      "cacheCreationInputTokens": 5002
+    },
+    "claude-sonnet-4-5-20250929": {
+      "inputTokens": 1500,
+      "outputTokens": 3000,
+      "cacheReadInputTokens": 15001,
+      "cacheCreationInputTokens": 2501
+    },
+    "claude-haiku-4-5-20251001": {
+      "inputTokens": 800,
+      "outputTokens": 1200,
+      "cacheReadInputTokens": 8000,
+      "cacheCreationInputTokens": 1000
+    }
+  },
+  "totalSessions": 5,
+  "totalMessages": 30,
+  "hourCounts": {
+    "9": 2,
+    "23": 3
+  }
+}

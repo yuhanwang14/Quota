@@ -1,0 +1,221 @@
+{
+  "range": "today",
+  "surface": "all",
+  "generatedAt": "2026-12-06T12:00:00Z",
+  "snapshotWindowStart": "2026-12-06T00:00:00Z",
+  "snapshotWindowEnd": "2026-12-06T12:00:00Z",
+  "historyTruncated": false,
+  "entriesTruncated": false,
+  "entriesDropped": 0,
+  "summary": {
+    "requests": 10,
+    "measuredRequests": 8,
+    "reportedRequests": 7,
+    "estimatedRequests": 1,
+    "unreportedRequests": 2,
+    "unsupportedRequests": 0,
+    "pricedRequests": 8,
+    "unpricedRequests": 2,
+    "coverageRatio": 0.8,
+    "totalTokens": 7000,
+    "inputTokens": 6000,
+    "outputTokens": 1000,
+    "cachedInputTokens": 2500,
+    "cacheReadInputTokens": 2500,
+    "cacheCreationInputTokens": 300,
+    "cacheObservedInputTokens": 4000,
+    "estimatedCostUsd": 0.024,
+    "throughputOutputTokens": 800,
+    "throughputDurationMs": 16000,
+    "throughputTokensPerSec": 50.0
+  },
+  "days": [
+    {
+      "date": "2026-12-06",
+      "requests": 10,
+      "measuredRequests": 8,
+      "reportedRequests": 7,
+      "totalTokens": 7000,
+      "models": [
+        {
+          "provider": "anthropic",
+          "model": "claude-opus-5-5",
+          "requests": 5,
+          "inputTokens": 4000,
+          "outputTokens": 600,
+          "cacheReadInputTokens": 2500,
+          "cacheCreationInputTokens": 300,
+          "totalTokens": 4600,
+          "cacheObservedInputTokens": 4000,
+          "estimatedCostUsd": 0.02
+        },
+        {
+          "provider": "openai",
+          "model": "gpt-6-luna",
+          "requests": 3,
+          "inputTokens": 2000,
+          "outputTokens": 400,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "totalTokens": 2400,
+          "estimatedCostUsd": 0.004
+        },
+        {
+          "provider": "openai",
+          "model": "context_history",
+          "requests": 2,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "totalTokens": 0
+        }
+      ],
+      "estimatedCostUsd": 0.024
+    }
+  ],
+  "models": [
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "requests": 5,
+      "measuredRequests": 5,
+      "reportedRequests": 4,
+      "estimatedRequests": 1,
+      "pricedRequests": 5,
+      "unpricedRequests": 0,
+      "inputTokens": 4000,
+      "outputTokens": 600,
+      "cachedInputTokens": 2500,
+      "cacheReadInputTokens": 2500,
+      "cacheCreationInputTokens": 300,
+      "totalTokens": 4600,
+      "cacheObservedInputTokens": 4000,
+      "estimatedCostUsd": 0.02,
+      "shareRatio": 0.657143
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6-luna",
+      "requests": 3,
+      "measuredRequests": 3,
+      "reportedRequests": 3,
+      "estimatedRequests": 0,
+      "pricedRequests": 3,
+      "unpricedRequests": 0,
+      "inputTokens": 2000,
+      "outputTokens": 400,
+      "cachedInputTokens": 0,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "totalTokens": 2400,
+      "estimatedCostUsd": 0.004,
+      "shareRatio": 0.342857
+    },
+    {
+      "provider": "openai",
+      "model": "context_history",
+      "requests": 2,
+      "measuredRequests": 0,
+      "reportedRequests": 0,
+      "estimatedRequests": 0,
+      "pricedRequests": 0,
+      "unpricedRequests": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cachedInputTokens": 0,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "totalTokens": 0,
+      "shareRatio": 0.0
+    }
+  ],
+  "providers": [
+    {
+      "provider": "anthropic",
+      "requests": 5,
+      "measuredRequests": 5,
+      "reportedRequests": 4,
+      "estimatedRequests": 1,
+      "pricedRequests": 5,
+      "unpricedRequests": 0,
+      "inputTokens": 4000,
+      "outputTokens": 600,
+      "cachedInputTokens": 2500,
+      "cacheReadInputTokens": 2500,
+      "cacheCreationInputTokens": 300,
+      "totalTokens": 4600,
+      "cacheObservedInputTokens": 4000,
+      "estimatedCostUsd": 0.02,
+      "shareRatio": 0.657143
+    },
+    {
+      "provider": "openai",
+      "requests": 5,
+      "measuredRequests": 3,
+      "reportedRequests": 3,
+      "estimatedRequests": 0,
+      "pricedRequests": 3,
+      "unpricedRequests": 2,
+      "inputTokens": 2000,
+      "outputTokens": 400,
+      "cachedInputTokens": 0,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "totalTokens": 2400,
+      "estimatedCostUsd": 0.004,
+      "shareRatio": 0.342857
+    }
+  ],
+  "apps": [
+    {
+      "client": "codex",
+      "requests": 8,
+      "measuredRequests": 8,
+      "pricedRequests": 8,
+      "unpricedRequests": 0,
+      "totalTokens": 7000,
+      "shareRatio": 1.0,
+      "estimatedCostUsd": 0.024
+    },
+    {
+      "client": "unclassified",
+      "requests": 2,
+      "measuredRequests": 0,
+      "pricedRequests": 0,
+      "unpricedRequests": 2,
+      "totalTokens": 0,
+      "shareRatio": 0.0
+    }
+  ],
+  "accounts": [
+    {
+      "accountLogLabel": "d***4",
+      "ambiguous": false,
+      "requests": 5,
+      "measuredAttempts": 5,
+      "pricedAttempts": 5,
+      "unpricedAttempts": 0,
+      "inputTokens": 4000,
+      "cacheReadInputTokens": 2500,
+      "cacheCreationInputTokens": 300,
+      "totalTokens": 4600,
+      "usageCoverageRatio": 1.0,
+      "estimatedCostUsd": 0.02
+    },
+    {
+      "accountLogLabel": "DemoPool",
+      "ambiguous": false,
+      "requests": 5,
+      "measuredAttempts": 3,
+      "pricedAttempts": 3,
+      "unpricedAttempts": 2,
+      "inputTokens": 2000,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "totalTokens": 2400,
+      "usageCoverageRatio": 0.6,
+      "estimatedCostUsd": 0.004
+    }
+  ]
+}

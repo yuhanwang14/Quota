@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+CONFIG="debug"
+INSTALL=0
+SIGN_IDENTITY="-"
+
+usage() {
+    echo "Usage: $0 [--debug | --release] [--install] [--sign IDENTITY]" >&2
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --debug)
+            CONFIG="debug"
+            shift
+            ;;
+        --release)
+            CONFIG="release"
+            shift
+            ;;
+        --install)
+            INSTALL=1
+            shift
+            ;;
+        --sign)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "Error: --sign requires a non-empty identity" >&2
+                usage
+                exit 1
+            fi
+            SIGN_IDENTITY="$2"
+            shift 2
+            ;;
+        *)
+            usage
+            exit 1
+            ;;
+    esac
+done
+
+VERSION_FILE="$ROOT_DIR/VERSION"
+if [[ ! -f "$VERSION_FILE" ]]; then
+    echo "Error: VERSION file not found at $VERSION_FILE" >&2
+    exit 1
+fi
+VERSION="$(tr -d '[:space:]' < "$VERSION_FILE")"
+if [[ -z "$VERSION" ]]; then
+    echo "Error: VERSION file is empty at $VERSION_FILE" >&2
+    exit 1
+fi
+
+echo "Building Quota $VERSION ($CONFIG, arm64)..."
+swift build -c "$CONFIG" --arch arm64
+
+BIN_DIR="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)"
+BIN_PATH="$BIN_DIR/Quota"
+if [[ ! -x "$BIN_PATH" ]]; then
+    echo "Error: Built binary not found at $BIN_PATH" >&2
+    exit 1
+fi
+
+STAGING_DIR="$(mktemp -d)"
+trap 'rm -rf "$STAGING_DIR"' EXIT
+APP_DIR="$STAGING_DIR/Quota.app"
+OUTPUT_APP="$ROOT_DIR/build/Quota.app"
+CONTENTS_DIR="$APP_DIR/Contents"
+MACOS_DIR="$CONTENTS_DIR/MacOS"
+RESOURCES_DIR="$CONTENTS_DIR/Resources"
+
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
+
+cp "$BIN_PATH" "$MACOS_DIR/Quota"
+chmod +x "$MACOS_DIR/Quota"
+cp "$ROOT_DIR/Assets/ocx-logo-light.svg" "$ROOT_DIR/Assets/ocx-logo-dark.svg" "$RESOURCES_DIR/"
+cp "$ROOT_DIR/Assets/AppIcon.icns" "$RESOURCES_DIR/"
+cp "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$RESOURCES_DIR/"
+
+cat > "$CONTENTS_DIR/Info.plist" << PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>zh_CN</string>
+    <key>CFBundleDisplayName</key>
+    <string>Quota</string>
+    <key>CFBundleExecutable</key>
+    <string>Quota</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.yuhanwang.quota</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Quota</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${VERSION}</string>
+    <key>CFBundleVersion</key>
+    <string>${VERSION}</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>
+PLIST
+
+plutil -lint "$CONTENTS_DIR/Info.plist"
+if [[ "$CONFIG" == "release" ]]; then
+    strip -S "$MACOS_DIR/Quota"
+    if LC_ALL=C grep -a -F -q -- "$ROOT_DIR" "$MACOS_DIR/Quota" || { [[ -n "${HOME:-}" ]] && LC_ALL=C grep -a -F -q -- "$HOME/" "$MACOS_DIR/Quota"; }; then
+        echo "Error: Release binary still contains local path strings" >&2
+        exit 1
+    fi
+fi
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    codesign --force --sign - "$APP_DIR"
+else
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_DIR"
+fi
+
+BUILD_INFO="$(vtool -show-build "$MACOS_DIR/Quota")"
+echo "$BUILD_INFO"
+if ! grep -q "minos 26.0" <<< "$BUILD_INFO"; then
+    echo "Error: Expected minos 26.0 in $MACOS_DIR/Quota" >&2
+    exit 1
+fi
+
+rm -rf "$OUTPUT_APP"
+mkdir -p "$ROOT_DIR/build"
+ditto "$APP_DIR" "$OUTPUT_APP"
+xattr -cr "$OUTPUT_APP"
+
+if [[ "$INSTALL" -eq 1 ]]; then
+    TARGET_APP="/Applications/Quota.app"
+    echo "Installing to $TARGET_APP..."
+    rm -rf "$TARGET_APP"
+    ditto "$APP_DIR" "$TARGET_APP"
+    echo "Installed: $TARGET_APP"
+fi
+
+echo "App bundle ready: $OUTPUT_APP"

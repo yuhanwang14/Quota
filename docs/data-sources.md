@@ -1,0 +1,91 @@
+# Data sources
+
+Quota takes data from five sources. All access is read-only. Subprocess arguments and readable files follow an allow-list. See the read-only red lines in [AGENTS.md](../AGENTS.md).
+
+## ocx proxy
+
+ocx (opencodex) is a local proxy that connects multiple accounts to Codex. Most of the quota and usage data comes from here.
+
+| Purpose | Command |
+| --- | --- |
+| Quota | `ocx account list --quota --json`. A deep refresh adds `--refresh`, which makes ocx probe upstream again |
+| Usage | `ocx usage --range <today\|7d\|30d\|all> --surface <all\|codex\|claude\|grok> --json` |
+
+- Quota results map to `QuotaAccount`. This includes the used fraction and reset time of each quota window, the account pool and whether the account is in use. The labels and masked strings of API key accounts are neither displayed nor cached.
+- Usage results have summary, days (with a per-day per-model breakdown), models, providers, apps and accounts layers, and Quota keeps all of them. At every layer, the amount ocx reports is stored unchanged as the native amount. Quota computes supplements and actual spend separately. See [cost-estimates.md](cost-estimates.md).
+- Coverage equals the requests ocx has metered divided by total requests. Requests for which upstream reported no tokens count as 未上报 (Unreported). Requests that ocx estimated count as 估算 (Estimated).
+- Output speed uses `throughputOutputTokens` and `throughputDurationMs` from the summary. When a model row has only a speed, Quota divides the output tokens by the speed to derive the timed seconds, which then enter the weighting.
+- 7-day and 30-day reports record the date and time zone they were generated in. After midnight passes or the time zone changes, they count as expired and are queried again.
+
+## Antigravity
+
+| Purpose | Source |
+| --- | --- |
+| Quota | `agy usage --json` |
+| Conversations and workspaces | `~/.gemini/antigravity-cli/conversation_summaries.db` |
+| Per-step tokens | `conversations/*.db` in the five directories antigravity-cli, antigravity, antigravity-ide, antigravity-backup and antigravity-acp under `~/.gemini/` |
+
+Per-step tokens come from the `metadata` column of the `steps` table in each conversation database. This column holds protobuf data. `ProtobufWireDecoder` decodes only the fields below.
+
+| Field | Meaning |
+| --- | --- |
+| 1 | Creation time of the step |
+| 7 | Generation end time |
+| 9.2 | Non-cached input tokens |
+| 9.3 | Output tokens, thinking included |
+| 9.4 | Cache write tokens |
+| 9.5 | Cache read tokens |
+| 9.9 | Thinking tokens |
+| 9.11 | Response ID, used for deduplication |
+
+The model comes from the model enum and model ID in the `gen_metadata` table. When a conversation database with the same name appears in more than one directory, only one copy is read. Each response ID counts only once. Each step is priced at that day's price.
+
+Speed equals the step's output tokens divided by the time from creation to generation end, which includes the wait for the first token. Only steps with a duration between 0.05 seconds and 30 minutes, valid nanosecond fields and output greater than 0 enter the calculation.
+
+When a conversation database in WAL mode has been closed cleanly, a normal read-only open fails. Only then is it opened with `immutable=1`. The file identity is checked before and after the read, and the result is discarded if anything changed.
+
+## Native Codex
+
+Codex usage from before Codex was connected to ocx exists only in local logs.
+
+1. Take the thread list and the rollout file paths from the threads table in `~/.codex/state_*.sqlite` (the one with the highest version number). Only threads created before the cutoff are taken.
+2. Rollout files are in `~/.codex/sessions` or `~/.codex/archived_sessions` and can be `.jsonl` or zstd-compressed `.jsonl.zst`. They are opened level by level with `openat` from the descriptors of the two root directories. The last level uses `O_NOFOLLOW` and `O_NONBLOCK`, and after the open, `fstat` confirms that the file is a regular file. For a compressed file, the descriptor goes to `zstd -dc` as standard input. Decompression is capped at 512 MB per file with a 10-second timeout, and each line is capped at 4 MiB.
+3. Only three line types are parsed. `session_meta` provides the thread ID and `forked_from_id`. `turn_context` provides the model. `token_count` in `event_msg` provides the cumulative usage and the usage for that event.
+4. Deduplication has three steps. Within one file, events with the same cumulative usage are kept only once. Events with both input and output at 0 are snapshots produced by context compaction and are dropped. A forked thread copies the events of its parent thread, so Quota walks up the `forked_from_id` chain and skips any event whose cumulative usage already appeared in an ancestor thread.
+5. The parse result of each file is cached by path hash, size, modification time, device number and inode. When the file has not changed, it is not decompressed again. The cache holds only timestamps, models and token counts.
+
+### Cutoff with ocx
+
+Native Codex and ocx record different periods of the same Codex requests. They must be split at the same moment, or usage is counted twice.
+
+- The cutoff is derived from the ocx all-time report currently on display. It is the earlier of local midnight on the report's first day and the start of the snapshot window, computed in the time zone the report was generated in.
+- The overview counts only Codex events with timestamps before the cutoff and leaves the ocx part unchanged. Both sides always use the same cutoff.
+- Without an ocx all-time report, the last known cutoff from the cache is used. When there is none at all, all Codex usage is counted.
+- When the start of ocx history moves later, the cutoff moves with it and an incremental scan runs automatically. The scan reads only the threads that newly fall into range and reuses the cache for files that were already parsed.
+
+When zstd cannot be found, the Codex 原生 (Native Codex) page shows the cumulative thread tokens from the threads table instead. This number includes repeated context and has no input and output split. It is not included in the overview totals.
+
+## Claude Code
+
+Claude Code history comes from `~/.claude/stats-cache.json`.
+
+- `modelUsage` holds each model's totals for input, output, cache reads and cache writes. Cost is computed from these totals.
+- `dailyModelTokens` has only non-cached tokens per model per day. To chart daily data, each model's cache tokens and cost are allocated to days in proportion to that model's daily non-cached tokens. Integers use the largest remainder method, so the daily values add up exactly to the totals. Allocation happens by raw model name first, and the results are then merged by canonical name.
+- Session count, message count, tool calls and the 24-hour distribution come from `totalSessions`, `totalMessages`, `dailyActivity` and `hourCounts`.
+- The file has no API request count. Claude Code requests are recorded as 0 and are left out of the request totals and coverage. Days with tokens still count as active days.
+
+## Grok Build (Cursor)
+
+Cursor has been renamed Grok Build. Only counts exist locally, with no token records.
+
+- The Composer record count comes from `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Quota only counts the keys in `cursorDiskKV` that start with `composerData:`.
+- The AI code tracking count is the number of rows in `~/.cursor/ai-tracking/ai-code-tracking.db`.
+- The current month's quota is the quota of the Cursor account in ocx. Cursor requests that go through the ocx proxy are already counted in ocx usage.
+
+## Merging rules
+
+- Usage of the same model is merged across account pools and providers. `ModelCanonicalizer` strips routing prefixes (for example `main/` and `p000001/`), date suffixes and reasoning effort suffixes to get the canonical name, then derives the display name. Merged rows can be expanded to show each source.
+- In the provider table, native Codex is merged into OpenAI and Claude Code into Anthropic. Antigravity has its own row.
+- Total tokens equal input plus output. Input includes cache reads. For ocx and Claude Code it also includes cache writes. Antigravity lists cache writes separately. Thinking tokens are already part of output and are not added again.
+- When rows are merged, output speed is weighted as Σ timed output ÷ Σ timed seconds.
+- Cache hit rate equals cache reads divided by observable input. The ocx model and provider rows use the observable input that ocx reports. Account pool rows use input including cache. App rows have no cache data and show —. Antigravity, native Codex and Claude Code each use their own input including cache. When several rows are merged, only the parts with known observable input are added up, so the numerator and the denominator use the same basis. Every row of the breakdown tables in the detail window has a 命中率 (Hit Rate) column. Hovering over it shows cache reads, cache writes and observable input.

@@ -1,0 +1,932 @@
+import AppKit
+import Foundation
+import Observation
+import QuotaCore
+
+enum DetailSidebarItem: String, CaseIterable, Identifiable, Sendable {
+    case overview
+    case ocx
+    case codex
+    case claude
+    case antigravity
+    case cursor
+    case diagnostics
+    case settings
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .overview: return "总览"
+        case .ocx: return "ocx 代理"
+        case .codex: return "Codex 原生"
+        case .claude: return "Claude Code"
+        case .antigravity: return "Antigravity"
+        case .cursor: return "Grok Build (Cursor)"
+        case .diagnostics: return "数据源诊断"
+        case .settings: return "设置"
+        }
+    }
+
+    var logo: SourceLogo? {
+        switch self {
+        case .ocx: return .ocx
+        case .codex: return .codex
+        case .claude: return .claude
+        case .antigravity: return .antigravity
+        case .cursor: return .grokBuild
+        case .overview, .diagnostics, .settings: return nil
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .overview: return "square.grid.2x2"
+        case .ocx: return "network"
+        case .codex: return "terminal"
+        case .claude: return "sparkles"
+        case .antigravity: return "waveform.path.ecg"
+        case .cursor: return "cursorarrow.rays"
+        case .diagnostics: return "stethoscope"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class AppStore {
+    private enum DefaultsKey {
+        static let expandedBackupGroups = "com.yuhanwang.quota.expandedBackupGroups"
+        static let otherGroupExpanded = "com.yuhanwang.quota.otherGroupExpanded"
+    }
+
+    private let preferencesStore: PreferencesStore
+    private let coordinator: RefreshCoordinator
+    private let defaults: UserDefaults
+
+    @ObservationIgnored
+    private var snapshotTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var subscriptionID: UUID?
+    @ObservationIgnored
+    private var triggeredExpiredWindows: [String: Date] = [:]
+    @ObservationIgnored
+    private var lastAutoExpiryRefreshAt: Date?
+    @ObservationIgnored
+    private var detailState: DetailDiagnosticsCoordinator!
+    @ObservationIgnored
+    private var isDetailWindowOpen: Bool = false
+    private let overviewReportCache = OverviewReportCache()
+    private let panelOverviewCache = PanelOverviewCache()
+    @ObservationIgnored
+    private var displayCodexRolloutCache: DisplayCodexRolloutCacheEntry?
+
+    @ObservationIgnored
+    var onOpenDetailWindow: ((DetailSidebarItem?) -> Void)?
+
+    var preferences: UserPreferences
+    var snapshot: CoordinatorSnapshot
+    var focusStatus: FocusStatus
+
+    var selectedTab: PanelTabKind = .quota
+    var selectedUsageRange: UsageRange = .today
+    var isPanelVisible: Bool = false
+    var panelContentOffsetY: CGFloat = 0
+    var panelPresentationCount: Int = 0
+
+    var selectedDetailSidebar: DetailSidebarItem = .overview {
+        didSet {
+            if isDetailWindowOpen {
+                ensureActiveDetailReportCurrent()
+            }
+        }
+    }
+    var detailOverviewRange: UsageRange {
+        get { detailState.detailOverviewRange }
+        set { detailState.detailOverviewRange = newValue }
+    }
+    var detailOverviewSourceFilter: OverviewSourceFilter {
+        get { detailState.detailOverviewSourceFilter }
+        set {
+            detailState.detailOverviewSourceFilter = newValue
+            if isDetailWindowOpen && selectedDetailSidebar == .overview {
+                ensureActiveDetailReportCurrent()
+            }
+        }
+    }
+    var detailOcxRange: UsageRange {
+        get { detailState.detailOcxRange }
+        set { detailState.detailOcxRange = newValue }
+    }
+    var detailOcxSurface: UsageSurface {
+        get { detailState.detailOcxSurface }
+        set { detailState.detailOcxSurface = newValue }
+    }
+    var detailCodexRange: UsageRange = .all
+    var detailClaudeRange: UsageRange = .all
+    var detailAgyRange: UsageRange = .all
+    var detailCursorRange: UsageRange = .all
+    var diagnosticsSnapshot: DiagnosticsSnapshot? { detailState.diagnosticsSnapshot }
+    var isLoadingDiagnostics: Bool { detailState.isLoadingDiagnostics }
+    var toolDiscoveryInfos: [ManagedTool: ToolDiscoveryInfo] { detailState.toolDiscoveryInfos }
+    var toolPathErrors: [ManagedTool: String] = [:]
+
+    var launchAtLoginAvailable: Bool = LaunchAtLoginService.isInApplicationsFolder
+    var launchAtLoginEnabled: Bool = false
+    var launchAtLoginRequiresApproval: Bool = false
+    var launchAtLoginError: String?
+
+    var expandedBackupGroups: Set<String>
+    var isOtherGroupExpanded: Bool
+    var expandedOtherAccountIDs: Set<String> = []
+
+    var reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    var reduceTransparency: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    var differentiateWithoutColor: Bool = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+    var currentTimeZoneIdentifier: String = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier)?.identifier ?? TimeZone.current.identifier
+
+    private var ocxUsageStamps: [UsageRange: SourceVersionStamp]
+    private var ocxUsageVersions: [UsageRange: UInt64]
+    private var ocxSurfaceStamps: [UsageQueryKey: SourceVersionStamp] = [:]
+    private var ocxSurfaceVersions: [UsageQueryKey: UInt64] = [:]
+    private var codexTokenStamp: SourceVersionStamp
+    private var claudeStamp: SourceVersionStamp
+    private var agyTokenStamp: SourceVersionStamp
+    private var codexTokenDataVersion: UInt64
+    private var claudeDataVersion: UInt64
+    private var agyTokenDataVersion: UInt64
+    var isLoadingOverview: Bool { overviewReportCache.isLoading }
+
+    init(
+        preferencesStore: PreferencesStore = PreferencesStore(),
+        cacheStore: SnapshotCacheStore = SnapshotCacheStore(),
+        defaults: UserDefaults = .standard
+    ) {
+        self.preferencesStore = preferencesStore
+        self.defaults = defaults
+
+        let loadedPrefs = preferencesStore.load()
+        self.preferences = loadedPrefs
+
+        let loadedCache = cacheStore.load()
+        let initialTZ = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
+        let initialSnapshot = CoordinatorSnapshot.makeSnapshot(
+            from: loadedCache,
+            preferences: loadedPrefs,
+            currentTimeZone: initialTZ
+        )
+        self.snapshot = initialSnapshot
+        self.focusStatus = initialSnapshot.focusStatus(preferences: loadedPrefs)
+        self.ocxUsageStamps = Dictionary(uniqueKeysWithValues: UsageRange.allCases.map {
+            ($0, initialSnapshot.usageState(for: $0).versionStamp)
+        })
+        self.ocxUsageVersions = Dictionary(uniqueKeysWithValues: UsageRange.allCases.map {
+            ($0, initialSnapshot.usageState(for: $0).value != nil ? UInt64(1) : UInt64(0))
+        })
+        self.codexTokenStamp = initialSnapshot.codexTokenHistory.versionStamp
+        self.claudeStamp = initialSnapshot.claudeHistory.versionStamp
+        self.agyTokenStamp = initialSnapshot.agyTokenHistory.versionStamp
+        self.codexTokenDataVersion = initialSnapshot.codexTokenHistory.value != nil ? 1 : 0
+        self.claudeDataVersion = initialSnapshot.claudeHistory.value != nil ? 1 : 0
+        self.agyTokenDataVersion = initialSnapshot.agyTokenHistory.value != nil ? 1 : 0
+
+        let savedGroups = defaults.stringArray(forKey: DefaultsKey.expandedBackupGroups) ?? []
+        self.expandedBackupGroups = Set(savedGroups)
+        if defaults.object(forKey: DefaultsKey.otherGroupExpanded) == nil {
+            self.isOtherGroupExpanded = true
+        } else {
+            self.isOtherGroupExpanded = defaults.bool(forKey: DefaultsKey.otherGroupExpanded)
+        }
+
+        let coord = RefreshCoordinator(
+            preferences: loadedPrefs,
+            cacheStore: cacheStore,
+            initialCache: loadedCache
+        )
+        self.coordinator = coord
+        self.detailState = DetailDiagnosticsCoordinator(
+            coordinator: coord,
+            preferencesProvider: { [weak self] in self?.preferences ?? UserPreferences() }
+        )
+        let loginStatus = LaunchAtLoginService.currentStatusSnapshot()
+        self.launchAtLoginAvailable = loginStatus.isAvailable
+        self.launchAtLoginEnabled = loginStatus.isAvailable
+            ? loginStatus.isEnabled
+            : loadedPrefs.launchAtLogin
+        self.launchAtLoginRequiresApproval = loginStatus.requiresApproval
+    }
+
+    func start() {
+        guard snapshotTask == nil else { return }
+        updatePowerCondition()
+        ensurePanelOverviewCurrent(for: .today)
+
+        snapshotTask = Task { [weak self] in
+            guard let self else { return }
+            let (subID, stream) = await self.coordinator.subscribe()
+            self.subscriptionID = subID
+            await self.coordinator.startBackgroundLoop()
+            for await incoming in stream {
+                guard !Task.isCancelled else { break }
+                self.applySnapshot(incoming)
+            }
+        }
+    }
+
+    func stop() {
+        snapshotTask?.cancel()
+        snapshotTask = nil
+        overviewReportCache.reset()
+        panelOverviewCache.reset()
+        let subID = subscriptionID
+        subscriptionID = nil
+        Task { [coordinator] in
+            if let subID {
+                await coordinator.cancelSubscription(subID)
+            }
+            await coordinator.stopBackgroundLoop()
+        }
+    }
+
+    func onPanelWillOpen() {
+        selectedTab = .quota
+        isPanelVisible = true
+        panelPresentationCount &+= 1
+        refreshAccessibilityFlags()
+        ensurePanelOverviewCurrent(for: .today)
+        let range = selectedUsageRange
+        Task { [coordinator] in
+            await coordinator.onPanelOpened(activeTab: .quota, usageRange: range)
+        }
+    }
+
+    func onPanelDidClose() {
+        isPanelVisible = false
+    }
+
+    func selectTab(_ tab: PanelTabKind) {
+        selectedTab = tab
+        let range = selectedUsageRange
+        if tab == .quota {
+            ensurePanelOverviewCurrent(for: .today)
+        } else if tab == .usage {
+            ensurePanelOverviewCurrent(for: range)
+        }
+        Task { [coordinator] in
+            await coordinator.onTabSelected(tab, usageRange: range)
+        }
+    }
+
+    func selectUsageRange(_ range: UsageRange) {
+        selectedUsageRange = range
+        ensurePanelOverviewCurrent(for: range)
+        Task { [coordinator] in
+            await coordinator.onUsageRangeSelected(range)
+        }
+    }
+
+    func refreshNow(deepProbe: Bool) {
+        let tab: PanelTabKind? = isPanelVisible ? selectedTab : nil
+        let range: UsageRange? = (isPanelVisible && selectedTab == .usage) ? selectedUsageRange : nil
+        let includeHistory = isPanelVisible && (selectedTab == .usage && selectedUsageRange == .all)
+        Task { [coordinator] in
+            await coordinator.refreshNow(
+                deepProbe: deepProbe,
+                activeTab: tab,
+                visibleUsageRange: range,
+                includeHistory: includeHistory
+            )
+        }
+    }
+
+    func retrySource(_ key: RefreshSourceKey) {
+        Task { [coordinator] in
+            await coordinator.refreshSource(key)
+        }
+    }
+
+    func refreshAllHistorySources() {
+        let overviewRange = detailOverviewRange
+        Task { [coordinator] in
+            await coordinator.refreshHistoryLazily(force: true)
+            if overviewRange != .all {
+                await coordinator.refreshOcxUsage(range: overviewRange, surface: .all)
+            }
+        }
+    }
+
+    func retryAntigravitySources(retryMetadata: Bool, retryTokens: Bool) {
+        Task { [coordinator] in
+            await withTaskGroup(of: Void.self) { group in
+                if retryMetadata {
+                    group.addTask { await coordinator.refreshSource(.agyHistory) }
+                }
+                if retryTokens {
+                    group.addTask { await coordinator.refreshSource(.agyTokenHistory) }
+                }
+            }
+        }
+    }
+
+    func openDetailWindow(selecting item: DetailSidebarItem? = nil) {
+        onOpenDetailWindow?(item)
+    }
+
+    func onDetailWindowOpened() {
+        isDetailWindowOpen = true
+        refreshAccessibilityFlags()
+        detailState.onDetailWindowOpened()
+        ensureActiveDetailReportCurrent()
+    }
+
+    func onDetailWindowClosed() {
+        isDetailWindowOpen = false
+        overviewReportCache.reset()
+        detailState.onDetailWindowClosed()
+    }
+
+    func selectDetailOverviewRange(_ range: UsageRange) {
+        detailState.selectDetailOverviewRange(range)
+        if isDetailWindowOpen && selectedDetailSidebar == .overview {
+            ensureActiveDetailReportCurrent()
+        }
+    }
+
+    private func effectiveCodexCutoff(timeZone: TimeZone) -> Date? {
+        OverviewReport.resolveCodexCutoff(
+            ocxAll: snapshot.ocxUsageAll.value,
+            fallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
+            fallbackCutoff: snapshot.lastKnownCodexCutoff,
+            timeZone: timeZone
+        )
+    }
+
+    func overviewCacheKey(
+        range: UsageRange? = nil,
+        sourceFilter: OverviewSourceFilter? = nil,
+        ocxSurface: UsageSurface = .all,
+        now: Date = Date()
+    ) -> OverviewCacheKey {
+        let resolvedRange = range ?? detailOverviewRange
+        let resolvedFilter = sourceFilter ?? detailOverviewSourceFilter
+        let tz = currentTimeZone()
+        let ocxVersion: UInt64 = {
+            guard resolvedFilter.includesOcx else { return 0 }
+            if ocxSurface == .all {
+                return ocxUsageVersions[resolvedRange, default: 0]
+            }
+            return ocxSurfaceVersions[UsageQueryKey(range: resolvedRange, surface: ocxSurface), default: 0]
+        }()
+        return OverviewCacheKey(
+            ocxDataVersion: ocxVersion,
+            codexDataVersion: resolvedFilter.includesCodex ? codexTokenDataVersion : 0,
+            claudeDataVersion: resolvedFilter.includesClaude ? claudeDataVersion : 0,
+            agyDataVersion: resolvedFilter.includesAgy ? agyTokenDataVersion : 0,
+            range: resolvedRange,
+            sourceFilter: resolvedFilter,
+            ocxSurface: ocxSurface,
+            localDay: TimestampNormalizer.dayString(from: now, timeZone: tz),
+            timeZoneIdentifier: tz.identifier,
+            codexCutoffTimestamp: resolvedFilter.includesCodex ? effectiveCodexCutoff(timeZone: tz)?.timeIntervalSince1970 : nil
+        )
+    }
+
+    func detailReportBundle(for expectedKey: OverviewCacheKey) -> OverviewCachedBundle? {
+        overviewReportCache.displayedBundle(for: expectedKey)
+    }
+
+    func ensureActiveDetailReportCurrent(now: Date = Date()) {
+        switch selectedDetailSidebar {
+        case .overview:
+            ensureDetailReportCurrent(range: detailOverviewRange, sourceFilter: detailOverviewSourceFilter, ocxSurface: .all, now: now)
+        case .ocx:
+            ensureDetailReportCurrent(range: detailOcxRange, sourceFilter: .ocx, ocxSurface: detailOcxSurface, now: now)
+        case .codex:
+            ensureDetailReportCurrent(range: detailCodexRange, sourceFilter: .codex, ocxSurface: .all, now: now)
+        case .claude:
+            ensureDetailReportCurrent(range: detailClaudeRange, sourceFilter: .claude, ocxSurface: .all, now: now)
+        case .antigravity:
+            ensureDetailReportCurrent(range: detailAgyRange, sourceFilter: .agy, ocxSurface: .all, now: now)
+        case .cursor, .diagnostics, .settings:
+            overviewReportCache.cancelInFlight()
+        }
+    }
+
+    func ensureDetailReportCurrent(
+        range: UsageRange,
+        sourceFilter: OverviewSourceFilter,
+        ocxSurface: UsageSurface = .all,
+        now: Date = Date()
+    ) {
+        let key = overviewCacheKey(range: range, sourceFilter: sourceFilter, ocxSurface: ocxSurface, now: now)
+        let ocxReport = sourceFilter.includesOcx ? snapshot.usageState(for: range, surface: ocxSurface).value : nil
+        let codexTokens = sourceFilter.includesCodex ? snapshot.codexTokenHistory.value : nil
+        let claudeSummary = sourceFilter.includesClaude ? snapshot.claudeHistory.value : nil
+        let agySummary = sourceFilter.includesAgy ? snapshot.agyTokenHistory.value : nil
+        let tz = currentTimeZone()
+
+        overviewReportCache.ensureCurrent(
+            key: key,
+            ocx: ocxReport,
+            codex: codexTokens,
+            claude: claudeSummary,
+            agy: agySummary,
+            now: now,
+            timeZone: tz,
+            ocxFallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
+            ocxAllReport: snapshot.ocxUsageAll.value,
+            fallbackCodexCutoff: snapshot.lastKnownCodexCutoff
+        )
+    }
+
+    func ensureOverviewReportCurrent(now: Date = Date()) {
+        ensureDetailReportCurrent(
+            range: detailOverviewRange,
+            sourceFilter: detailOverviewSourceFilter,
+            ocxSurface: .all,
+            now: now
+        )
+    }
+
+    func selectDetailOcxQuery(range: UsageRange, surface: UsageSurface) {
+        detailState.selectDetailOcxQuery(range: range, surface: surface)
+        if isDetailWindowOpen && selectedDetailSidebar == .ocx {
+            ensureActiveDetailReportCurrent()
+        }
+    }
+
+    func refreshDiagnostics(force: Bool = false) async {
+        await detailState.refreshDiagnostics(force: force)
+    }
+
+    func buildSanitizedDiagnosticSummary() async -> String {
+        await detailState.buildSanitizedDiagnosticSummary(snapshot: snapshot)
+    }
+
+    func togglePin(accountID: String) {
+        var nextPins = focusStatus.resolvedPinnedIDs
+        if nextPins.contains(accountID) {
+            nextPins.subtract([accountID])
+        } else {
+            nextPins.insert(accountID)
+        }
+        commitPreferences { prefs in
+            prefs.hasCustomizedPins = true
+            prefs.pinnedAccountIDs = nextPins
+        }
+    }
+
+    func setPinned(_ accountID: String, pinned: Bool) {
+        var nextPins = focusStatus.resolvedPinnedIDs
+        if pinned {
+            nextPins.insert(accountID)
+        } else {
+            nextPins.subtract([accountID])
+        }
+        commitPreferences { prefs in
+            prefs.hasCustomizedPins = true
+            prefs.pinnedAccountIDs = nextPins
+        }
+    }
+
+    func resetPinsToDefault() {
+        commitPreferences { prefs in
+            prefs.hasCustomizedPins = false
+            prefs.pinnedAccountIDs = []
+        }
+    }
+
+    func setDisplayDirection(_ direction: QuotaDisplayDirection) {
+        commitPreferences { prefs in
+            prefs.displayDirection = direction
+        }
+    }
+
+    func setMenuBarMode(_ mode: MenuBarMode) {
+        commitPreferences { prefs in
+            prefs.menuBarMode = mode
+        }
+    }
+
+    func setOcxPollInterval(_ seconds: TimeInterval) {
+        commitPreferences { prefs in
+            prefs.ocxPollIntervalSeconds = seconds
+        }
+    }
+
+    func setAgyPollInterval(_ seconds: TimeInterval) {
+        commitPreferences { prefs in
+            prefs.agyPollIntervalSeconds = seconds
+        }
+    }
+
+    func setCustomToolPath(_ rawPath: String, for tool: ManagedTool) {
+        switch ToolLocator.validateManualPath(rawPath, for: tool) {
+        case .empty:
+            toolPathErrors[tool] = nil
+            saveCustomToolPath(nil, for: tool)
+            runToolRedetection(for: tool)
+        case .valid(let normalizedPath):
+            toolPathErrors[tool] = nil
+            saveCustomToolPath(normalizedPath, for: tool)
+            runToolRedetection(for: tool)
+        case .invalid(let errorMessage):
+            toolPathErrors[tool] = errorMessage
+            refreshToolDiscoveryInfos(force: false)
+        }
+    }
+
+    func redetectTool(_ tool: ManagedTool, draftPath: String) {
+        switch ToolLocator.validateManualPath(draftPath, for: tool) {
+        case .empty:
+            toolPathErrors[tool] = nil
+            let currentSaved = (tool == .ocx) ? preferences.customOcxPath : preferences.customAgyPath
+            if currentSaved != nil {
+                saveCustomToolPath(nil, for: tool)
+            }
+            runToolRedetection(for: tool)
+        case .valid(let normalizedPath):
+            toolPathErrors[tool] = nil
+            let currentSaved = (tool == .ocx) ? preferences.customOcxPath : preferences.customAgyPath
+            if normalizedPath != currentSaved {
+                saveCustomToolPath(normalizedPath, for: tool)
+            }
+            runToolRedetection(for: tool)
+        case .invalid(let errorMessage):
+            toolPathErrors[tool] = errorMessage
+            runToolRedetection(for: tool)
+        }
+    }
+
+    func clearToolPathError(for tool: ManagedTool) {
+        toolPathErrors[tool] = nil
+    }
+
+    func clearAllToolPathErrors() {
+        toolPathErrors.removeAll()
+    }
+
+    func refreshToolDiscoveryInfos(force: Bool = false) {
+        detailState.refreshToolDiscoveryInfos(force: force)
+    }
+
+    private func saveCustomToolPath(_ path: String?, for tool: ManagedTool) {
+        preferences.setCustomPath(path, for: tool)
+        preferencesStore.save(preferences)
+        focusStatus = snapshot.focusStatus(preferences: preferences)
+    }
+
+    private func runToolRedetection(for tool: ManagedTool) {
+        detailState.runToolRedetection(for: tool)
+    }
+
+    func refreshLaunchAtLoginStatus() {
+        let status = LaunchAtLoginService.currentStatusSnapshot()
+        launchAtLoginAvailable = status.isAvailable
+        launchAtLoginRequiresApproval = status.requiresApproval
+        if status.isAvailable {
+            launchAtLoginEnabled = status.isEnabled
+        }
+        launchAtLoginError = nil
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        launchAtLoginError = nil
+        let preStatus = LaunchAtLoginService.currentStatusSnapshot()
+        guard preStatus.isAvailable else {
+            launchAtLoginAvailable = false
+            launchAtLoginEnabled = false
+            launchAtLoginRequiresApproval = false
+            if enabled {
+                launchAtLoginError = "安装到「应用程序」文件夹后可用"
+            }
+            return
+        }
+        do {
+            try LaunchAtLoginService.setEnabled(enabled)
+            let postStatus = LaunchAtLoginService.currentStatusSnapshot()
+            launchAtLoginAvailable = postStatus.isAvailable
+            launchAtLoginEnabled = postStatus.isEnabled
+            launchAtLoginRequiresApproval = postStatus.requiresApproval
+            if enabled && postStatus.requiresApproval {
+                launchAtLoginError = "请在系统设置登录项中允许 Quota 后台运行"
+            }
+            commitPreferences { prefs in
+                prefs.launchAtLogin = enabled
+            }
+        } catch {
+            let postStatus = LaunchAtLoginService.currentStatusSnapshot()
+            launchAtLoginAvailable = postStatus.isAvailable
+            launchAtLoginEnabled = postStatus.isEnabled
+            launchAtLoginRequiresApproval = postStatus.requiresApproval
+            launchAtLoginError = "开机启动设置失败：\(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))"
+        }
+    }
+
+    private func commitPreferences(_ mutate: (inout UserPreferences) -> Void) {
+        mutate(&preferences)
+        preferencesStore.save(preferences)
+        focusStatus = snapshot.focusStatus(preferences: preferences)
+
+        let updatedPrefs = preferences
+        Task { [coordinator] in
+            await coordinator.updatePreferences(updatedPrefs)
+        }
+    }
+
+    func isPinned(_ account: QuotaAccount) -> Bool {
+        focusStatus.resolvedPinnedIDs.contains(account.id)
+    }
+
+    func allAccountsOrdered() -> [QuotaAccount] {
+        VisualProviderGroup.allCases.sorted().flatMap { accounts(for: $0) }
+    }
+
+    func toggleBackupGroup(_ groupKey: String) {
+        if expandedBackupGroups.contains(groupKey) {
+            expandedBackupGroups.subtract([groupKey])
+        } else {
+            expandedBackupGroups.insert(groupKey)
+        }
+        defaults.set(Array(expandedBackupGroups).sorted(), forKey: DefaultsKey.expandedBackupGroups)
+    }
+
+    func toggleOtherGroup() {
+        isOtherGroupExpanded.toggle()
+        defaults.set(isOtherGroupExpanded, forKey: DefaultsKey.otherGroupExpanded)
+    }
+
+    func toggleOtherAccountExpanded(_ accountID: String) {
+        if expandedOtherAccountIDs.contains(accountID) {
+            expandedOtherAccountIDs.subtract([accountID])
+        } else {
+            expandedOtherAccountIDs.insert(accountID)
+        }
+    }
+
+    func handleSystemWake() {
+        Task { [coordinator] in
+            await coordinator.handleSystemWake()
+        }
+    }
+
+    func handleSystemTimeZoneDidChange() {
+        NSTimeZone.resetSystemTimeZone()
+        currentTimeZoneIdentifier = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier)?.identifier
+            ?? TimeZone.current.identifier
+        var activeRollingQueries: [UsageQueryKey] = []
+        if isDetailWindowOpen {
+            switch selectedDetailSidebar {
+            case .overview where detailOverviewRange != .all:
+                activeRollingQueries.append(UsageQueryKey(range: detailOverviewRange, surface: .all))
+            case .ocx where detailOcxRange != .all:
+                activeRollingQueries.append(UsageQueryKey(range: detailOcxRange, surface: detailOcxSurface))
+            default:
+                break
+            }
+        }
+        if isPanelVisible {
+            if selectedTab == .usage, selectedUsageRange != .all {
+                activeRollingQueries.append(UsageQueryKey(range: selectedUsageRange, surface: .all))
+            } else if selectedTab == .quota {
+                activeRollingQueries.append(UsageQueryKey(range: .today, surface: .all))
+            }
+        }
+        if isDetailWindowOpen {
+            ensureActiveDetailReportCurrent()
+        }
+        if isPanelVisible {
+            let activePanelRange: UsageRange = (selectedTab == .quota) ? .today : selectedUsageRange
+            ensurePanelOverviewCurrent(for: activePanelRange)
+        }
+        Task { [coordinator, activeRollingQueries] in
+            await coordinator.handleTimeZoneDidChange(activeRollingOcxQueries: activeRollingQueries)
+        }
+    }
+
+    func currentTimeZone() -> TimeZone {
+        TimeZone(identifier: currentTimeZoneIdentifier)
+            ?? TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier)
+            ?? .current
+    }
+
+    func displayCodexRollout(cutoff: Date?) -> CodexRolloutHistorySummary? {
+        let timeZone = currentTimeZone()
+        if let cached = displayCodexRolloutCache,
+           cached.dataVersion == codexTokenDataVersion,
+           cached.cutoff == cutoff,
+           cached.timeZoneIdentifier == timeZone.identifier {
+            return cached.summary
+        }
+        let summary = snapshot.codexTokenHistory.value?.reaggregating(cutoffDate: cutoff, timeZone: timeZone)
+        displayCodexRolloutCache = DisplayCodexRolloutCacheEntry(
+            dataVersion: codexTokenDataVersion,
+            cutoff: cutoff,
+            timeZoneIdentifier: timeZone.identifier,
+            summary: summary
+        )
+        return summary
+    }
+
+    private var isScreenAsleep: Bool = false
+
+    func setScreenAsleep(_ asleep: Bool) {
+        isScreenAsleep = asleep
+        updatePowerCondition()
+    }
+
+    func updatePowerCondition() {
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let asleep = isScreenAsleep
+        Task { [coordinator] in
+            await coordinator.setPowerCondition(isLowPower: lowPower, isScreenAsleep: asleep)
+        }
+    }
+
+    func refreshAccessibilityFlags() {
+        reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        differentiateWithoutColor = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+    }
+
+    func checkExpiredResetWindows(now: Date) {
+        guard isPanelVisible else { return }
+
+        if let last = lastAutoExpiryRefreshAt, now.timeIntervalSince(last) < 60 {
+            return
+        }
+
+        let allAccounts = (snapshot.ocxAccounts.value ?? []) + (snapshot.agyAccounts.value ?? [])
+        var foundExpiredKey: String?
+
+        for account in allAccounts {
+            let fetchedAt = (account.source == .ocx ? snapshot.ocxAccounts.fetchedAt : snapshot.agyAccounts.fetchedAt) ?? .distantPast
+            let isRefreshing = (account.source == .ocx ? snapshot.ocxAccounts.isRefreshing : snapshot.agyAccounts.isRefreshing)
+            guard !isRefreshing else { continue }
+
+            for window in account.primaryWindows + account.secondaryWindows {
+                guard let resetAt = window.resetAt, resetAt <= now, fetchedAt < resetAt else { continue }
+                let key = "\(account.id):\(window.id):\(SaturatingMath.clampedInt64(from: resetAt.timeIntervalSince1970))"
+                if triggeredExpiredWindows[key] == nil {
+                    foundExpiredKey = key
+                    break
+                }
+            }
+            if foundExpiredKey != nil { break }
+        }
+
+        guard let key = foundExpiredKey else { return }
+        triggeredExpiredWindows[key] = now
+        lastAutoExpiryRefreshAt = now
+        Task { [coordinator] in
+            await coordinator.refreshQuotaSources(deepProbe: false)
+        }
+    }
+
+    func panelOverviewCacheKey(for range: UsageRange, now: Date = Date()) -> OverviewCacheKey {
+        let tz = currentTimeZone()
+        return OverviewCacheKey(
+            ocxDataVersion: ocxUsageVersions[range, default: 0],
+            codexDataVersion: codexTokenDataVersion,
+            claudeDataVersion: claudeDataVersion,
+            agyDataVersion: agyTokenDataVersion,
+            range: range,
+            sourceFilter: .all,
+            localDay: TimestampNormalizer.dayString(from: now, timeZone: tz),
+            timeZoneIdentifier: tz.identifier,
+            codexCutoffTimestamp: effectiveCodexCutoff(timeZone: tz)?.timeIntervalSince1970
+        )
+    }
+
+    func panelOverviewEntry(for range: UsageRange, expectedKey: OverviewCacheKey) -> PanelOverviewCachedEntry? {
+        panelOverviewCache.displayedEntry(for: range, expectedKey: expectedKey)
+    }
+
+    func isComputingPanelOverview(for range: UsageRange, expectedKey: OverviewCacheKey? = nil) -> Bool {
+        panelOverviewCache.isLoading(for: range, expectedKey: expectedKey)
+    }
+
+    func ensurePanelOverviewCurrent(for range: UsageRange, now: Date = Date()) {
+        let key = panelOverviewCacheKey(for: range, now: now)
+        let ocxReport = snapshot.usageState(for: key.range).value
+        let codexTokens = snapshot.codexTokenHistory.value
+        let claudeSummary = snapshot.claudeHistory.value
+        let agySummary = snapshot.agyTokenHistory.value
+        let tz = currentTimeZone()
+        let fallbackWindow = snapshot.ocxUsageToday.value?.snapshotWindowStart
+
+        panelOverviewCache.ensureCurrent(
+            key: key,
+            ocx: ocxReport,
+            codex: codexTokens,
+            claude: claudeSummary,
+            agy: agySummary,
+            now: now,
+            timeZone: tz,
+            ocxFallbackWindowStart: fallbackWindow,
+            ocxAllReport: snapshot.ocxUsageAll.value,
+            fallbackCodexCutoff: snapshot.lastKnownCodexCutoff
+        )
+    }
+
+    func accounts(for group: VisualProviderGroup) -> [QuotaAccount] {
+        let combined = (snapshot.ocxAccounts.value ?? []) + (snapshot.agyAccounts.value ?? [])
+        return combined.filter { $0.provider.visualGroup == group }
+    }
+
+    func capacityMultiplier(for account: QuotaAccount) -> Double {
+        preferences.capacityMultiplierOverrides[account.id] ?? PlanCapacity.automaticMultiplier(for: account)
+    }
+
+    func setCapacityMultiplierOverride(_ multiplier: Double?, for accountID: String) {
+        commitPreferences { prefs in
+            prefs.capacityMultiplierOverrides[accountID] = multiplier
+        }
+    }
+
+    func menuBarContent() -> MenuBarContent {
+        let direction = preferences.displayDirection
+        let accounts = (snapshot.ocxAccounts.value ?? []) + (snapshot.agyAccounts.value ?? [])
+        let shownGroups = Set(MenuBarIconRenderer.providerGroups.map(\.group))
+        let providerFractions = FocusAggregator
+            .capacityWeightedRemainingFractionByGroup(
+                accounts: accounts,
+                focusedIDs: focusStatus.resolvedPinnedIDs,
+                capacityMultiplier: capacityMultiplier(for:)
+            )
+            .filter { shownGroups.contains($0.key) }
+            .mapValues { remaining in
+                direction == .remaining ? remaining : 1 - remaining
+            }
+        let averageFraction = providerFractions.isEmpty
+            ? nil
+            : providerFractions.values.reduce(0, +) / Double(providerFractions.count)
+        let todayReport = panelOverviewEntry(for: .today, expectedKey: panelOverviewCacheKey(for: .today))?.report
+        let todayTokens = todayReport.flatMap { report in
+            report.participatingSources.isEmpty ? nil : report.summary.totalTokens
+        }
+        return MenuBarContent(
+            providerFractions: providerFractions,
+            averageFraction: averageFraction,
+            todayTokens: todayTokens,
+            alertLevel: focusStatus.alertLevel
+        )
+    }
+
+    private func applySnapshot(_ incoming: CoordinatorSnapshot) {
+        for range in UsageRange.allCases {
+            let nextStamp = incoming.usageState(for: range).versionStamp
+            if nextStamp != ocxUsageStamps[range] {
+                ocxUsageStamps[range] = nextStamp
+                ocxUsageVersions[range, default: 0] &+= 1
+            }
+        }
+        for (queryKey, state) in incoming.ocxUsageBySurface {
+            let nextStamp = state.versionStamp
+            if nextStamp != ocxSurfaceStamps[queryKey] {
+                ocxSurfaceStamps[queryKey] = nextStamp
+                ocxSurfaceVersions[queryKey, default: 0] &+= 1
+            }
+        }
+        let removedSurfaceKeys = ocxSurfaceStamps.keys.filter { incoming.ocxUsageBySurface[$0] == nil }
+        for removed in removedSurfaceKeys {
+            ocxSurfaceStamps.removeValue(forKey: removed)
+            ocxSurfaceVersions[removed, default: 0] &+= 1
+        }
+        let nextCodexStamp = incoming.codexTokenHistory.versionStamp
+        if nextCodexStamp != codexTokenStamp {
+            codexTokenStamp = nextCodexStamp
+            codexTokenDataVersion &+= 1
+        }
+        let nextClaudeStamp = incoming.claudeHistory.versionStamp
+        if nextClaudeStamp != claudeStamp {
+            claudeStamp = nextClaudeStamp
+            claudeDataVersion &+= 1
+        }
+        let nextAgyStamp = incoming.agyTokenHistory.versionStamp
+        if nextAgyStamp != agyTokenStamp {
+            agyTokenStamp = nextAgyStamp
+            agyTokenDataVersion &+= 1
+        }
+        snapshot = incoming
+        focusStatus = incoming.focusStatus(preferences: preferences)
+        if isDetailWindowOpen {
+            ensureActiveDetailReportCurrent()
+        }
+        if isPanelVisible {
+            let activePanelRange: UsageRange = (selectedTab == .quota) ? .today : selectedUsageRange
+            ensurePanelOverviewCurrent(for: activePanelRange)
+        }
+        if panelOverviewCache.hasAnyCachedEntry(for: .today) {
+            ensurePanelOverviewCurrent(for: .today)
+        }
+    }
+}
+
+private struct DisplayCodexRolloutCacheEntry {
+    let dataVersion: UInt64
+    let cutoff: Date?
+    let timeZoneIdentifier: String
+    let summary: CodexRolloutHistorySummary?
+}

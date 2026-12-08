@@ -1,0 +1,450 @@
+import Foundation
+
+public enum VisualProviderGroup: String, CaseIterable, Codable, Sendable, Comparable {
+    case codex
+    case claude
+    case antigravity
+    case other
+
+    public var sortOrder: Int {
+        switch self {
+        case .codex: return 0
+        case .claude: return 1
+        case .antigravity: return 2
+        case .other: return 3
+        }
+    }
+
+    public var displayTitle: String {
+        switch self {
+        case .codex: return "Codex"
+        case .claude: return "Claude"
+        case .antigravity: return "Antigravity"
+        case .other: return "其他"
+        }
+    }
+
+    public static func < (lhs: VisualProviderGroup, rhs: VisualProviderGroup) -> Bool {
+        lhs.sortOrder < rhs.sortOrder
+    }
+}
+
+public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        let sanitized = TextSanitizer.sanitizeField(rawValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        self.rawValue = sanitized.lowercased()
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self.init(rawValue: raw)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public static let openai = ProviderID(rawValue: "openai")
+    public static let anthropic = ProviderID(rawValue: "anthropic")
+    public static let anthropic2 = ProviderID(rawValue: "anthropic2")
+    public static let cursor = ProviderID(rawValue: "cursor")
+    public static let deepseek = ProviderID(rawValue: "deepseek")
+    public static let zai = ProviderID(rawValue: "zai")
+    public static let antigravity = ProviderID(rawValue: "antigravity")
+    public static let opencodeGo = ProviderID(rawValue: "opencode-go")
+    public static let googleAntigravity = ProviderID(rawValue: "google-antigravity")
+    public static let xai = ProviderID(rawValue: "xai")
+    public static let opencodeFree = ProviderID(rawValue: "opencode-free")
+    public static let anthropicNative = ProviderID(rawValue: "anthropic-native")
+    public static let unknown = ProviderID(rawValue: "unknown")
+
+    public var visualGroup: VisualProviderGroup {
+        switch rawValue {
+        case "openai":
+            return .codex
+        case "anthropic", "anthropic2":
+            return .claude
+        case "antigravity":
+            return .antigravity
+        default:
+            return .other
+        }
+    }
+
+    public var visualGroupKey: String {
+        switch rawValue {
+        case "anthropic", "anthropic2": return "anthropic"
+        case "openai": return "openai"
+        case "antigravity": return "antigravity"
+        default: return "other"
+        }
+    }
+
+    public var vendorDisplayName: String {
+        switch rawValue {
+        case "openai": return "OpenAI"
+        case "anthropic", "anthropic2": return "Claude"
+        case "cursor": return "Grok Build (Cursor)"
+        case "deepseek": return "DeepSeek"
+        case "zai": return "Z.ai"
+        case "antigravity": return "Antigravity"
+        case "google-antigravity": return "Google Antigravity"
+        case "opencode-go": return "OpenCode Go"
+        case "opencode-free": return "OpenCode Free"
+        case "anthropic-native": return "Anthropic"
+        case "xai": return "xAI"
+        case "unknown", "": return "未归类"
+        default: return TextSanitizer.sanitizeField(rawValue).capitalized
+        }
+    }
+}
+
+public enum DataSourceKind: String, Codable, Sendable {
+    case ocx
+    case codex
+    case claude
+    case agy
+}
+
+public enum AccountKind: String, Codable, Sendable {
+    case codexNative
+    case codexPool
+    case oauth
+    case apiKey
+    case modelGroup
+}
+
+public enum AccountHealth: Equatable, Codable, Sendable {
+    case healthy
+    case degraded(String)
+    case error(String)
+    case unknown
+
+    public var isHealthy: Bool {
+        if case .healthy = self { return true }
+        return false
+    }
+
+    public var isAbnormal: Bool {
+        switch self {
+        case .degraded, .error:
+            return true
+        case .healthy, .unknown:
+            return false
+        }
+    }
+
+    public func sanitized() -> AccountHealth {
+        switch self {
+        case .healthy, .unknown:
+            return self
+        case .degraded(let msg):
+            return .degraded(TextSanitizer.sanitize(msg))
+        case .error(let msg):
+            return .error(TextSanitizer.sanitize(msg))
+        }
+    }
+}
+
+public enum QuotaWindowKind: String, Codable, Sendable {
+    case fiveHour
+    case weekly
+    case monthly
+    case modelScoped
+    case custom
+    case balance
+
+    public var sortPriority: Int {
+        switch self {
+        case .fiveHour: return 0
+        case .weekly: return 1
+        case .monthly: return 2
+        case .modelScoped: return 3
+        case .custom: return 4
+        case .balance: return 5
+        }
+    }
+}
+
+public enum QuotaMetric: Equatable, Codable, Sendable {
+    case utilization(usedFraction: Double)
+    case balance(displayAmount: String, isZero: Bool, currency: String?, amount: Double?, grantedAmount: Double?)
+    case unlimited(label: String)
+    case disabled(reason: String?)
+    case unavailable
+
+    public var rawUsedFraction: Double? {
+        guard case .utilization(let used) = self, used.isFinite else { return nil }
+        return max(0, used)
+    }
+
+    public var usedFraction: Double? {
+        rawUsedFraction.map { min(max($0, 0), 1) }
+    }
+
+    public var remainingFraction: Double? {
+        usedFraction.map { min(max(1 - $0, 0), 1) }
+    }
+
+    public func displayFraction(for direction: QuotaDisplayDirection) -> Double? {
+        switch direction {
+        case .remaining:
+            return remainingFraction
+        case .used:
+            return rawUsedFraction
+        }
+    }
+
+    public func sanitized() -> QuotaMetric {
+        switch self {
+        case .utilization, .unavailable:
+            return self
+        case .balance(let displayAmount, let isZero, let currency, let amount, let grantedAmount):
+            return .balance(
+                displayAmount: TextSanitizer.sanitize(displayAmount),
+                isZero: isZero,
+                currency: currency,
+                amount: amount,
+                grantedAmount: grantedAmount
+            )
+        case .unlimited(let label):
+            return .unlimited(label: TextSanitizer.sanitize(label))
+        case .disabled(let reason):
+            return .disabled(reason: reason.map { TextSanitizer.sanitize($0) })
+        }
+    }
+}
+
+public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
+    public let id: String
+    public let label: String
+    public let kind: QuotaWindowKind
+    public let metric: QuotaMetric
+    public let resetAt: Date?
+    public let weeklyAllowanceFraction: Double?
+    public let humanDescription: String?
+
+    public init(
+        id: String,
+        label: String,
+        kind: QuotaWindowKind,
+        metric: QuotaMetric,
+        resetAt: Date? = nil,
+        weeklyAllowanceFraction: Double? = nil,
+        humanDescription: String? = nil
+    ) {
+        self.id = TextSanitizer.sanitizeField(id)
+        self.label = TextSanitizer.sanitizeField(label)
+        self.kind = kind
+        self.metric = metric.sanitized()
+        self.resetAt = resetAt
+        self.weeklyAllowanceFraction = weeklyAllowanceFraction
+        self.humanDescription = humanDescription.map { TextSanitizer.sanitize($0) }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, label, kind, metric, resetAt, weeklyAllowanceFraction, humanDescription
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            label: try c.decode(String.self, forKey: .label),
+            kind: try c.decode(QuotaWindowKind.self, forKey: .kind),
+            metric: try c.decode(QuotaMetric.self, forKey: .metric),
+            resetAt: try c.decodeIfPresent(Date.self, forKey: .resetAt),
+            weeklyAllowanceFraction: try c.decodeIfPresent(Double.self, forKey: .weeklyAllowanceFraction),
+            humanDescription: try c.decodeIfPresent(String.self, forKey: .humanDescription)
+        )
+    }
+
+    public func sanitized() -> QuotaWindow {
+        QuotaWindow(
+            id: id,
+            label: label,
+            kind: kind,
+            metric: metric,
+            resetAt: resetAt,
+            weeklyAllowanceFraction: weeklyAllowanceFraction,
+            humanDescription: humanDescription
+        )
+    }
+}
+
+public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable {
+    public let id: String
+    public let source: DataSourceKind
+    public let provider: ProviderID
+    public let accountKind: AccountKind
+    public let displayName: String
+    public let disambiguator: String?
+    public let slotTag: String?
+    public let plan: String?
+    public let isActive: Bool
+    public let isPaused: Bool
+    public let needsReauth: Bool
+    public let health: AccountHealth
+    public let priority: Int?
+    public let autoSwitchUsedThreshold: Double?
+    public let quotaUnavailable: Bool
+    public let upstreamUpdatedAt: Date?
+    public let primaryWindows: [QuotaWindow]
+    public let secondaryWindows: [QuotaWindow]
+    public let detailNote: String?
+
+    public init(
+        id: String,
+        source: DataSourceKind,
+        provider: ProviderID,
+        accountKind: AccountKind,
+        displayName: String,
+        disambiguator: String? = nil,
+        slotTag: String? = nil,
+        plan: String? = nil,
+        isActive: Bool,
+        isPaused: Bool = false,
+        needsReauth: Bool = false,
+        health: AccountHealth = .unknown,
+        priority: Int? = nil,
+        autoSwitchUsedThreshold: Double? = nil,
+        quotaUnavailable: Bool = false,
+        upstreamUpdatedAt: Date? = nil,
+        primaryWindows: [QuotaWindow],
+        secondaryWindows: [QuotaWindow] = [],
+        detailNote: String? = nil
+    ) {
+        self.id = Self.sanitizeAccountID(id)
+        self.source = source
+        self.provider = provider
+        self.accountKind = accountKind
+        self.displayName = TextSanitizer.sanitizeField(displayName)
+        self.disambiguator = disambiguator.map { TextSanitizer.sanitizeField($0) }
+        self.slotTag = slotTag.map { TextSanitizer.sanitizeField($0) }
+        self.plan = plan.map { TextSanitizer.sanitizeField($0) }
+        self.isActive = isActive
+        self.isPaused = isPaused
+        self.needsReauth = needsReauth
+        self.health = health.sanitized()
+        self.priority = priority
+        self.autoSwitchUsedThreshold = autoSwitchUsedThreshold
+        self.quotaUnavailable = quotaUnavailable
+        self.upstreamUpdatedAt = upstreamUpdatedAt
+        self.primaryWindows = primaryWindows.map { $0.sanitized() }
+        self.secondaryWindows = secondaryWindows.map { $0.sanitized() }
+        self.detailNote = detailNote.map { TextSanitizer.sanitize($0) }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, source, provider, accountKind, displayName, disambiguator, slotTag, plan
+        case isActive, isPaused, needsReauth, health, priority, autoSwitchUsedThreshold
+        case quotaUnavailable, upstreamUpdatedAt, primaryWindows, secondaryWindows, detailNote
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            source: try c.decode(DataSourceKind.self, forKey: .source),
+            provider: try c.decode(ProviderID.self, forKey: .provider),
+            accountKind: try c.decode(AccountKind.self, forKey: .accountKind),
+            displayName: try c.decode(String.self, forKey: .displayName),
+            disambiguator: try c.decodeIfPresent(String.self, forKey: .disambiguator),
+            slotTag: try c.decodeIfPresent(String.self, forKey: .slotTag),
+            plan: try c.decodeIfPresent(String.self, forKey: .plan),
+            isActive: try c.decode(Bool.self, forKey: .isActive),
+            isPaused: try c.decode(Bool.self, forKey: .isPaused),
+            needsReauth: try c.decode(Bool.self, forKey: .needsReauth),
+            health: try c.decode(AccountHealth.self, forKey: .health),
+            priority: try c.decodeIfPresent(Int.self, forKey: .priority),
+            autoSwitchUsedThreshold: try c.decodeIfPresent(Double.self, forKey: .autoSwitchUsedThreshold),
+            quotaUnavailable: try c.decode(Bool.self, forKey: .quotaUnavailable),
+            upstreamUpdatedAt: try c.decodeIfPresent(Date.self, forKey: .upstreamUpdatedAt),
+            primaryWindows: try c.decode([QuotaWindow].self, forKey: .primaryWindows),
+            secondaryWindows: try c.decode([QuotaWindow].self, forKey: .secondaryWindows),
+            detailNote: try c.decodeIfPresent(String.self, forKey: .detailNote)
+        )
+    }
+
+    public func sanitized() -> QuotaAccount {
+        QuotaAccount(
+            id: id,
+            source: source,
+            provider: provider,
+            accountKind: accountKind,
+            displayName: displayName,
+            disambiguator: disambiguator,
+            slotTag: slotTag,
+            plan: plan,
+            isActive: isActive,
+            isPaused: isPaused,
+            needsReauth: needsReauth,
+            health: health,
+            priority: priority,
+            autoSwitchUsedThreshold: autoSwitchUsedThreshold,
+            quotaUnavailable: quotaUnavailable,
+            upstreamUpdatedAt: upstreamUpdatedAt,
+            primaryWindows: primaryWindows,
+            secondaryWindows: secondaryWindows,
+            detailNote: detailNote
+        )
+    }
+
+    private static func sanitizeAccountID(_ rawID: String) -> String {
+        if TextSanitizer.sanitize(rawID) == rawID {
+            return rawID
+        }
+        return TextSanitizer.safeAccountIDComponent(rawID)
+    }
+
+    public var bottleneckRemainingFraction: Double? {
+        primaryWindows.compactMap { $0.metric.remainingFraction }.min()
+    }
+
+    public var isNonUtilizationOnly: Bool {
+        let allWindows = primaryWindows + secondaryWindows
+        guard !allWindows.isEmpty else { return false }
+        return allWindows.allSatisfy { metric in
+            switch metric.metric {
+            case .utilization:
+                return false
+            case .balance, .unlimited, .disabled, .unavailable:
+                return true
+            }
+        }
+    }
+
+    public var isBalanceOrUnlimitedOnly: Bool {
+        let allWindows = primaryWindows + secondaryWindows
+        guard !allWindows.isEmpty else { return false }
+        return allWindows.allSatisfy { window in
+            switch window.metric {
+            case .balance, .unlimited:
+                return true
+            case .utilization, .disabled, .unavailable:
+                return false
+            }
+        }
+    }
+
+    public var isBalanceOrUnlimitedOrDisabledOnly: Bool {
+        let allWindows = primaryWindows + secondaryWindows
+        guard !allWindows.isEmpty else { return false }
+        return allWindows.allSatisfy { window in
+            switch window.metric {
+            case .balance, .unlimited, .disabled:
+                return true
+            case .utilization, .unavailable:
+                return false
+            }
+        }
+    }
+
+    public var isAbnormal: Bool {
+        needsReauth || isPaused || quotaUnavailable || health.isAbnormal
+    }
+}

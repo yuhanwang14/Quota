@@ -1,0 +1,48 @@
+{
+  "command": {
+    "data": {
+      "groups": [
+        {
+          "name": "Gemini Models",
+          "buckets": [
+            {
+              "name": "Weekly Limit Remaining",
+              "id": "weekly-0",
+              "window": "weekly",
+              "remaining_fraction": 0.75,
+              "reset_time": "2026-01-02T00:00:00Z"
+            },
+            {
+              "name": "Five Hour Limit Remaining",
+              "id": "short-0",
+              "window": "5h",
+              "remaining_fraction": 0.25,
+              "disabled": false,
+              "reset_time": "2026-01-01T05:00:00Z"
+            }
+          ]
+        },
+        {
+          "name": "Claude and GPT models",
+          "buckets": [
+            {
+              "name": "Weekly Limit Remaining",
+              "id": "weekly-1",
+              "window": "weekly",
+              "remaining_fraction": 0,
+              "reset_time": "2026-01-02T00:00:00Z"
+            },
+            {
+              "name": "Five Hour Limit Remaining",
+              "id": "short-1",
+              "window": "5h",
+              "remaining_fraction": 1,
+              "disabled": true,
+              "reset_time": "2026-01-01T05:00:00Z"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

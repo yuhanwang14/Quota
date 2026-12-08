@@ -1,0 +1,105 @@
+[
+  {
+    "provider": "OpenAI",
+    "model": "gpt-5.3-codex",
+    "displayName": "GPT-5.3-Codex",
+    "currency": "USD",
+    "inputPerMTok": 1.75,
+    "cachedInputPerMTok": 0.175,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 14,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-02-24",
+    "sourceURL": "https://web.archive.org/web/20260224200937id_/https://developers.openai.com/api/docs/models/gpt-5.3-codex",
+    "confidence": "official",
+    "notes": "公开 Responses API 自 2026-02-24 生效，此前无公开 API 标价。无单独长上下文分档。截至 2026-12-06 标价未变，API 计划于 2027-04-01 停用。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "apiModelID": "gpt-5.3-codex",
+      "contextWindowTokens": 400000,
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-5.3-codex",
+      "dateSourceURL": "https://developers.openai.com/api/docs/changelog",
+      "reasoningSourceURL": "https://developers.openai.com/api/docs/guides/reasoning",
+      "retirementDate": "2027-04-01",
+      "lifecycleSourceURL": "https://developers.openai.com/api/docs/deprecations#upcoming-deprecations",
+      "checkedSourceURLs": [
+        "https://web.archive.org/web/20260618074915/https://developers.openai.com/api/docs/pricing",
+        "https://web.archive.org/web/20260721180412/https://developers.openai.com/api/docs/pricing"
+      ]
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-5.5",
+    "displayName": "GPT-5.5",
+    "currency": "USD",
+    "inputPerMTok": 5,
+    "cachedInputPerMTok": 0.5,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 30,
+    "longContextThresholdTokens": 272000,
+    "longContextInputPerMTok": 10,
+    "longContextOutputPerMTok": 45,
+    "longContextCachedInputPerMTok": 1,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-04-24",
+    "sourceURL": "https://web.archive.org/web/20260426061824id_/https://developers.openai.com/api/docs/pricing",
+    "confidence": "official",
+    "notes": "公开 API 自 2026-04-24 生效，2026-04-23 已在 Codex 上线并预告 API 价格。单次请求总输入严格大于 272000 token 时，整笔请求采用长上下文费率。截至 2026-12-06 标价未变。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "apiModelID": "gpt-5.5",
+      "contextWindowTokens": 1050000,
+      "longContextOperator": ">",
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-5.5",
+      "dateSourceURL": "https://openai.com/index/introducing-gpt-5-5/",
+      "reasoningSourceURL": "https://developers.openai.com/api/docs/guides/reasoning",
+      "checkedSourceURLs": [
+        "https://web.archive.org/web/20260424223607/https://developers.openai.com/api/docs/models/gpt-5.5",
+        "https://web.archive.org/web/20260618074915/https://developers.openai.com/api/docs/pricing",
+        "https://web.archive.org/web/20260721180412/https://developers.openai.com/api/docs/pricing",
+        "https://developers.openai.com/api/docs/pricing.md"
+      ]
+    }
+  },
+  {
+    "provider": "OpenAI",
+    "model": "gpt-5.2",
+    "displayName": "GPT-5.2",
+    "currency": "USD",
+    "inputPerMTok": 1.75,
+    "cachedInputPerMTok": 0.175,
+    "cacheWrite5mPerMTok": null,
+    "cacheWrite1hPerMTok": null,
+    "outputPerMTok": 14,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2025-12-11",
+    "sourceURL": "https://openai.com/index/introducing-gpt-5-2/",
+    "confidence": "official",
+    "notes": "公开 API 自 2025-12-11 生效。无单独长上下文分档。截至 2026-12-06 标价未变。",
+    "rateDetails": {
+      "market": "OpenAI API Standard",
+      "apiModelID": "gpt-5.2",
+      "contextWindowTokens": 400000,
+      "modelDocURL": "https://developers.openai.com/api/docs/models/gpt-5.2",
+      "dateSourceURL": "https://openai.com/index/introducing-gpt-5-2/",
+      "reasoningSourceURL": "https://developers.openai.com/api/docs/guides/reasoning",
+      "checkedSourceURLs": [
+        "https://web.archive.org/web/20260130170750/https://platform.openai.com/docs/models/gpt-5.2",
+        "https://web.archive.org/web/20260618074915/https://developers.openai.com/api/docs/pricing",
+        "https://web.archive.org/web/20260721180412/https://developers.openai.com/api/docs/pricing",
+        "https://web.archive.org/web/20260722104432/https://developers.openai.com/api/docs/models/gpt-5.2"
+      ]
+    }
+  }
+]
