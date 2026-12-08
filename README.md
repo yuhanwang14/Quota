@@ -45,8 +45,6 @@ Requirements: macOS 26 on Apple silicon (the build is arm64 only), and Homebrew 
 
 Download `Quota-<version>.zip` from the [latest release](https://github.com/yuhanwang14/Quota/releases/latest), unzip it, move Quota.app to /Applications and open it.
 
-If macOS says it cannot verify Quota on first launch, open System Settings → Privacy & Security and click Open Anyway.
-
 To build from source instead, you also need the Swift 6.2 toolchain:
 
 ```sh

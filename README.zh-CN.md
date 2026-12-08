@@ -45,8 +45,6 @@
 
 从[最新发布页](https://github.com/yuhanwang14/Quota/releases/latest)下载 `Quota-<version>.zip`，解压后把 Quota.app 移到 /Applications 并打开。
 
-第一次打开时如果 macOS 提示无法验证 Quota，到「系统设置 → 隐私与安全性」点「仍要打开」。
-
 如果要从源码编译，还需要 Swift 6.2 工具链：
 
 ```sh
