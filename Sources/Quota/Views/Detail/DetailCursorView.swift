@@ -81,10 +81,13 @@ struct DetailCursorView: View {
                                 HStack(spacing: 6) {
                                     Text(account.displayName)
                                         .font(.system(size: 13, weight: .medium))
-                                    if let plan = account.plan, !plan.isEmpty {
-                                        Text(plan)
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(.secondary)
+                                    if let badge = PlanBadge(account: account) {
+                                        PlanBadgeView(
+                                            badge: badge,
+                                            reduceTransparency: store.reduceTransparency,
+                                            differentiateWithoutColor: store.differentiateWithoutColor,
+                                            increaseContrast: store.increaseContrast
+                                        )
                                     }
                                     Spacer()
                                     if let upstream = account.upstreamUpdatedAt {
@@ -215,6 +218,9 @@ struct DetailCursorView: View {
             lines.append("暂无可用读数")
         }
 
+        if let planLine = store.planCapacityLine(for: account) {
+            lines.append(planLine)
+        }
         if let resetAt = window.resetAt {
             lines.append("重置时间：\(DateParsingHelper.formatShortDate(resetAt))")
         }

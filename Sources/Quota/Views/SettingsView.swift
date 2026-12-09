@@ -116,7 +116,7 @@ struct SettingsView: View {
     private func capacityMenu(for account: QuotaAccount) -> some View {
         let automatic = PlanCapacity.automaticMultiplier(for: account)
         let override = store.preferences.capacityMultiplierOverrides[account.id]
-        let planText = account.plan.flatMap { $0.isEmpty ? nil : $0 } ?? "未知"
+        let planText = PlanBadge(account: account)?.title ?? "未知"
         return Menu {
             Picker("容量倍数", selection: Binding(
                 get: { override },
@@ -162,6 +162,15 @@ struct SettingsView: View {
                             Text(account.displayName)
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
+
+                            if let badge = PlanBadge(account: account) {
+                                PlanBadgeView(
+                                    badge: badge,
+                                    reduceTransparency: store.reduceTransparency,
+                                    differentiateWithoutColor: store.differentiateWithoutColor,
+                                    increaseContrast: store.increaseContrast
+                                )
+                            }
 
                             if let disambig = account.disambiguator, !disambig.isEmpty {
                                 Text(disambig)

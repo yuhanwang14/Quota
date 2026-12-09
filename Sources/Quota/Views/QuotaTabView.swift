@@ -620,6 +620,7 @@ private struct StandardAccountRowView: View {
     var body: some View {
         let direction = store.preferences.displayDirection
         let isPinned = store.isPinned(account)
+        let planLine = store.planCapacityLine(for: account)
 
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
@@ -634,11 +635,13 @@ private struct StandardAccountRowView: View {
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
 
-                if let plan = account.plan, !plan.isEmpty, plan != account.displayName {
-                    Text("· \(plan)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                if let badge = PlanBadge(account: account) {
+                    PlanBadgeView(
+                        badge: badge,
+                        reduceTransparency: store.reduceTransparency,
+                        differentiateWithoutColor: store.differentiateWithoutColor,
+                        increaseContrast: store.increaseContrast
+                    )
                 }
 
                 if let disambig = account.disambiguator, !disambig.isEmpty {
@@ -680,6 +683,7 @@ private struct StandardAccountRowView: View {
                     QuotaWindowRowView(
                         account: account,
                         window: window,
+                        planLine: planLine,
                         direction: direction,
                         reduceTransparency: store.reduceTransparency,
                         differentiateWithoutColor: store.differentiateWithoutColor,
@@ -765,6 +769,7 @@ private struct CompactOtherAccountRowView: View {
         let isExpanded = store.expandedOtherAccountIDs.contains(account.id)
         let isExpandable = !account.secondaryWindows.isEmpty || account.primaryWindows.count > 1
         let titleText = resolvedOtherTitle(for: account)
+        let planLine = store.planCapacityLine(for: account)
 
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -777,6 +782,15 @@ private struct CompactOtherAccountRowView: View {
                 Text(titleText)
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
+
+                if let badge = PlanBadge(account: account) {
+                    PlanBadgeView(
+                        badge: badge,
+                        reduceTransparency: store.reduceTransparency,
+                        differentiateWithoutColor: store.differentiateWithoutColor,
+                        increaseContrast: store.increaseContrast
+                    )
+                }
 
                 if account.isAbnormal {
                     StatusAlertSymbol(
@@ -797,7 +811,7 @@ private struct CompactOtherAccountRowView: View {
                 }
             }
             .contentShape(Rectangle())
-            .hoverCard(otherRowTooltip(now: now))
+            .hoverCard(otherRowTooltip(planLine: planLine, now: now))
             .onTapGesture {
                 guard isExpandable else { return }
                 withAnimation(store.reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 1)) {
@@ -811,6 +825,7 @@ private struct CompactOtherAccountRowView: View {
                         QuotaWindowRowView(
                             account: account,
                             window: window,
+                            planLine: planLine,
                             direction: direction,
                             reduceTransparency: store.reduceTransparency,
                             differentiateWithoutColor: store.differentiateWithoutColor,
@@ -821,6 +836,7 @@ private struct CompactOtherAccountRowView: View {
                         QuotaWindowRowView(
                             account: account,
                             window: window,
+                            planLine: planLine,
                             direction: direction,
                             reduceTransparency: store.reduceTransparency,
                             differentiateWithoutColor: store.differentiateWithoutColor,
@@ -854,11 +870,14 @@ private struct CompactOtherAccountRowView: View {
         return "\(vendor) · \(safeDisplay)"
     }
 
-    private func otherRowTooltip(now: Date) -> String {
+    private func otherRowTooltip(planLine: String?, now: Date) -> String {
         var lines: [String] = []
         let safeDisplay = TextSanitizer.sanitize(account.displayName)
         if safeDisplay != resolvedOtherTitle(for: account) {
             lines.append("\(TextSanitizer.sanitize(account.provider.vendorDisplayName))（\(safeDisplay)）")
+        }
+        if let planLine {
+            lines.append(planLine)
         }
         if let upstream = account.upstreamUpdatedAt {
             lines.append("上游更新：\(MetricFormatters.formatRelativeAge(since: upstream, now: now))")
@@ -951,6 +970,7 @@ private struct CompactOtherAccountRowView: View {
 private struct QuotaWindowRowView: View {
     let account: QuotaAccount
     let window: QuotaWindow
+    let planLine: String?
     let direction: QuotaDisplayDirection
     let reduceTransparency: Bool
     let differentiateWithoutColor: Bool
@@ -1088,6 +1108,10 @@ private struct QuotaWindowRowView: View {
             lines.append(TextSanitizer.sanitize(label))
         case .unavailable:
             lines.append("暂无可用读数")
+        }
+
+        if let planLine {
+            lines.append(planLine)
         }
 
         if let threshold = account.autoSwitchUsedThreshold {

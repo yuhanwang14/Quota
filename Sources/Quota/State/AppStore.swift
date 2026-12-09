@@ -144,6 +144,7 @@ final class AppStore {
     var reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     var reduceTransparency: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     var differentiateWithoutColor: Bool = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+    var increaseContrast: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
     var currentTimeZoneIdentifier: String = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier)?.identifier ?? TimeZone.current.identifier
 
     private var ocxUsageStamps: [UsageRange: SourceVersionStamp]
@@ -748,6 +749,7 @@ final class AppStore {
         reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         differentiateWithoutColor = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+        increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
     }
 
     func checkExpiredResetWindows(now: Date) {
@@ -835,7 +837,13 @@ final class AppStore {
     }
 
     func capacityMultiplier(for account: QuotaAccount) -> Double {
-        preferences.capacityMultiplierOverrides[account.id] ?? PlanCapacity.automaticMultiplier(for: account)
+        PlanCapacity.effectiveMultiplier(for: account, overrides: preferences.capacityMultiplierOverrides)
+    }
+
+    func planCapacityLine(for account: QuotaAccount) -> String? {
+        PlanBadge(account: account).map { badge in
+            "\(badge.title) · 容量 \(PlanCapacity.formatMultiplier(capacityMultiplier(for: account)))"
+        }
     }
 
     func setCapacityMultiplierOverride(_ multiplier: Double?, for accountID: String) {

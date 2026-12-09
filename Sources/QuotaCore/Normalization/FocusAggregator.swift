@@ -210,7 +210,7 @@ public enum FocusAggregator {
             }
         }
         for account in agyAccounts where !account.isBalanceOrUnlimitedOrDisabledOnly {
-            if isDefaultAgyGemini(account) {
+            if AgyQuotaMapper.isGeminiPool(account) {
                 ids.insert(account.id)
             }
         }
@@ -249,13 +249,6 @@ public enum FocusAggregator {
             result.append(account)
         }
         return result
-    }
-
-    private static func isDefaultAgyGemini(_ account: QuotaAccount) -> Bool {
-        if account.id.lowercased() == "agy:gemini models" {
-            return true
-        }
-        return account.displayName.localizedCaseInsensitiveContains("gemini")
     }
 
     private static func evaluateOcxTrack(

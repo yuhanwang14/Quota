@@ -123,19 +123,20 @@ struct AgyExtraAccountsTests {
         #expect(WhitelistedInvocation.ocxAccountList(refresh: true).environmentOverrides.isEmpty)
     }
 
-    @Test("Extra accounts get their own ids and label while primary ids stay unchanged")
+    @Test("Extra accounts get their own ids and fallback name while primary ids stay unchanged")
     func perAccountIDs() throws {
         let data = try FixtureLoader.loadData("agy-usage.json")
         let primary = try AgyQuotaMapper.map(jsonData: data)
         #expect(primary.map(\.id) == Self.primaryIDs)
-        #expect(primary.allSatisfy { $0.disambiguator == nil })
+        #expect(primary.allSatisfy { $0.displayName == "agy" })
+        #expect(primary.map(\.disambiguator) == ["Gemini", "Claude 与 GPT"])
 
         let work = try AgyQuotaMapper.map(jsonData: data, extraAccount: AgyExtraAccount(name: "work", homeDirectory: "/tmp/w"))
         let personal = try AgyQuotaMapper.map(jsonData: data, extraAccount: AgyExtraAccount(name: "personal", homeDirectory: "/tmp/p"))
         #expect(work.map(\.id) == ["agy-work:Gemini Models", "agy-work:Claude and GPT models"])
         #expect(personal.map(\.id) == ["agy-personal:Gemini Models", "agy-personal:Claude and GPT models"])
-        #expect(work.allSatisfy { $0.disambiguator == "agy · work" })
-        #expect(work.map(\.displayName) == primary.map(\.displayName))
+        #expect(work.allSatisfy { $0.displayName == "work" })
+        #expect(work.map(\.disambiguator) == primary.map(\.disambiguator))
         #expect(work.map(\.primaryWindows) == primary.map(\.primaryWindows))
         #expect(Set(primary.map(\.id) + work.map(\.id) + personal.map(\.id)).count == 6)
     }
@@ -149,8 +150,8 @@ struct AgyExtraAccountsTests {
             source: .agy,
             provider: .antigravity,
             accountKind: .modelGroup,
-            displayName: "Gemini",
-            disambiguator: "agy · work",
+            displayName: "work",
+            disambiguator: "Gemini",
             isActive: true,
             health: .healthy,
             primaryWindows: [

@@ -202,6 +202,34 @@ else
     FAILED=1
 fi
 
+PLAN_READER_FILE="$SEARCH_DIR/QuotaCore/Providers/AgyPlanFile.swift"
+if [[ -f "$PLAN_READER_FILE" ]]; then
+    PLAN_PATHS_OUTSIDE="$(grep -rnE -- "\"plans\"|state/plans" "$SEARCH_DIR" | grep -v "^$PLAN_READER_FILE:" || true)"
+    PLAN_WRITE_PRIMITIVES="$(grep -nE -- "O_WRONLY|O_RDWR|O_CREAT|O_TRUNC|O_APPEND|\bwrite\(|\.write\(|unlink|rename|fopen|FileManager|FileHandle" "$PLAN_READER_FILE" || true)"
+    PLAN_OPENS_WITHOUT_RDONLY="$(grep -nE -- "Darwin\.open(at)?\(" "$PLAN_READER_FILE" | grep -v "O_RDONLY" || true)"
+    PLAN_OPENATS_FOLLOWING_LINKS="$(grep -nE -- "Darwin\.openat\(" "$PLAN_READER_FILE" | grep -v "O_NOFOLLOW" || true)"
+    PLAN_OPENAT_COUNT="$(grep -cE -- "Darwin\.openat\(" "$PLAN_READER_FILE" || true)"
+    if [[ -z "$PLAN_PATHS_OUTSIDE" \
+       && -z "$PLAN_WRITE_PRIMITIVES" \
+       && -z "$PLAN_OPENS_WITHOUT_RDONLY" \
+       && -z "$PLAN_OPENATS_FOLLOWING_LINKS" \
+       && "$PLAN_OPENAT_COUNT" -ge 1 ]]; then
+        echo "PASS [agy plan files read only in AgyPlanFile.swift, read-only with O_NOFOLLOW]"
+    else
+        echo "FAIL [agy plan file access]:"
+        [[ -n "$PLAN_PATHS_OUTSIDE" ]] && echo "plan paths outside AgyPlanFile.swift:" && echo "$PLAN_PATHS_OUTSIDE"
+        [[ -n "$PLAN_WRITE_PRIMITIVES" ]] && echo "write primitives in AgyPlanFile.swift:" && echo "$PLAN_WRITE_PRIMITIVES"
+        [[ -n "$PLAN_OPENS_WITHOUT_RDONLY" ]] && echo "opens without O_RDONLY:" && echo "$PLAN_OPENS_WITHOUT_RDONLY"
+        [[ -n "$PLAN_OPENATS_FOLLOWING_LINKS" ]] && echo "openat without O_NOFOLLOW:" && echo "$PLAN_OPENATS_FOLLOWING_LINKS"
+        [[ "$PLAN_OPENAT_COUNT" -lt 1 ]] && echo "no openat calls found"
+        FAILED=1
+    fi
+else
+    echo "FAIL [AgyPlanFile.swift missing]"
+    FAILED=1
+fi
+
+
 IMMUTABLE_OUTSIDE="$(grep -rn -- "immutable=1" "$SEARCH_DIR" | grep -v "^$SEARCH_DIR/QuotaCore/Providers/ReadOnlySQLite\.swift:" || true)"
 if [[ -n "$IMMUTABLE_OUTSIDE" ]]; then
     echo "FAIL [immutable=1 outside ReadOnlySQLite.swift]:"

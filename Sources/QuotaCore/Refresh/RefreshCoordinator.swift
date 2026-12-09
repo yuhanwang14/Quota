@@ -392,6 +392,13 @@ public actor RefreshCoordinator {
     private enum AgyQuotaTarget: Sendable {
         case primary
         case extra(AgyExtraAccount)
+
+        var accountName: String {
+            switch self {
+            case .primary: return AgyAccountDiscovery.reservedPrimaryName
+            case .extra(let account): return account.name
+            }
+        }
     }
 
     private struct AgyQuotaOutcome: Sendable {
@@ -1306,12 +1313,18 @@ public actor RefreshCoordinator {
         broadcast()
 
         let client = agyClient
-        var pendingTargets = ([AgyQuotaTarget.primary] + extraAccounts.map(AgyQuotaTarget.extra)).makeIterator()
+        let targets = [AgyQuotaTarget.primary] + extraAccounts.map(AgyQuotaTarget.extra)
+        let identities = AgyAccountIdentity.resolve(
+            accounts: targets.map(\.accountName),
+            planRecord: agyAccountDiscovery.planRecord(forAccount:)
+        )
+        var pendingTargets = targets.makeIterator()
         var anyAccountSucceeded = false
         await withTaskGroup(of: AgyQuotaOutcome.self) { group in
             for _ in 0..<Self.maxConcurrentAgyQuotaQueries {
                 guard let target = pendingTargets.next() else { break }
-                group.addTask { await Self.fetchAgyQuota(for: target, client: client) }
+                let identity = identities[target.accountName]
+                group.addTask { await Self.fetchAgyQuota(for: target, identity: identity, client: client) }
             }
             while let outcome = await group.next() {
                 if case .success = outcome.result {
@@ -1320,7 +1333,8 @@ public actor RefreshCoordinator {
                 applyAgyQuotaOutcome(outcome)
                 broadcast()
                 if let target = pendingTargets.next() {
-                    group.addTask { await Self.fetchAgyQuota(for: target, client: client) }
+                    let identity = identities[target.accountName]
+                    group.addTask { await Self.fetchAgyQuota(for: target, identity: identity, client: client) }
                 }
             }
         }
@@ -1333,16 +1347,22 @@ public actor RefreshCoordinator {
         persistSnapshot()
     }
 
-    private static func fetchAgyQuota(for target: AgyQuotaTarget, client: any AgyDataClient) async -> AgyQuotaOutcome {
+    private static func fetchAgyQuota(
+        for target: AgyQuotaTarget,
+        identity: AgyAccountIdentity?,
+        client: any AgyDataClient
+    ) async -> AgyQuotaOutcome {
         let started = DispatchTime.now().uptimeNanoseconds
         let result: Result<[QuotaAccount], SourceError>
         do {
+            let accounts: [QuotaAccount]
             switch target {
             case .primary:
-                result = .success(try await client.fetchAccounts())
+                accounts = try await client.fetchAccounts()
             case .extra(let account):
-                result = .success(try await client.fetchAccounts(for: account))
+                accounts = try await client.fetchAccounts(for: account)
             }
+            result = .success(identity.map { AgyQuotaMapper.applying($0, to: accounts) } ?? accounts)
         } catch let err as SourceError {
             result = .failure(err)
         } catch {

@@ -59,6 +59,8 @@
 
 独立启动器在 `~/.agy-accounts` 下保持登录的其他 agy 账号会作为单独的 Antigravity 账号列出，历史记录并入 Antigravity。
 
+登录的账号以脱敏后的邮箱用户名命名，套餐用徽章显示。agy 账号的套餐和脱敏邮箱由同一个启动器记录在 `~/.agy-accounts/state/plans` 下，Gemini 额度按套餐加权（一个 Ultra 账号按 20 个 Pro 账号算）。
+
 每个来源读哪些字段、怎么去重、怎么避免和其他来源重复计算，见 [docs/data-sources.md](docs/data-sources.md)（英文）。
 
 ## 费用估算

@@ -124,7 +124,7 @@ public enum OcxQuotaMapper {
             if isApiKey(raw) {
                 disambiguator = nil
             } else if isDuplicateName {
-                disambiguator = sanitizeEmailOrFallback(raw.email, fallbackID: safeID)
+                disambiguator = TextSanitizer.sanitize(String(safeID.prefix(6)))
             } else {
                 disambiguator = nil
             }
@@ -179,12 +179,9 @@ public enum OcxQuotaMapper {
             return base
         }
 
-        if let label = raw.label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
-            return TextSanitizer.sanitizeField(label)
-        }
-
-        if let email = raw.email?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty {
-            return TextSanitizer.sanitizeField(email)
+        if let maskedEmail = raw.email.flatMap(TextSanitizer.maskedEmailLocalPart)
+            ?? raw.label.flatMap(TextSanitizer.maskedEmailLocalPart) {
+            return maskedEmail
         }
 
         return provider.vendorDisplayName
@@ -383,12 +380,5 @@ public enum OcxQuotaMapper {
 
     public static func sanitizeEmail(_ email: String) -> String {
         TextSanitizer.sanitize(email.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-
-    private static func sanitizeEmailOrFallback(_ email: String?, fallbackID: String) -> String {
-        if let email, !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return TextSanitizer.sanitize(email.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        return TextSanitizer.sanitize(String(fallbackID.prefix(6)))
     }
 }

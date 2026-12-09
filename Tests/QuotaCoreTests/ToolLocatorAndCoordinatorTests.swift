@@ -611,12 +611,12 @@ struct ToolLocatorAndCoordinatorTests {
 
         await coordinator.refreshOcxAccounts(deepProbe: false)
         let snapA = await coordinator.currentSnapshot()
-        #expect(snapA.ocxAccounts.value?.first?.displayName == "FromA")
+        #expect(snapA.ocxAccounts.value?.first?.id == "ocx:openai:fromA")
 
         await coordinator.updatePreferences(UserPreferences(customOcxPath: nil))
         await coordinator.refreshOcxAccounts(deepProbe: false)
         let snapB = await coordinator.currentSnapshot()
-        #expect(snapB.ocxAccounts.value?.first?.displayName == "FromB")
+        #expect(snapB.ocxAccounts.value?.first?.id == "ocx:openai:fromB")
     }
 
     @Test("Coordinator initialCache avoids empty replay and refreshSource retries only targeted source")

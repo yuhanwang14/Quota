@@ -34,10 +34,12 @@ public struct AgyExtraAccount: Equatable, Hashable, Sendable {
 public struct AgyAccountDiscovery: Sendable {
     public static let reservedPrimaryName = "main"
 
+    private let agyAccountsDirectory: String
     private let accountsDirectory: String
 
     public init(homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path) {
-        self.accountsDirectory = (homeDirectory as NSString).appendingPathComponent(".agy-accounts/accounts")
+        self.agyAccountsDirectory = (homeDirectory as NSString).appendingPathComponent(".agy-accounts")
+        self.accountsDirectory = (agyAccountsDirectory as NSString).appendingPathComponent("accounts")
     }
 
     public func extraAccounts() -> [AgyExtraAccount] {
@@ -55,6 +57,10 @@ public struct AgyAccountDiscovery: Sendable {
                 )
             }
             .filter(Self.hasNoSymlinkedDirectories)
+    }
+
+    public func planRecord(forAccount name: String) -> AgyPlanRecord? {
+        AgyPlanFile.read(agyAccountsDirectory: agyAccountsDirectory, account: name, discoveredAccounts: extraAccounts())
     }
 
     public static func isValidAccountName(_ name: String) -> Bool {

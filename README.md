@@ -59,6 +59,8 @@ Launch at login requires the app to be in /Applications and is turned on in sett
 
 Extra agy accounts that a separate launcher keeps signed in under `~/.agy-accounts` appear as their own Antigravity accounts, and their history merges into Antigravity.
 
+Signed-in accounts are named by the masked local part of their email, and each plan shows as a badge. For agy, the same launcher records each account's plan and masked email under `~/.agy-accounts/state/plans`, and Gemini quota is weighted by plan (Ultra counts as 20 Pro accounts).
+
 [docs/data-sources.md](docs/data-sources.md) describes which fields each source reads, how records are deduplicated and how double counting across sources is avoided.
 
 ## Cost estimates

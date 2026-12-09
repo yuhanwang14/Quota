@@ -28,7 +28,29 @@ public enum PlanCapacity {
         "enterprise": 1
     ]
 
+    private static let antigravityGeminiMultipliers: [String: Double] = [
+        "free": 1,
+        "antigravity starter quota": 1,
+        "google ai pro": 1,
+        "pro": 1,
+        "google ai ultra": 20,
+        "ultra": 20
+    ]
+
+    public static func effectiveMultiplier(for account: QuotaAccount, overrides: [String: Double]) -> Double {
+        overrides[account.id] ?? automaticMultiplier(for: account)
+    }
+
     public static func automaticMultiplier(for account: QuotaAccount) -> Double {
+        switch account.provider.visualGroup {
+        case .antigravity:
+            return AgyQuotaMapper.isGeminiPool(account) ? planMultiplier(for: account) : 1
+        case .claude, .codex, .other:
+            return planMultiplier(for: account)
+        }
+    }
+
+    public static func planMultiplier(for account: QuotaAccount) -> Double {
         guard let plan = account.plan?.lowercased().trimmingCharacters(in: .whitespaces), !plan.isEmpty else {
             return 1
         }
@@ -37,7 +59,9 @@ public enum PlanCapacity {
             return claudeMultipliers[plan] ?? 1
         case .codex:
             return chatGPTMultipliers[plan] ?? 1
-        case .antigravity, .other:
+        case .antigravity:
+            return antigravityGeminiMultipliers[plan] ?? 1
+        case .other:
             return 1
         }
     }

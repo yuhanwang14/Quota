@@ -20,3 +20,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0016](0016-menubar-styles-model-card-and-app-icon.md) | Menu bar styles, hover cards, and the app icon |
 | [0017](0017-release-dmg-layout.md) | Release DMG layout with a pinned dmgbuild run through uvx |
 | [0018](0018-multiple-agy-accounts.md) | Quota and history for multiple agy accounts |
+| [0019](0019-plan-tier-badges-and-agy-plan-files.md) | Plan tier badges, masked email names and agy plan files |

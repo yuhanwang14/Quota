@@ -64,6 +64,17 @@ public enum TextSanitizer {
         return String(collapsed.prefix(maxLength))
     }
 
+    public static func maskedEmailLocalPart(_ email: String) -> String? {
+        let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let atIndex = trimmed.lastIndex(of: "@") else { return nil }
+        let localPart = String(trimmed[..<atIndex])
+        let domain = trimmed[trimmed.index(after: atIndex)...]
+        guard !localPart.isEmpty, !domain.isEmpty, localPart.unicodeScalars.allSatisfy(isEmailLocalScalar) else {
+            return nil
+        }
+        return maskEmailLocal(localPart)
+    }
+
     static func safeAccountIDComponent(_ rawID: String) -> String {
         let trimmed = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "unknown" }
@@ -869,13 +880,7 @@ public enum TextSanitizer {
     }
 
     private static func isEmailLocalScalar(_ s: UnicodeScalar) -> Bool {
-        isASCIIAlnum(s)
-            || s == UnicodeScalar(".")
-            || s == UnicodeScalar("_")
-            || s == UnicodeScalar("%")
-            || s == UnicodeScalar("+")
-            || s == UnicodeScalar("-")
-            || s == UnicodeScalar("*")
+        isASCIIAlnum(s) || "!#$%&'*+/=?^_`{|}~.-".unicodeScalars.contains(s)
     }
 
     private static func isEmailDomainScalar(_ s: UnicodeScalar) -> Bool {

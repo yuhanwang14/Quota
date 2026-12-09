@@ -12,6 +12,7 @@ ocx (opencodex) is a local proxy that connects multiple accounts to Codex. Most 
 | Usage | `ocx usage --range <today\|7d\|30d\|all> --surface <all\|codex\|claude\|grok> --json` |
 
 - Quota results map to `QuotaAccount`. This includes the used fraction and reset time of each quota window, the account pool and whether the account is in use. The labels and masked strings of API key accounts are neither displayed nor cached.
+- Accounts other than API keys are named by the masked local part of their email. Custom labels set in ocx are not shown. See [ADR 0019](adr/0019-plan-tier-badges-and-agy-plan-files.md).
 - Usage results have summary, days (with a per-day per-model breakdown), models, providers, apps and accounts layers, and Quota keeps all of them. At every layer, the amount ocx reports is stored unchanged as the native amount. Quota computes supplements and actual spend separately. See [cost-estimates.md](cost-estimates.md).
 - Coverage equals the requests ocx has metered divided by total requests. Requests for which upstream reported no tokens count as 未上报 (Unreported). Requests that ocx estimated count as 估算 (Estimated).
 - Output speed uses `throughputOutputTokens` and `throughputDurationMs` from the summary. When a model row has only a speed, Quota divides the output tokens by the speed to derive the timed seconds, which then enter the weighting.
@@ -57,9 +58,24 @@ A separate personal launcher keeps extra Google accounts signed in to agy next t
 
 - Names must match `[a-z0-9][a-z0-9_-]{0,31}`. The name `main` is reserved for the primary. Discovery only checks with `lstat` that directories exist, and silently skips an account when `accounts`, `accounts/<name>`, `<name>/home`, `home/.gemini` or `home/.gemini/antigravity-cli` is a symbolic link.
 - In an extra account's `antigravity-cli` directory, Quota reads only the two history sources above, with the same read-only SQLite rules. Each open goes through the `ReadOnlySQLite` containment guard with that `antigravity-cli` directory as the containment directory, like the primary's `.gemini` folders, so a symlinked database or sidecar is rejected before SQLite opens it. The credential files next to them are never opened.
-- The pools of an extra account get the ids `agy-<name>:<group>` and the label `agy · <name>`. The primary keeps `agy:<group>`, so stars and plan multipliers saved before still apply.
+- The pools of an extra account get the ids `agy-<name>:<group>`. The primary keeps `agy:<group>`, so stars and plan multipliers saved before still apply. Error messages name an extra account `agy · <name>`.
 - History from all accounts merges into Antigravity. The primary is read first and extra accounts follow in name order. A conversation id that appears in more than one account counts once.
 - Extra accounts refresh together with the primary agy quota, with at most 4 agy processes at a time. A failing account shows its own read failure and keeps its cached values. Backoff starts only when every account fails.
+
+### agy plan files
+
+The same launcher records the plan and masked email of each agy account. Quota uses them to name the account, show its plan badge and weight its Gemini quota. See [ADR 0019](adr/0019-plan-tier-badges-and-agy-plan-files.md).
+
+| Purpose | Source |
+| --- | --- |
+| Plan and masked email of the primary | `~/.agy-accounts/state/plans/main.json` |
+| Plan and masked email of an extra account | `~/.agy-accounts/state/plans/<name>.json` for each discovered account |
+
+- Each file is one JSON object with exactly `account`, `plan`, `maskedEmail` and `capturedAt`. `maskedEmail` holds only the first character of the email's local part, `***` and its last character. It never contains `@` or the domain.
+- Only `AgyPlanFile` reads these files. It checks `state`, `plans` and the file one level at a time with `fstatat` and `AT_SYMLINK_NOFOLLOW`, then opens each read-only with `openat` and `O_NOFOLLOW`. A symbolic link at any level is rejected. Files over 4 KB, files that are not regular and files with any other key or an invalid field are ignored.
+- `plan` has at most 64 characters. `maskedEmail` must match `^[^@\s*]{1}\*\*\*[^@\s*]?$`. Both pass through `TextSanitizer`.
+- The files are read again on every agy quota refresh. A missing or invalid file means an unknown plan. The account is then named `agy` for the primary or by its account name, and its Gemini pool counts as 1.
+- Gemini pools count as 20 for `Google AI Ultra` or `Ultra`, and 1 for `Google AI Pro`, `Pro`, `Free`, `Antigravity Starter Quota` and unknown plans. Letter case does not matter. Claude and GPT pools always count as 1. Multipliers set in settings still win.
 
 ## Native Codex
 

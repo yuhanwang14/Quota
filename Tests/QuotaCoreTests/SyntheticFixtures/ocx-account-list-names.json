@@ -1,0 +1,72 @@
+{
+  "accounts": [
+    {
+      "provider": "openai",
+      "type": "codex",
+      "id": "__main__",
+      "slotKind": "native-main",
+      "label": "HPro",
+      "email": "zoe.one1@example.com",
+      "plan": "pro",
+      "active": true,
+      "quota": { "weeklyPercent": 20 }
+    },
+    {
+      "provider": "openai",
+      "type": "codex",
+      "id": "pool-7f3a9c1e",
+      "slotKind": "pool",
+      "label": "prolite",
+      "email": "zara.q1@example.org",
+      "plan": "prolite",
+      "active": false,
+      "quota": { "weeklyPercent": 35 }
+    },
+    {
+      "provider": "openai",
+      "type": "codex",
+      "id": "pool-b81d4e20",
+      "slotKind": "pool",
+      "label": "Team A",
+      "email": "tm@example.com",
+      "plan": "team",
+      "active": false,
+      "quota": { "weeklyPercent": 50 }
+    },
+    {
+      "provider": "anthropic",
+      "type": "oauth",
+      "id": "0000000000000000000000000000000a",
+      "label": "c***9@example.com",
+      "plan": "max_20x",
+      "active": true,
+      "quota": { "fiveHourPercent": 10, "weeklyPercent": 30 }
+    },
+    {
+      "provider": "anthropic2",
+      "type": "oauth",
+      "id": "0000000000000000000000000000000b",
+      "label": "WorkClaude",
+      "plan": "team_premium",
+      "active": true,
+      "quota": { "fiveHourPercent": 40 }
+    },
+    {
+      "provider": "cursor",
+      "type": "oauth",
+      "id": "0000000000000000000000000000000c",
+      "label": "Account 1",
+      "active": true,
+      "quota": { "monthlyPercent": 60 }
+    },
+    {
+      "provider": "deepseek",
+      "type": "api-key",
+      "id": "0000000000000000000000000000000d",
+      "label": "sk-0****0000",
+      "masked": "sk-0****0000",
+      "active": true,
+      "quota": { "customWindows": [{ "label": "Prepaid balance ($3.00)", "percent": 0 }] }
+    }
+  ]
+}

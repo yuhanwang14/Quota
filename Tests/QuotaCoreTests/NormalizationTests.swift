@@ -14,8 +14,8 @@ struct NormalizationTests {
         let codexMain = try #require(accounts.first { $0.id == "ocx:openai:__main__" })
         #expect(codexMain.accountKind == .codexNative)
         #expect(codexMain.slotTag == "原生")
-        #expect(codexMain.displayName == "prolite")
-        #expect(codexMain.disambiguator == "a***1")
+        #expect(codexMain.displayName == "a***1")
+        #expect(codexMain.disambiguator == nil)
         #expect(codexMain.autoSwitchUsedThreshold == 0.80)
         #expect(codexMain.upstreamUpdatedAt == nil)
         #expect(codexMain.primaryWindows.count == 1)
@@ -27,13 +27,13 @@ struct NormalizationTests {
         #expect(codexDemoPool.accountKind == .codexPool)
         #expect(codexDemoPool.slotTag == "池")
         #expect(codexDemoPool.isActive == true)
-        #expect(codexDemoPool.displayName == "DemoPool")
+        #expect(codexDemoPool.displayName == "b***2")
         #expect(codexDemoPool.disambiguator == nil)
         #expect(abs((codexDemoPool.bottleneckRemainingFraction ?? 0) - 0.85) < 1e-9)
 
         let codexPoolProlite = try #require(accounts.first { $0.id == "ocx:openai:chatgpt-2" })
-        #expect(codexPoolProlite.displayName == "prolite")
-        #expect(codexPoolProlite.disambiguator == "c***3")
+        #expect(codexPoolProlite.displayName == "c***3")
+        #expect(codexPoolProlite.disambiguator == nil)
         #expect(codexPoolProlite.slotTag == "池")
 
         let anthropic1 = try #require(accounts.first { $0.provider == .anthropic })
@@ -153,7 +153,8 @@ struct NormalizationTests {
         #expect(accounts.count == 2)
 
         let gemini = try #require(accounts.first { $0.id == "agy:Gemini Models" })
-        #expect(gemini.displayName == "Gemini")
+        #expect(gemini.displayName == "agy")
+        #expect(gemini.disambiguator == "Gemini")
         #expect(gemini.primaryWindows.count == 2)
         let gemini5h = gemini.primaryWindows[0]
         let geminiWeekly = gemini.primaryWindows[1]
@@ -165,7 +166,8 @@ struct NormalizationTests {
         #expect(geminiWeekly.resetAt != nil)
 
         let claudeGpt = try #require(accounts.first { $0.id == "agy:Claude and GPT models" })
-        #expect(claudeGpt.displayName == "Claude 与 GPT")
+        #expect(claudeGpt.displayName == "agy")
+        #expect(claudeGpt.disambiguator == "Claude 与 GPT")
         let cg5h = try #require(claudeGpt.primaryWindows.first { $0.kind == .fiveHour })
         let cgWeekly = try #require(claudeGpt.primaryWindows.first { $0.kind == .weekly })
         if case .disabled = cg5h.metric {
@@ -259,7 +261,7 @@ struct NormalizationTests {
         #expect(accounts.count == 1)
         let acct = accounts[0]
         #expect(!acct.id.contains("@"))
-        #expect(acct.displayName == "[已隐藏]")
+        #expect(acct.displayName == "OpenAI")
         #expect(acct.plan == "[已隐藏]")
         #expect(acct.health == .error("error for b***b using [已隐藏]"))
         #expect(acct.upstreamUpdatedAt == nil)

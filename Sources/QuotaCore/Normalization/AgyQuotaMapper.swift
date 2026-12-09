@@ -1,6 +1,46 @@
 import Foundation
 
+public struct AgyAccountIdentity: Equatable, Sendable {
+    public static let primaryFallbackName = "agy"
+
+    public let name: String
+    public let plan: String?
+
+    public init(name: String, plan: String?) {
+        self.name = name
+        self.plan = plan
+    }
+
+    public static func fallbackName(forAccount account: String) -> String {
+        account == AgyAccountDiscovery.reservedPrimaryName ? primaryFallbackName : TextSanitizer.sanitizeField(account)
+    }
+
+    public static func resolve(accounts: [String], planRecord: (String) -> AgyPlanRecord?) -> [String: AgyAccountIdentity] {
+        let entries = accounts.map { account in
+            let record = planRecord(account)
+            return (
+                account: account,
+                safeAccountName: TextSanitizer.sanitizeField(account),
+                name: record?.maskedEmail ?? fallbackName(forAccount: account),
+                plan: record?.plan
+            )
+        }
+        let nameCounts = entries.reduce(into: [String: Int]()) { counts, entry in
+            counts[entry.name, default: 0] += 1
+        }
+        return entries.reduce(into: [:]) { identities, entry in
+            let isDuplicate = nameCounts[entry.name, default: 0] > 1
+            identities[entry.account] = AgyAccountIdentity(
+                name: isDuplicate ? "\(entry.name) · \(entry.safeAccountName)" : entry.name,
+                plan: entry.plan
+            )
+        }
+    }
+}
+
 public enum AgyQuotaMapper {
+    private static let geminiGroupNames: Set<String> = ["gemini models", "gemini"]
+
     private struct RawResponse: Decodable {
         let status: String?
         let command: RawCommand?
@@ -51,11 +91,12 @@ public enum AgyQuotaMapper {
         }
 
         let accountIDPrefix = extraAccount.map { "agy-\(TextSanitizer.safeAccountIDComponent($0.name))" } ?? "agy"
+        let accountName = AgyAccountIdentity.fallbackName(forAccount: extraAccount?.name ?? AgyAccountDiscovery.reservedPrimaryName)
 
         return groups.map { group in
             let rawName = group.name ?? "Antigravity"
             let safeGroupID = TextSanitizer.safeAccountIDComponent(rawName)
-            let displayName = normalizedGroupDisplayName(rawName)
+            let poolName = normalizedGroupDisplayName(rawName)
             let buckets = group.buckets?.elements ?? []
 
             let windows: [QuotaWindow] = buckets.enumerated().map { idx, bucket in
@@ -90,8 +131,8 @@ public enum AgyQuotaMapper {
                 source: .agy,
                 provider: .antigravity,
                 accountKind: .modelGroup,
-                displayName: displayName,
-                disambiguator: extraAccount?.label,
+                displayName: accountName,
+                disambiguator: poolName,
                 slotTag: nil,
                 plan: nil,
                 isActive: true,
@@ -109,9 +150,42 @@ public enum AgyQuotaMapper {
         }
     }
 
+    public static func applying(_ identity: AgyAccountIdentity, to accounts: [QuotaAccount]) -> [QuotaAccount] {
+        accounts.map { account in
+            QuotaAccount(
+                id: account.id,
+                source: account.source,
+                provider: account.provider,
+                accountKind: account.accountKind,
+                displayName: identity.name,
+                disambiguator: account.disambiguator,
+                slotTag: account.slotTag,
+                plan: identity.plan,
+                isActive: account.isActive,
+                isPaused: account.isPaused,
+                needsReauth: account.needsReauth,
+                health: account.health,
+                priority: account.priority,
+                autoSwitchUsedThreshold: account.autoSwitchUsedThreshold,
+                quotaUnavailable: account.quotaUnavailable,
+                upstreamUpdatedAt: account.upstreamUpdatedAt,
+                primaryWindows: account.primaryWindows,
+                secondaryWindows: account.secondaryWindows,
+                detailNote: account.detailNote
+            )
+        }
+    }
+
+    public static func isGeminiPool(_ account: QuotaAccount) -> Bool {
+        guard account.source == .agy, let separator = account.id.firstIndex(of: ":") else {
+            return false
+        }
+        return geminiGroupNames.contains(account.id[account.id.index(after: separator)...].lowercased())
+    }
+
     private static func normalizedGroupDisplayName(_ rawName: String) -> String {
         let lower = rawName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if lower == "gemini models" || lower == "gemini" {
+        if geminiGroupNames.contains(lower) {
             return "Gemini"
         }
         if lower == "claude and gpt models" || lower == "claude & gpt" {
