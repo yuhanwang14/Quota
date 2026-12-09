@@ -1,7 +1,16 @@
 import Foundation
 
 public struct AgyHistoryReader: Sendable {
+    private struct SummaryRow {
+        let conversationID: String?
+        let stepCount: Int
+        let lastModifiedRaw: String?
+        let parentConversationID: String?
+        let workspaceURIsRaw: String?
+    }
+
     private let databasePath: String
+    private let accountDiscovery: AgyAccountDiscovery?
 
     public init(
         databasePath: String? = nil,
@@ -9,44 +18,51 @@ public struct AgyHistoryReader: Sendable {
     ) {
         if let databasePath {
             self.databasePath = databasePath
+            self.accountDiscovery = nil
         } else {
             self.databasePath = URL(fileURLWithPath: homeDirectory)
                 .appendingPathComponent(".gemini/antigravity-cli/conversation_summaries.db")
                 .path
+            self.accountDiscovery = AgyAccountDiscovery(homeDirectory: homeDirectory)
         }
     }
 
-    public func modificationDate() -> Date? {
-        ReadOnlySQLite.combinedModificationDate(atPath: databasePath)
+    public func historyFileStamp() -> HistoryFileStamp {
+        let extraAccounts = accountDiscovery?.extraAccounts() ?? []
+        let paths = [databasePath] + extraAccounts.map(\.summaryDatabasePath)
+        return HistoryFileStamp(
+            path: extraAccounts.isEmpty ? nil : extraAccounts.map(\.name).joined(separator: ","),
+            modificationDate: paths.compactMap { ReadOnlySQLite.combinedModificationDate(atPath: $0) }.max()
+        )
     }
 
     public var resolvedDatabasePath: String {
         databasePath
     }
 
+    public var resolvedDatabasePaths: [String] {
+        [databasePath] + (accountDiscovery?.extraAccounts().map(\.summaryDatabasePath) ?? [])
+    }
+
     public func readSummary() throws -> AntigravityArchiveSummary {
-        struct RawRow {
-            let stepCount: Int
-            let lastModifiedRaw: String?
-            let parentConversationID: String?
-            let workspaceURIsRaw: String?
+        let paths = resolvedDatabasePaths
+        var collectedRows: [SummaryRow] = []
+        var missingDatabaseCount = 0
+        for path in paths {
+            do {
+                collectedRows.append(contentsOf: try Self.readRows(atPath: path))
+            } catch SourceError.fileMissing {
+                missingDatabaseCount += 1
+            }
+        }
+        if missingDatabaseCount == paths.count {
+            throw SourceError.fileMissing
         }
 
-        let rows: [RawRow] = try ReadOnlySQLite.withConnection(atPath: databasePath) { db in
-            let cols = try db.tableColumns("conversation_summaries")
-            let workspaceExpr = cols.contains("workspace_uris") ? "workspace_uris" : "NULL"
-            let sql = """
-            SELECT step_count, last_modified_time, parent_conversation_id, \(workspaceExpr)
-            FROM conversation_summaries
-            """
-            return try db.queryRows(sql) { row in
-                RawRow(
-                    stepCount: SaturatingMath.clampedInt(from: row.int64(at: 0) ?? 0),
-                    lastModifiedRaw: row.text(at: 1),
-                    parentConversationID: row.text(at: 2),
-                    workspaceURIsRaw: row.text(at: 3)
-                )
-            }
+        var seenConversationIDs = Set<String>()
+        let rows = collectedRows.filter { row in
+            let conversationID = row.conversationID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return conversationID.isEmpty || seenConversationIDs.insert(conversationID).inserted
         }
 
         var totalConversations = 0
@@ -125,6 +141,28 @@ public struct AgyHistoryReader: Sendable {
             dailyByModifiedDate: dailyPoints,
             workspaces: workspaces
         )
+    }
+
+    private static func readRows(atPath path: String) throws -> [SummaryRow] {
+        let antigravityDirectory = (path as NSString).deletingLastPathComponent
+        return try ReadOnlySQLite.withConnection(atPath: path, expectedContainmentDirectory: antigravityDirectory) { db in
+            let cols = try db.tableColumns("conversation_summaries")
+            let conversationIDExpr = cols.contains("conversation_id") ? "conversation_id" : "NULL"
+            let workspaceExpr = cols.contains("workspace_uris") ? "workspace_uris" : "NULL"
+            let sql = """
+            SELECT \(conversationIDExpr), step_count, last_modified_time, parent_conversation_id, \(workspaceExpr)
+            FROM conversation_summaries
+            """
+            return try db.queryRows(sql) { row in
+                SummaryRow(
+                    conversationID: row.text(at: 0),
+                    stepCount: SaturatingMath.clampedInt(from: row.int64(at: 1) ?? 0),
+                    lastModifiedRaw: row.text(at: 2),
+                    parentConversationID: row.text(at: 3),
+                    workspaceURIsRaw: row.text(at: 4)
+                )
+            }
+        }
     }
 
     static func extractWorkspaceNames(from raw: String?) -> [String] {

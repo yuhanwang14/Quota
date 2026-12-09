@@ -29,9 +29,11 @@ Violating any of these rules is a severe defect. `scripts/audit-readonly.sh` che
   - `ocx account list --quota --json`, with `--refresh` appended when the user explicitly requests a deep refresh
   - `ocx usage --range <today|7d|30d|all> [--surface <all|codex|claude|grok>] --json`
   - `agy usage --json`
+  - `agy usage --json` for each extra agy account found by `AgyAccountDiscovery`, with `HOME=<account home>` and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` added to the usual subprocess environment. The account home is `~/.agy-accounts/accounts/<name>/home`.
   - `/bin/zsh -lic 'command -v ocx; command -v agy'` during path discovery
   - `zstd -dc`, called only from the fixed launch function in `CodexRolloutReader`. Its standard input is a rollout file descriptor that is already open and validated. zstd is probed statically, and only in /opt/homebrew/bin, /usr/local/bin and /usr/bin.
 - Do not read `~/.opencodex/admin-api-token`, `runtime-port.json`, `auth.json`, `local-credentials.json` or any auth, credential or token file.
+- In an extra agy account's `.gemini/antigravity-cli`, read only `conversation_summaries.db` and `conversations/*.db`. Discovery of `~/.agy-accounts` only checks that directories exist.
 - Always open SQLite with `SQLITE_OPEN_READONLY`. The code contains no write statements and never copies database files. `immutable=1` is used only when a normal read-only open fails on a WAL database that was closed cleanly. In that case the inode, size and modification time are checked before and after the read. The implementation is in `ReadOnlySQLite`.
 - In Cursor's state.vscdb, query only keys in `cursorDiskKV` that start with `composerData:`.
 - Only `CodexRolloutReader` reads `~/.codex/sessions` and `~/.codex/archived_sessions`. It locates files through the threads table in `state_*.sqlite` and opens them level by level with `openat` from a root directory descriptor. It parses only the token metadata in `session_meta`, `turn_context` and `event_msg/token_count` lines. Conversation content, cwd and instruction text are never read, cached or displayed.

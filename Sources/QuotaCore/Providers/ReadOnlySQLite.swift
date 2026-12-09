@@ -307,8 +307,7 @@ public enum ReadOnlySQLite {
         let cleanPath = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
         let requiredPrefix = cleanRoot == "/" ? "/" : cleanRoot + "/"
         guard pathReal == cleanPath,
-              pathReal.hasPrefix(requiredPrefix),
-              (pathReal as NSString).deletingLastPathComponent == cleanRoot else {
+              pathReal.hasPrefix(requiredPrefix) else {
             throw SourceError.databaseOpenFailed(summary: "path escapes containment root")
         }
 
@@ -358,10 +357,8 @@ public enum ReadOnlySQLite {
             guard let base = buf.baseAddress else { return "" }
             return String(cString: base)
         }
-        let parentDir = (resolvedPath as NSString).deletingLastPathComponent
         guard resolvedPath == pathReal,
-              resolvedPath.hasPrefix(requiredPrefix),
-              parentDir == cleanRoot else {
+              resolvedPath.hasPrefix(requiredPrefix) else {
             Darwin.close(fd)
             throw SourceError.databaseOpenFailed(summary: "path escapes containment root")
         }

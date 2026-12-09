@@ -73,6 +73,9 @@ public struct SnapshotCacheStore: Sendable {
                 let migratedAll = migratingUsageState(decoded.ocxUsageAll, forceAll: false, reapplyPricing: ocxReapplyPricing, clearFetchedAt: ocxClearFetchedAt)
                 let sanitizedOcxAccounts = decoded.ocxAccounts.mapValue { accounts in accounts.map { $0.sanitized() } }
                 let sanitizedAgyAccounts = decoded.agyAccounts.mapValue { accounts in accounts.map { $0.sanitized() } }
+                let sanitizedAgyExtraAccounts = decoded.agyExtraAccounts.mapValues { state in
+                    state.mapValue { accounts in accounts.map { $0.sanitized() } }
+                }
                 let sanitizedCodex = decoded.codexHistory.mapValue { $0.sanitized() }
                 let sanitizedClaude = claudeReapplyPricing
                     ? migratingClaudeState(decoded.claudeHistory, clearFetchedAt: claudeClearFetchedAt).mapValue { $0.sanitized() }
@@ -106,6 +109,7 @@ public struct SnapshotCacheStore: Sendable {
                     savedAt: decoded.savedAt,
                     ocxAccounts: sanitizedOcxAccounts,
                     agyAccounts: sanitizedAgyAccounts,
+                    agyExtraAccounts: sanitizedAgyExtraAccounts,
                     ocxUsageToday: migratedToday,
                     ocxUsage7d: migrated7d,
                     ocxUsage30d: migrated30d,

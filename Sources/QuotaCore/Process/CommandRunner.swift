@@ -12,12 +12,13 @@ public enum WhitelistedInvocation: Sendable {
     case ocxAccountList(refresh: Bool)
     case ocxUsage(range: UsageRange, surface: UsageSurface)
     case agyUsage
+    case agyAccountUsage(AgyExtraAccount)
 
     public var tool: ManagedTool {
         switch self {
         case .ocxAccountList, .ocxUsage:
             return .ocx
-        case .agyUsage:
+        case .agyUsage, .agyAccountUsage:
             return .agy
         }
     }
@@ -32,8 +33,17 @@ public enum WhitelistedInvocation: Sendable {
             return args
         case .ocxUsage(let range, let surface):
             return ["usage", "--range", range.rawValue, "--surface", surface.rawValue, "--json"]
-        case .agyUsage:
+        case .agyUsage, .agyAccountUsage:
             return ["usage", "--json"]
+        }
+    }
+
+    public var environmentOverrides: [String: String] {
+        switch self {
+        case .ocxAccountList, .ocxUsage, .agyUsage:
+            return [:]
+        case .agyAccountUsage(let account):
+            return ["HOME": account.homeDirectory, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1"]
         }
     }
 
@@ -43,7 +53,7 @@ public enum WhitelistedInvocation: Sendable {
             return refresh ? 20 : 8
         case .ocxUsage:
             return 8
-        case .agyUsage:
+        case .agyUsage, .agyAccountUsage:
             return 12
         }
     }
@@ -601,7 +611,7 @@ public actor CommandRunner {
         guard let validatedPath = ToolLocator.validateExecutablePath(path, for: invocation.tool) else {
             throw SourceError.binaryNotFound(tool: invocation.tool.rawValue)
         }
-        let env = Self.buildEnvironment(forExecutablePath: validatedPath)
+        let env = Self.buildEnvironment(forExecutablePath: validatedPath, invocation: invocation)
         let output = try await ProcessExecutor.run(
             executablePath: validatedPath,
             arguments: invocation.arguments,
@@ -644,6 +654,11 @@ public actor CommandRunner {
         case .agy: return customAgyPath
         default: return nil
         }
+    }
+
+    public static func buildEnvironment(forExecutablePath executablePath: String, invocation: WhitelistedInvocation) -> [String: String] {
+        buildEnvironment(forExecutablePath: executablePath)
+            .merging(invocation.environmentOverrides) { _, override in override }
     }
 
     public static func buildEnvironment(forExecutablePath executablePath: String) -> [String: String] {

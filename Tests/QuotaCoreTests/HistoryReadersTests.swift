@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SQLite3
 import Testing
@@ -8,6 +9,10 @@ struct HistoryReadersTests {
     private func createTempDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("quota-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let resolvedPtr = realpath(dir.path, nil) {
+            defer { free(resolvedPtr) }
+            return URL(fileURLWithPath: String(cString: resolvedPtr), isDirectory: true)
+        }
         return dir
     }
 
@@ -589,5 +594,121 @@ struct HistoryReadersTests {
         #expect(migrated2.claudeHistory.fetchedAt == nil)
         #expect(migrated2.historyFileStamps["claudeHistory"] == nil)
         #expect(abs((migrated2.claudeHistory.value?.estimatedCostUsd ?? 0) - (decoded.estimatedCostUsd ?? 0)) < 1e-6)
+    }
+
+    @Test("agy conversation summaries merge extra accounts and count a shared conversation id once")
+    func agyHistoryMergesExtraAccounts() throws {
+        let home = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let schema = """
+        CREATE TABLE conversation_summaries (
+            conversation_id TEXT PRIMARY KEY,
+            step_count INTEGER NOT NULL DEFAULT 0,
+            last_modified_time TEXT NOT NULL,
+            parent_conversation_id TEXT NOT NULL DEFAULT '',
+            workspace_uris TEXT NOT NULL DEFAULT '[]'
+        );
+        """
+
+        let primaryDir = home.appendingPathComponent(".gemini/antigravity-cli")
+        try FileManager.default.createDirectory(at: primaryDir, withIntermediateDirectories: true)
+        let primaryDB = primaryDir.appendingPathComponent("conversation_summaries.db").path
+        try executeSQL(primaryDB, statements: [
+            schema,
+            "INSERT INTO conversation_summaries VALUES ('p1', 10, '2026-11-23T10:00:00Z', '', '[\"file:///Users/demo/Quota\"]');",
+            "INSERT INTO conversation_summaries VALUES ('shared', 5, '2026-11-24T10:00:00Z', '', '[\"file:///Users/demo/Quota\"]');"
+        ])
+
+        let accountsDir = home.appendingPathComponent(".agy-accounts/accounts")
+        let workDir = accountsDir.appendingPathComponent("work/home/.gemini/antigravity-cli")
+        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+        try executeSQL(workDir.appendingPathComponent("conversation_summaries.db").path, statements: [
+            schema,
+            "INSERT INTO conversation_summaries VALUES ('w1', 7, '2026-11-25T10:00:00Z', '', '[\"file:///Users/demo/Side\"]');",
+            "INSERT INTO conversation_summaries VALUES ('w2', 2, '2026-11-25T11:00:00Z', 'w1', '[]');",
+            "INSERT INTO conversation_summaries VALUES ('shared', 5, '2026-11-24T10:00:00Z', '', '[\"file:///Users/demo/Quota\"]');"
+        ])
+        try FileManager.default.createDirectory(
+            at: accountsDir.appendingPathComponent("empty/home/.gemini/antigravity-cli"),
+            withIntermediateDirectories: true
+        )
+
+        let reader = AgyHistoryReader(homeDirectory: home.path)
+        #expect(reader.resolvedDatabasePaths.count == 3)
+        let summary = try reader.readSummary()
+        #expect(summary.totalConversations == 4)
+        #expect(summary.topLevelConversations == 3)
+        #expect(summary.subagentConversations == 1)
+        #expect(summary.totalSteps == 24)
+        #expect(summary.span == DateSpan(start: "2026-11-23", end: "2026-11-25"))
+        let quotaWorkspace = try #require(summary.workspaces.first { $0.workspaceName == "Quota" })
+        #expect(quotaWorkspace.conversationCount == 2)
+        #expect(summary.workspaces.contains { $0.workspaceName == "Side" })
+
+        let stamp = reader.historyFileStamp()
+        #expect(stamp.path == "empty,work")
+        #expect(stamp.modificationDate != nil)
+
+        let primaryOnly = try AgyHistoryReader(databasePath: primaryDB).readSummary()
+        #expect(primaryOnly.totalConversations == 2)
+        #expect(AgyHistoryReader(databasePath: primaryDB).historyFileStamp().path == nil)
+
+        try FileManager.default.removeItem(atPath: primaryDB)
+        let extraOnly = try reader.readSummary()
+        #expect(extraOnly.totalConversations == 3)
+
+        try FileManager.default.removeItem(at: accountsDir)
+        #expect(throws: SourceError.fileMissing) {
+            _ = try reader.readSummary()
+        }
+    }
+
+    @Test("agy summary databases symlinked outside antigravity-cli are rejected before SQLite opens them")
+    func agySummarySymlinksAreRejected() throws {
+        let home = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let outsideDir = home.appendingPathComponent("outside")
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        let outsideDB = outsideDir.appendingPathComponent("conversation_summaries.db")
+        try executeSQL(outsideDB.path, statements: [
+            """
+            CREATE TABLE conversation_summaries (
+                conversation_id TEXT PRIMARY KEY,
+                step_count INTEGER NOT NULL DEFAULT 0,
+                last_modified_time TEXT NOT NULL,
+                parent_conversation_id TEXT NOT NULL DEFAULT ''
+            );
+            """,
+            "INSERT INTO conversation_summaries VALUES ('outside', 9, '2026-11-23T10:00:00Z', '');"
+        ])
+        let reader = AgyHistoryReader(homeDirectory: home.path)
+
+        let workDir = home.appendingPathComponent(".agy-accounts/accounts/work/home/.gemini/antigravity-cli")
+        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+        let workLink = workDir.appendingPathComponent("conversation_summaries.db")
+        try FileManager.default.createSymbolicLink(at: workLink, withDestinationURL: outsideDB)
+        #expect(throws: SourceError.databaseOpenFailed(summary: "symlink or non-regular file rejected")) {
+            _ = try reader.readSummary()
+        }
+        try FileManager.default.removeItem(at: workLink)
+
+        let primaryDir = home.appendingPathComponent(".gemini/antigravity-cli")
+        try FileManager.default.createDirectory(at: primaryDir, withIntermediateDirectories: true)
+        let primaryDB = primaryDir.appendingPathComponent("conversation_summaries.db")
+        try FileManager.default.createSymbolicLink(at: primaryDB, withDestinationURL: outsideDB)
+        #expect(throws: SourceError.databaseOpenFailed(summary: "symlink or non-regular file rejected")) {
+            _ = try reader.readSummary()
+        }
+        try FileManager.default.removeItem(at: primaryDB)
+
+        try FileManager.default.copyItem(at: outsideDB, to: primaryDB)
+        #expect(try reader.readSummary().totalConversations == 1)
+        try FileManager.default.createSymbolicLink(
+            at: primaryDir.appendingPathComponent("conversation_summaries.db-wal"),
+            withDestinationURL: outsideDir.appendingPathComponent("outside.db-wal")
+        )
+        #expect(throws: SourceError.databaseOpenFailed(summary: "symlink sidecar rejected")) {
+            _ = try reader.readSummary()
+        }
     }
 }

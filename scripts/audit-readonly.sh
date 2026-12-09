@@ -81,6 +81,92 @@ else
     echo "PASS [process execution restricted to CommandRunner, ToolLocator, CodexRolloutReader]"
 fi
 
+COMMAND_RUNNER_FILE="$SEARCH_DIR/QuotaCore/Process/CommandRunner.swift"
+
+extract_block() {
+    local header="$1"
+    local closing="$2"
+    awk -v header="$header" -v closing="$closing" '
+        $0 == header { in_block=1 }
+        in_block { print }
+        in_block && $0 == closing { exit }
+    ' "$COMMAND_RUNNER_FILE"
+}
+
+check_exact_text() {
+    local label="$1"
+    local expected="$2"
+    local actual="$3"
+    if [[ "$actual" == "$expected" ]]; then
+        echo "PASS [$label]"
+    else
+        echo "FAIL [$label]:"
+        diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") || true
+        FAILED=1
+    fi
+}
+
+EXPECTED_INVOCATION_CASES="$(cat <<'EOF'
+    case ocxAccountList(refresh: Bool)
+    case ocxUsage(range: UsageRange, surface: UsageSurface)
+    case agyUsage
+    case agyAccountUsage(AgyExtraAccount)
+EOF
+)"
+ACTUAL_INVOCATION_CASES="$(extract_block "public enum WhitelistedInvocation: Sendable {" "}" | grep -E '^    case ' || true)"
+check_exact_text "subprocess allow-list: invocation cases" "$EXPECTED_INVOCATION_CASES" "$ACTUAL_INVOCATION_CASES"
+
+EXPECTED_ARGUMENTS_BLOCK="$(cat <<'EOF'
+    public var arguments: [String] {
+        switch self {
+        case .ocxAccountList(let refresh):
+            var args = ["account", "list", "--quota", "--json"]
+            if refresh {
+                args.append("--refresh")
+            }
+            return args
+        case .ocxUsage(let range, let surface):
+            return ["usage", "--range", range.rawValue, "--surface", surface.rawValue, "--json"]
+        case .agyUsage, .agyAccountUsage:
+            return ["usage", "--json"]
+        }
+    }
+EOF
+)"
+check_exact_text "subprocess allow-list: hard-coded arguments" "$EXPECTED_ARGUMENTS_BLOCK" "$(extract_block "    public var arguments: [String] {" "    }")"
+
+EXPECTED_ENVIRONMENT_BLOCK="$(cat <<'EOF'
+    public var environmentOverrides: [String: String] {
+        switch self {
+        case .ocxAccountList, .ocxUsage, .agyUsage:
+            return [:]
+        case .agyAccountUsage(let account):
+            return ["HOME": account.homeDirectory, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1"]
+        }
+    }
+EOF
+)"
+check_exact_text "subprocess allow-list: environment overrides" "$EXPECTED_ENVIRONMENT_BLOCK" "$(extract_block "    public var environmentOverrides: [String: String] {" "    }")"
+
+RUNNER_SPAWN_CALLS="$(grep -cE -- "ProcessExecutor\.run\(" "$COMMAND_RUNNER_FILE" || true)"
+RUNNER_ARGUMENT_SOURCE="$(grep -cE -- "^[[:space:]]+arguments: invocation\.arguments,$" "$COMMAND_RUNNER_FILE" || true)"
+RUNNER_ENVIRONMENT_SOURCE="$(grep -cE -- "let env = Self\.buildEnvironment\(forExecutablePath: validatedPath, invocation: invocation\)$" "$COMMAND_RUNNER_FILE" || true)"
+if [[ "$RUNNER_SPAWN_CALLS" -eq 1 && "$RUNNER_ARGUMENT_SOURCE" -eq 1 && "$RUNNER_ENVIRONMENT_SOURCE" -eq 1 ]]; then
+    echo "PASS [CommandRunner spawns only allow-listed arguments and environment]"
+else
+    echo "FAIL [CommandRunner spawn verification failed: calls=$RUNNER_SPAWN_CALLS arguments=$RUNNER_ARGUMENT_SOURCE environment=$RUNNER_ENVIRONMENT_SOURCE]"
+    FAILED=1
+fi
+
+TOKEN_STORAGE_OUTSIDE="$(grep -rnE -- "AGY_CLI_FORCE_FILE_TOKEN_STORAGE" "$SEARCH_DIR" | grep -v "^$COMMAND_RUNNER_FILE:" || true)"
+if [[ -n "$TOKEN_STORAGE_OUTSIDE" ]]; then
+    echo "FAIL [AGY_CLI_FORCE_FILE_TOKEN_STORAGE outside CommandRunner.swift]:"
+    echo "$TOKEN_STORAGE_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [AGY_CLI_FORCE_FILE_TOKEN_STORAGE restricted to CommandRunner.swift]"
+fi
+
 READER_FILE="$SEARCH_DIR/QuotaCore/Providers/CodexRolloutReader.swift"
 if [[ -f "$READER_FILE" ]]; then
     SPAWN_COUNT="$(grep -cE -- "posix_spawn\(" "$READER_FILE" || true)"

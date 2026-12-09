@@ -44,6 +44,23 @@ Speed equals the step's output tokens divided by the time from creation to gener
 
 When a conversation database in WAL mode has been closed cleanly, a normal read-only open fails. Only then is it opened with `immutable=1`. The file identity is checked before and after the read, and the result is discarded if anything changed.
 
+### Extra agy accounts
+
+A separate personal launcher keeps extra Google accounts signed in to agy next to the primary account. The primary account uses the real home and its login in the macOS keychain. Each extra account `<name>` has its own home at `~/.agy-accounts/accounts/<name>/home`. See [ADR 0018](adr/0018-multiple-agy-accounts.md).
+
+| Purpose | Source |
+| --- | --- |
+| Discovery | Directories `~/.agy-accounts/accounts/*/home` whose home contains `.gemini/antigravity-cli` |
+| Quota | `agy usage --json` with `HOME=<account home>` and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` added to the usual subprocess environment |
+| Conversations and workspaces | `<account home>/.gemini/antigravity-cli/conversation_summaries.db` |
+| Per-step tokens | `<account home>/.gemini/antigravity-cli/conversations/*.db` |
+
+- Names must match `[a-z0-9][a-z0-9_-]{0,31}`. The name `main` is reserved for the primary. Discovery only checks with `lstat` that directories exist, and silently skips an account when `accounts`, `accounts/<name>`, `<name>/home`, `home/.gemini` or `home/.gemini/antigravity-cli` is a symbolic link.
+- In an extra account's `antigravity-cli` directory, Quota reads only the two history sources above, with the same read-only SQLite rules. Each open goes through the `ReadOnlySQLite` containment guard with that `antigravity-cli` directory as the containment directory, like the primary's `.gemini` folders, so a symlinked database or sidecar is rejected before SQLite opens it. The credential files next to them are never opened.
+- The pools of an extra account get the ids `agy-<name>:<group>` and the label `agy · <name>`. The primary keeps `agy:<group>`, so stars and plan multipliers saved before still apply.
+- History from all accounts merges into Antigravity. The primary is read first and extra accounts follow in name order. A conversation id that appears in more than one account counts once.
+- Extra accounts refresh together with the primary agy quota, with at most 4 agy processes at a time. A failing account shows its own read failure and keeps its cached values. Backoff starts only when every account fails.
+
 ## Native Codex
 
 Codex usage from before Codex was connected to ocx exists only in local logs.

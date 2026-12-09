@@ -617,4 +617,7 @@ private actor StubAllRangeOcxClient: OcxDataClient {
 
 private actor StubAgyClient: AgyDataClient {
     func fetchAccounts() async throws -> [QuotaAccount] { [] }
+    func fetchAccounts(for extraAccount: AgyExtraAccount) async throws -> [QuotaAccount] {
+        throw SourceError.binaryNotFound(tool: "agy")
+    }
 }

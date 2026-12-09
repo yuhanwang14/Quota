@@ -57,6 +57,8 @@
 | Claude Code | 经 ocx 显示 | `~/.claude/stats-cache.json` |
 | Grok Build (Cursor) | 经 ocx 显示 | Cursor 本地库的 Composer 记录数，没有 token 数据 |
 
+独立启动器在 `~/.agy-accounts` 下保持登录的其他 agy 账号会作为单独的 Antigravity 账号列出，历史记录并入 Antigravity。
+
 每个来源读哪些字段、怎么去重、怎么避免和其他来源重复计算，见 [docs/data-sources.md](docs/data-sources.md)（英文）。
 
 ## 费用估算

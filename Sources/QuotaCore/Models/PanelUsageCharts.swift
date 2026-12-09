@@ -699,7 +699,7 @@ public enum PanelUsageStatusHelper {
     ) -> Bool {
         switch tab {
         case .quota:
-            return snapshot.ocxAccounts.isRefreshing || snapshot.agyAccounts.isRefreshing
+            return snapshot.ocxAccounts.isRefreshing || snapshot.mergedAgyAccounts.isRefreshing
         case .usage:
             let baseRefreshing = snapshot.usageState(for: range).isRefreshing
                 || snapshot.agyTokenHistory.isRefreshing
@@ -724,6 +724,11 @@ public enum PanelUsageStatusHelper {
         }
         if let e = snapshot.agyAccounts.lastError {
             errors.append("Antigravity 额度：\(e.shortChineseDescription)")
+        }
+        for (name, state) in snapshot.agyExtraAccounts.sorted(by: { $0.key < $1.key }) {
+            if let e = state.lastError {
+                errors.append("\(AgyExtraAccount.label(forName: name)) 额度：\(e.shortChineseDescription)")
+            }
         }
         if let e = snapshot.ocxUsageToday.lastError {
             errors.append("今日用量：\(e.shortChineseDescription)")

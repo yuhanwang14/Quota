@@ -52,6 +52,7 @@ public struct SourceRetryInfo: Equatable, Sendable {
 public struct CoordinatorSnapshot: Equatable, Sendable {
     public var ocxAccounts: SourceFetchState<[QuotaAccount]>
     public var agyAccounts: SourceFetchState<[QuotaAccount]>
+    public var agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>]
     public var ocxUsageToday: SourceFetchState<UsageReport>
     public var ocxUsage7d: SourceFetchState<UsageReport>
     public var ocxUsage30d: SourceFetchState<UsageReport>
@@ -74,6 +75,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         agyAccounts: SourceFetchState<[QuotaAccount]> = SourceFetchState(
             staleAfterSeconds: CoordinatorSnapshot.accountStaleAfter(for: UserPreferences.defaultAgyPollIntervalSeconds)
         ),
+        agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>] = [:],
         ocxUsageToday: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 300),
         ocxUsage7d: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 600),
         ocxUsage30d: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 600),
@@ -91,6 +93,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     ) {
         self.ocxAccounts = ocxAccounts
         self.agyAccounts = agyAccounts
+        self.agyExtraAccounts = agyExtraAccounts
         self.ocxUsageToday = ocxUsageToday
         self.ocxUsage7d = ocxUsage7d
         self.ocxUsage30d = ocxUsage30d
@@ -124,6 +127,9 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         guard let cached else { return snapshot }
         snapshot.ocxAccounts = clearingRefreshing(cached.ocxAccounts, staleAfterSeconds: snapshot.ocxAccounts.staleAfterSeconds)
         snapshot.agyAccounts = clearingRefreshing(cached.agyAccounts, staleAfterSeconds: snapshot.agyAccounts.staleAfterSeconds)
+        snapshot.agyExtraAccounts = cached.agyExtraAccounts.mapValues {
+            clearingRefreshing($0, staleAfterSeconds: snapshot.agyAccounts.staleAfterSeconds)
+        }
         snapshot.ocxUsageToday = clearingRefreshing(cached.ocxUsageToday)
         snapshot.ocxUsage7d = clearingRefreshing(cached.ocxUsage7d)
         snapshot.ocxUsage30d = clearingRefreshing(cached.ocxUsage30d)
@@ -230,9 +236,28 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     public func focusStatus(preferences: UserPreferences) -> FocusStatus {
         FocusAggregator.evaluate(
             ocxState: ocxAccounts,
-            agyState: agyAccounts,
+            agyState: mergedAgyAccounts,
             preferences: preferences
         )
+    }
+
+    public var agyQuotaStates: [SourceFetchState<[QuotaAccount]>] {
+        [agyAccounts] + agyExtraAccounts.sorted { $0.key < $1.key }.map(\.value)
+    }
+
+    public var allQuotaAccounts: [QuotaAccount] {
+        (ocxAccounts.value ?? []) + agyQuotaStates.flatMap { $0.value ?? [] }
+    }
+
+    public var mergedAgyAccounts: SourceFetchState<[QuotaAccount]> {
+        let states = agyQuotaStates
+        let statesWithAccounts = states.filter { $0.value != nil }
+        var merged = agyAccounts
+        merged.value = statesWithAccounts.isEmpty ? nil : statesWithAccounts.flatMap { $0.value ?? [] }
+        merged.lastError = statesWithAccounts.isEmpty ? agyAccounts.lastError : statesWithAccounts.compactMap(\.lastError).first
+        merged.fetchedAt = states.compactMap(\.fetchedAt).max()
+        merged.isRefreshing = states.contains { $0.isRefreshing }
+        return merged
     }
 
     public func deepProbeCooldownRemaining(now: Date = Date()) -> TimeInterval {
@@ -241,7 +266,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     }
 
     public var lastQuotaUpdatedAt: Date? {
-        [ocxAccounts.fetchedAt, agyAccounts.fetchedAt].compactMap { $0 }.max()
+        [ocxAccounts.fetchedAt, mergedAgyAccounts.fetchedAt].compactMap { $0 }.max()
     }
 }
 
@@ -346,6 +371,7 @@ public struct DumpSnapshotPayload: Equatable, Codable, Sendable {
     public let generatedAt: Date
     public let ocxAccounts: SourceFetchState<[QuotaAccount]>
     public let agyAccounts: SourceFetchState<[QuotaAccount]>
+    public let agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>]
     public let focusStatus: FocusStatus
     public let ocxUsageToday: SourceFetchState<UsageReport>
     public let costSummary: DumpCostSummaryPayload
@@ -356,16 +382,29 @@ public struct DumpSnapshotPayload: Equatable, Codable, Sendable {
 public actor RefreshCoordinator {
     public static let deepProbeCooldownSeconds: TimeInterval = 60
     public static let maxBackoffSeconds: TimeInterval = 15 * 60
+    static let maxConcurrentAgyQuotaQueries = 4
 
     private struct BackoffRecord: Equatable {
         var consecutiveFailures: Int
         var nextAllowedAttemptAt: Date?
     }
 
+    private enum AgyQuotaTarget: Sendable {
+        case primary
+        case extra(AgyExtraAccount)
+    }
+
+    private struct AgyQuotaOutcome: Sendable {
+        let target: AgyQuotaTarget
+        let result: Result<[QuotaAccount], SourceError>
+        let durationMs: Int
+    }
+
     private let toolLocator: ToolLocator
     private let commandRunner: CommandRunner
     private let ocxClient: any OcxDataClient
     private let agyClient: any AgyDataClient
+    private let agyAccountDiscovery: AgyAccountDiscovery
     private let codexReader: CodexHistoryReader
     private let codexRolloutReader: CodexRolloutReader
     private let claudeReader: ClaudeHistoryReader
@@ -414,6 +453,7 @@ public actor RefreshCoordinator {
         claudeReader: ClaudeHistoryReader = ClaudeHistoryReader(),
         agyHistoryReader: AgyHistoryReader = AgyHistoryReader(),
         agyTokenReader: AgyTokenHistoryReader = AgyTokenHistoryReader(),
+        agyAccountDiscovery: AgyAccountDiscovery = AgyAccountDiscovery(),
         cursorReader: CursorHistoryReader = CursorHistoryReader(),
         nowProvider: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -426,6 +466,7 @@ public actor RefreshCoordinator {
         self.commandRunner = runner
         self.ocxClient = OcxCLIClient(runner: runner)
         self.agyClient = AgyCLIClient(runner: runner)
+        self.agyAccountDiscovery = agyAccountDiscovery
         self.codexReader = codexReader
         self.codexRolloutReader = codexRolloutReader ?? CodexRolloutReader(
             databasePath: codexReader.configuredDatabasePath,
@@ -470,6 +511,7 @@ public actor RefreshCoordinator {
         claudeReader: ClaudeHistoryReader = ClaudeHistoryReader(),
         agyHistoryReader: AgyHistoryReader = AgyHistoryReader(),
         agyTokenReader: AgyTokenHistoryReader = AgyTokenHistoryReader(),
+        agyAccountDiscovery: AgyAccountDiscovery = AgyAccountDiscovery(),
         cursorReader: CursorHistoryReader = CursorHistoryReader(),
         cacheStore: SnapshotCacheStore = SnapshotCacheStore(),
         initialCache: AppSnapshotCache? = nil,
@@ -479,6 +521,7 @@ public actor RefreshCoordinator {
         self.commandRunner = commandRunner
         self.ocxClient = ocxClient
         self.agyClient = agyClient
+        self.agyAccountDiscovery = agyAccountDiscovery
         self.codexReader = codexReader
         self.codexRolloutReader = codexRolloutReader ?? CodexRolloutReader(
             databasePath: codexReader.configuredDatabasePath,
@@ -875,7 +918,7 @@ public actor RefreshCoordinator {
             launched.append(task)
         }
         if inFlightTasks[.agyAccounts] == nil,
-           isDue(key: .agyAccounts, state: snapshot.agyAccounts, interval: agyInterval, now: now),
+           isDue(key: .agyAccounts, state: snapshot.mergedAgyAccounts, interval: agyInterval, now: now),
            let task = launchAgyAccountsIfIdle() {
             launched.append(task)
         }
@@ -899,7 +942,7 @@ public actor RefreshCoordinator {
         )
         let needAgy = isDue(
             key: .agyAccounts,
-            state: snapshot.agyAccounts,
+            state: snapshot.mergedAgyAccounts,
             interval: preferences.agyPollIntervalSeconds,
             now: now
         )
@@ -1250,31 +1293,87 @@ public actor RefreshCoordinator {
 
     private func performAgyAccountsRefresh() async {
         await syncRunnerPathsIfNeeded()
+        let extraAccounts = agyAccountDiscovery.extraAccounts()
+        var extraStates: [String: SourceFetchState<[QuotaAccount]>] = [:]
+        for account in extraAccounts {
+            var state = snapshot.agyExtraAccounts[account.name] ?? SourceFetchState()
+            state.staleAfterSeconds = snapshot.agyAccounts.staleAfterSeconds
+            state.isRefreshing = true
+            extraStates[account.name] = state
+        }
+        snapshot.agyExtraAccounts = extraStates
         snapshot.agyAccounts.isRefreshing = true
         broadcast()
-        let started = DispatchTime.now().uptimeNanoseconds
-        do {
-            let accounts = try await agyClient.fetchAccounts()
-            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
-            snapshot.agyAccounts.value = accounts
-            snapshot.agyAccounts.fetchedAt = nowProvider()
-            snapshot.agyAccounts.lastError = nil
-            snapshot.agyAccounts.lastDurationMs = durationMs
+
+        let client = agyClient
+        var pendingTargets = ([AgyQuotaTarget.primary] + extraAccounts.map(AgyQuotaTarget.extra)).makeIterator()
+        var anyAccountSucceeded = false
+        await withTaskGroup(of: AgyQuotaOutcome.self) { group in
+            for _ in 0..<Self.maxConcurrentAgyQuotaQueries {
+                guard let target = pendingTargets.next() else { break }
+                group.addTask { await Self.fetchAgyQuota(for: target, client: client) }
+            }
+            while let outcome = await group.next() {
+                if case .success = outcome.result {
+                    anyAccountSucceeded = true
+                }
+                applyAgyQuotaOutcome(outcome)
+                broadcast()
+                if let target = pendingTargets.next() {
+                    group.addTask { await Self.fetchAgyQuota(for: target, client: client) }
+                }
+            }
+        }
+
+        if anyAccountSucceeded {
             recordSuccess(for: .agyAccounts)
-        } catch let err as SourceError {
-            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
-            snapshot.agyAccounts.lastError = err
-            snapshot.agyAccounts.lastDurationMs = durationMs
-            recordFailure(for: .agyAccounts)
-        } catch {
-            let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
-            snapshot.agyAccounts.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
-            snapshot.agyAccounts.lastDurationMs = durationMs
+        } else {
             recordFailure(for: .agyAccounts)
         }
-        snapshot.agyAccounts.isRefreshing = false
-        broadcast()
         persistSnapshot()
+    }
+
+    private static func fetchAgyQuota(for target: AgyQuotaTarget, client: any AgyDataClient) async -> AgyQuotaOutcome {
+        let started = DispatchTime.now().uptimeNanoseconds
+        let result: Result<[QuotaAccount], SourceError>
+        do {
+            switch target {
+            case .primary:
+                result = .success(try await client.fetchAccounts())
+            case .extra(let account):
+                result = .success(try await client.fetchAccounts(for: account))
+            }
+        } catch let err as SourceError {
+            result = .failure(err)
+        } catch {
+            result = .failure(.decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription)))
+        }
+        let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+        return AgyQuotaOutcome(target: target, result: result, durationMs: durationMs)
+    }
+
+    private func applyAgyQuotaOutcome(_ outcome: AgyQuotaOutcome) {
+        switch outcome.target {
+        case .primary:
+            snapshot.agyAccounts = applying(outcome, to: snapshot.agyAccounts)
+        case .extra(let account):
+            snapshot.agyExtraAccounts[account.name] = applying(outcome, to: snapshot.agyExtraAccounts[account.name] ?? SourceFetchState())
+        }
+    }
+
+    private func applying(_ outcome: AgyQuotaOutcome, to state: SourceFetchState<[QuotaAccount]>) -> SourceFetchState<[QuotaAccount]> {
+        var updated = state
+        switch outcome.result {
+        case .success(let accounts):
+            updated.value = accounts
+            updated.fetchedAt = nowProvider()
+            updated.lastError = nil
+        case .failure(let error):
+            updated.lastError = error
+        }
+        updated.lastDurationMs = outcome.durationMs
+        updated.isRefreshing = false
+        return updated
     }
 
     public func refreshOcxUsage(
@@ -1703,7 +1802,7 @@ public actor RefreshCoordinator {
     }
 
     private func refreshAgyHistory(force: Bool) async {
-        let currentStamp = HistoryFileStamp(path: nil, modificationDate: agyHistoryReader.modificationDate())
+        let currentStamp = agyHistoryReader.historyFileStamp()
         guard force || shouldReloadLocalHistory(key: .agyHistory, state: snapshot.agyHistory, currentStamp: currentStamp) else {
             return
         }
@@ -1984,6 +2083,7 @@ public actor RefreshCoordinator {
             generatedAt: now,
             ocxAccounts: snapshot.ocxAccounts,
             agyAccounts: snapshot.agyAccounts,
+            agyExtraAccounts: snapshot.agyExtraAccounts,
             focusStatus: snapshot.focusStatus(preferences: preferences),
             ocxUsageToday: snapshot.ocxUsageToday,
             costSummary: costSummary,
@@ -2316,6 +2416,7 @@ public actor RefreshCoordinator {
             savedAt: nowProvider(),
             ocxAccounts: clearingRefreshing(snapshot.ocxAccounts),
             agyAccounts: clearingRefreshing(snapshot.agyAccounts),
+            agyExtraAccounts: snapshot.agyExtraAccounts.mapValues { clearingRefreshing($0) },
             ocxUsageToday: clearingRefreshing(snapshot.ocxUsageToday),
             ocxUsage7d: clearingRefreshing(snapshot.ocxUsage7d),
             ocxUsage30d: clearingRefreshing(snapshot.ocxUsage30d),

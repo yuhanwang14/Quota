@@ -372,6 +372,7 @@ public struct AppSnapshotCache: Equatable, Codable, Sendable {
     public let savedAt: Date
     public let ocxAccounts: SourceFetchState<[QuotaAccount]>
     public let agyAccounts: SourceFetchState<[QuotaAccount]>
+    public let agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>]
     public let ocxUsageToday: SourceFetchState<UsageReport>
     public let ocxUsage7d: SourceFetchState<UsageReport>
     public let ocxUsage30d: SourceFetchState<UsageReport>
@@ -402,6 +403,7 @@ public struct AppSnapshotCache: Equatable, Codable, Sendable {
         savedAt: Date,
         ocxAccounts: SourceFetchState<[QuotaAccount]>,
         agyAccounts: SourceFetchState<[QuotaAccount]>,
+        agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>] = [:],
         ocxUsageToday: SourceFetchState<UsageReport>,
         ocxUsage7d: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 600),
         ocxUsage30d: SourceFetchState<UsageReport> = SourceFetchState(staleAfterSeconds: 600),
@@ -431,6 +433,7 @@ public struct AppSnapshotCache: Equatable, Codable, Sendable {
         self.savedAt = savedAt
         self.ocxAccounts = ocxAccounts
         self.agyAccounts = agyAccounts
+        self.agyExtraAccounts = agyExtraAccounts
         self.ocxUsageToday = ocxUsageToday
         self.ocxUsage7d = ocxUsage7d
         self.ocxUsage30d = ocxUsage30d
@@ -462,6 +465,7 @@ public struct AppSnapshotCache: Equatable, Codable, Sendable {
         case savedAt
         case ocxAccounts
         case agyAccounts
+        case agyExtraAccounts
         case ocxUsageToday
         case ocxUsage7d
         case ocxUsage30d
@@ -494,6 +498,7 @@ public struct AppSnapshotCache: Equatable, Codable, Sendable {
         self.savedAt = try c.decode(Date.self, forKey: .savedAt)
         self.ocxAccounts = try c.decode(SourceFetchState<[QuotaAccount]>.self, forKey: .ocxAccounts)
         self.agyAccounts = try c.decode(SourceFetchState<[QuotaAccount]>.self, forKey: .agyAccounts)
+        self.agyExtraAccounts = try c.decodeIfPresent([String: SourceFetchState<[QuotaAccount]>].self, forKey: .agyExtraAccounts) ?? [:]
         self.ocxUsageToday = try c.decode(SourceFetchState<UsageReport>.self, forKey: .ocxUsageToday)
         self.ocxUsage7d = try c.decode(SourceFetchState<UsageReport>.self, forKey: .ocxUsage7d)
         self.ocxUsage30d = try c.decode(SourceFetchState<UsageReport>.self, forKey: .ocxUsage30d)

@@ -757,14 +757,14 @@ final class AppStore {
             return
         }
 
-        let allAccounts = (snapshot.ocxAccounts.value ?? []) + (snapshot.agyAccounts.value ?? [])
+        let accountsWithFetchTime = ([snapshot.ocxAccounts] + snapshot.agyQuotaStates)
+            .filter { !$0.isRefreshing }
+            .flatMap { state in
+                (state.value ?? []).map { (account: $0, fetchedAt: state.fetchedAt ?? .distantPast) }
+            }
         var foundExpiredKey: String?
 
-        for account in allAccounts {
-            let fetchedAt = (account.source == .ocx ? snapshot.ocxAccounts.fetchedAt : snapshot.agyAccounts.fetchedAt) ?? .distantPast
-            let isRefreshing = (account.source == .ocx ? snapshot.ocxAccounts.isRefreshing : snapshot.agyAccounts.isRefreshing)
-            guard !isRefreshing else { continue }
-
+        for (account, fetchedAt) in accountsWithFetchTime {
             for window in account.primaryWindows + account.secondaryWindows {
                 guard let resetAt = window.resetAt, resetAt <= now, fetchedAt < resetAt else { continue }
                 let key = "\(account.id):\(window.id):\(SaturatingMath.clampedInt64(from: resetAt.timeIntervalSince1970))"
@@ -831,8 +831,7 @@ final class AppStore {
     }
 
     func accounts(for group: VisualProviderGroup) -> [QuotaAccount] {
-        let combined = (snapshot.ocxAccounts.value ?? []) + (snapshot.agyAccounts.value ?? [])
-        return combined.filter { $0.provider.visualGroup == group }
+        snapshot.allQuotaAccounts.filter { $0.provider.visualGroup == group }
     }
 
     func capacityMultiplier(for account: QuotaAccount) -> Double {
@@ -847,7 +846,7 @@ final class AppStore {
 
     func menuBarContent() -> MenuBarContent {
         let direction = preferences.displayDirection
-        let accounts = (snapshot.ocxAccounts.value ?? []) + (snapshot.agyAccounts.value ?? [])
+        let accounts = snapshot.allQuotaAccounts
         let shownGroups = Set(MenuBarIconRenderer.providerGroups.map(\.group))
         let providerFractions = FocusAggregator
             .capacityWeightedRemainingFractionByGroup(

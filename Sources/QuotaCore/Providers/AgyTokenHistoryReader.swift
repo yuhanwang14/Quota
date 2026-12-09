@@ -16,6 +16,7 @@ public struct AgyTokenHistoryReader: Sendable {
     public static let currentReaderVersion = 5
 
     private let directories: [String]
+    private let accountDiscovery: AgyAccountDiscovery?
     private let fixedTimeZone: TimeZone?
     private let timeZoneProvider: (@Sendable () -> TimeZone)?
     private let priceCatalogVersion: String
@@ -29,11 +30,13 @@ public struct AgyTokenHistoryReader: Sendable {
     ) {
         if let directories {
             self.directories = directories
+            self.accountDiscovery = nil
         } else {
             let home = URL(fileURLWithPath: homeDirectory)
             self.directories = ["antigravity-cli", "antigravity", "antigravity-ide", "antigravity-backup", "antigravity-acp"].map {
                 home.appendingPathComponent(".gemini/\($0)/conversations", isDirectory: true).path
             }
+            self.accountDiscovery = AgyAccountDiscovery(homeDirectory: homeDirectory)
         }
         self.fixedTimeZone = timeZone
         self.timeZoneProvider = timeZoneProvider
@@ -41,7 +44,7 @@ public struct AgyTokenHistoryReader: Sendable {
     }
 
     public var resolvedDirectories: [String] {
-        directories
+        directories + (accountDiscovery?.extraAccounts().map(\.conversationsDirectory) ?? [])
     }
 
     public var effectiveTimeZone: TimeZone {
@@ -49,7 +52,7 @@ public struct AgyTokenHistoryReader: Sendable {
     }
 
     public func scan(cachedEntries: [String: AgyTokenFileCacheEntry] = [:]) async throws -> AgyTokenScanResult {
-        let dirs = directories
+        let dirs = resolvedDirectories
         let tz = effectiveTimeZone
         let catalogVer = priceCatalogVersion
         return try await Task.detached(priority: .utility) {
@@ -67,7 +70,7 @@ public struct AgyTokenHistoryReader: Sendable {
             return nil
         }
 
-        for dir in directories {
+        for dir in resolvedDirectories {
             let dirCheck = Self.validateDirectory(atPath: dir)
             guard let canonicalRoot = dirCheck.canonicalPath else { continue }
             let dbPath = URL(fileURLWithPath: canonicalRoot).appendingPathComponent(targetName).path
@@ -410,7 +413,8 @@ public struct AgyTokenHistoryReader: Sendable {
         canonicalRoot: String,
         timeZone: TimeZone
     ) throws -> SingleDatabaseParse {
-        try ReadOnlySQLite.withConnection(atPath: path, expectedContainmentDirectory: canonicalRoot) { db in
+        let antigravityDirectory = (canonicalRoot as NSString).deletingLastPathComponent
+        return try ReadOnlySQLite.withConnection(atPath: path, expectedContainmentDirectory: antigravityDirectory) { db in
             var enumToModel: [UInt64: String] = [:]
             var skippedRows = 0
 

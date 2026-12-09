@@ -1744,6 +1744,61 @@ struct AgyTokenHistoryTests {
         #expect(liveSummary.totals.timedOutputTokens == 0)
         #expect(liveSummary.totals.throughputTokensPerSec == nil)
     }
+
+    @Test("Token scan reads extra account conversations after the primary and counts a shared conversation once")
+    func extraAccountConversationsMergeWithDeduplication() async throws {
+        let home = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let utc = TimeZone(identifier: "UTC")!
+        let gen = [encodeGenMetadata(enumID: 1528, modelID: "gemini-4-hydrogen")]
+
+        let primaryDir = home.appendingPathComponent(".gemini/antigravity-cli/conversations")
+        try FileManager.default.createDirectory(at: primaryDir, withIntermediateDirectories: true)
+        try writeConversationDB(
+            at: primaryDir.appendingPathComponent("primary-only.db").path,
+            genBlobs: gen,
+            stepBlobs: [encodeStepMetadata(timestampSeconds: 1_796_522_400, modelEnum: 1528, nonCachedInput: 100, output: 10)]
+        )
+        try writeConversationDB(
+            at: primaryDir.appendingPathComponent("shared.db").path,
+            genBlobs: gen,
+            stepBlobs: [encodeStepMetadata(timestampSeconds: 1_796_522_400, modelEnum: 1528, nonCachedInput: 50, output: 5)]
+        )
+
+        let workDir = home.appendingPathComponent(".agy-accounts/accounts/work/home/.gemini/antigravity-cli/conversations")
+        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+        try writeConversationDB(
+            at: workDir.appendingPathComponent("work-only.db").path,
+            genBlobs: gen,
+            stepBlobs: [encodeStepMetadata(timestampSeconds: 1_796_608_800, modelEnum: 1528, nonCachedInput: 30, output: 3)]
+        )
+        try writeConversationDB(
+            at: workDir.appendingPathComponent("shared.db").path,
+            genBlobs: gen,
+            stepBlobs: [encodeStepMetadata(timestampSeconds: 1_796_522_400, modelEnum: 1528, nonCachedInput: 9_999, output: 999)]
+        )
+
+        let reader = AgyTokenHistoryReader(homeDirectory: home.path, timeZone: utc)
+        #expect(reader.resolvedDirectories.count == 6)
+        #expect(reader.resolvedDirectories.last == workDir.path)
+
+        let result = try await reader.scan()
+        #expect(result.summary.scannedDatabaseCount == 3)
+        #expect(result.summary.failedDatabaseCount == 0)
+        #expect(result.summary.totals.steps == 3)
+        #expect(result.summary.totals.nonCachedInputTokens == 180)
+        #expect(result.summary.totals.outputTokens == 18)
+        #expect(result.summary.dailyByDate.map(\.date) == ["2026-12-06", "2026-12-07"])
+
+        let primaryOnly = try await AgyTokenHistoryReader(directories: [primaryDir.path], timeZone: utc).scan()
+        #expect(primaryOnly.summary.totals.nonCachedInputTokens == 150)
+
+        let cachedRescan = try await reader.scan(cachedEntries: result.updatedCache)
+        #expect(cachedRescan.summary.reusedCachedDatabaseCount == 3)
+        #expect(cachedRescan.summary.totals.steps == 3)
+        #expect(cachedRescan.summary.totals.nonCachedInputTokens == 180)
+        #expect(cachedRescan.summary.totals.outputTokens == 18)
+    }
 }
 
 private actor StaticDummyOcxClient: OcxDataClient {
@@ -1764,4 +1819,7 @@ private actor StaticDummyOcxClient: OcxDataClient {
 
 private actor StaticDummyAgyClient: AgyDataClient {
     func fetchAccounts() async throws -> [QuotaAccount] { [] }
+    func fetchAccounts(for extraAccount: AgyExtraAccount) async throws -> [QuotaAccount] {
+        throw SourceError.binaryNotFound(tool: "agy")
+    }
 }

@@ -31,7 +31,7 @@ public enum AgyQuotaMapper {
         let reset_time: FlexibleTimestamp?
     }
 
-    public static func map(jsonData: Data, fetchedAt: Date? = nil) throws -> [QuotaAccount] {
+    public static func map(jsonData: Data, fetchedAt: Date? = nil, extraAccount: AgyExtraAccount? = nil) throws -> [QuotaAccount] {
         let decoded: RawResponse
         do {
             decoded = try JSONDecoder().decode(RawResponse.self, from: jsonData)
@@ -49,6 +49,8 @@ public enum AgyQuotaMapper {
             }
             return true
         }
+
+        let accountIDPrefix = extraAccount.map { "agy-\(TextSanitizer.safeAccountIDComponent($0.name))" } ?? "agy"
 
         return groups.map { group in
             let rawName = group.name ?? "Antigravity"
@@ -84,12 +86,12 @@ public enum AgyQuotaMapper {
             .sorted { $0.kind.sortPriority < $1.kind.sortPriority }
 
             return QuotaAccount(
-                id: "agy:\(safeGroupID)",
+                id: "\(accountIDPrefix):\(safeGroupID)",
                 source: .agy,
                 provider: .antigravity,
                 accountKind: .modelGroup,
                 displayName: displayName,
-                disambiguator: nil,
+                disambiguator: extraAccount?.label,
                 slotTag: nil,
                 plan: nil,
                 isActive: true,

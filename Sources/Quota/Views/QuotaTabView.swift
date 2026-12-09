@@ -4,6 +4,13 @@ import SwiftUI
 struct QuotaTabView: View {
     let store: AppStore
 
+    private struct QuotaSourceFailure: Identifiable {
+        let title: String
+        let error: SourceError
+
+        var id: String { title }
+    }
+
     @ViewBuilder
     var body: some View {
         if store.isPanelVisible {
@@ -23,18 +30,23 @@ struct QuotaTabView: View {
     private func content(now: Date) -> some View {
         let ocxState = store.snapshot.ocxAccounts
         let agyState = store.snapshot.agyAccounts
-        let bothEmpty = (ocxState.value == nil) && (agyState.value == nil)
+        let mergedAgyState = store.snapshot.mergedAgyAccounts
+        let bothEmpty = (ocxState.value == nil) && (mergedAgyState.value == nil)
 
         VStack(alignment: .leading, spacing: PanelMetrics.groupSpacing) {
             sourceBanners(ocxState: ocxState, agyState: agyState, now: now)
 
             if bothEmpty {
-                emptyOrLoadingCard(ocxState: ocxState, agyState: agyState)
+                emptyOrLoadingCard(ocxState: ocxState, agyState: mergedAgyState)
             } else {
                 todaySummaryStrip(now: now)
                 providerGroups(ocxState: ocxState, agyState: agyState, now: now)
             }
         }
+    }
+
+    private var sortedAgyExtraAccounts: [(key: String, value: SourceFetchState<[QuotaAccount]>)] {
+        store.snapshot.agyExtraAccounts.sorted { $0.key < $1.key }
     }
 
     @ViewBuilder
@@ -78,6 +90,18 @@ struct QuotaTabView: View {
                 onRetry: { store.retrySource(.agyAccounts) }
             )
         }
+
+        ForEach(sortedAgyExtraAccounts, id: \.key) { entry in
+            if let error = entry.value.lastError, let fetchedAt = entry.value.fetchedAt, entry.value.value != nil {
+                let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
+                SourceInlineBanner(
+                    message: "\(AgyExtraAccount.label(forName: entry.key)) \(error.shortChineseDescription) · \(age)",
+                    isWarning: true,
+                    reduceTransparency: store.reduceTransparency,
+                    onRetry: { store.retrySource(.agyAccounts) }
+                )
+            }
+        }
     }
 
     @ViewBuilder
@@ -111,6 +135,13 @@ struct QuotaTabView: View {
                         Text("Antigravity：\(agyErr.shortChineseDescription)")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
+                    }
+                    ForEach(sortedAgyExtraAccounts, id: \.key) { entry in
+                        if let error = entry.value.lastError {
+                            Text("\(AgyExtraAccount.label(forName: entry.key))：\(error.shortChineseDescription)")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     HStack(spacing: 8) {
@@ -387,11 +418,8 @@ struct QuotaTabView: View {
         let sortedGroups = VisualProviderGroup.allCases.sorted()
         let firstDirectionGroup = sortedGroups.first { group in
             guard group != .other else { return false }
-            let accounts = store.accounts(for: group)
-            let err: SourceError? = (group == .antigravity)
-                ? (agyState.value == nil ? agyState.lastError : nil)
-                : (ocxState.value == nil ? ocxState.lastError : nil)
-            return !accounts.isEmpty || err != nil
+            return !store.accounts(for: group).isEmpty
+                || !sourceFailures(for: group, ocxState: ocxState, agyState: agyState).isEmpty
         }
 
         ForEach(sortedGroups, id: \.self) { group in
@@ -402,7 +430,7 @@ struct QuotaTabView: View {
                 standardGroupSection(
                     group: group,
                     accounts: groupAccounts,
-                    sourceError: group == .antigravity ? (agyState.value == nil ? agyState.lastError : nil) : (ocxState.value == nil ? ocxState.lastError : nil),
+                    sourceFailures: sourceFailures(for: group, ocxState: ocxState, agyState: agyState),
                     showDirectionIndicator: group == firstDirectionGroup,
                     now: now
                 )
@@ -410,11 +438,30 @@ struct QuotaTabView: View {
         }
     }
 
+    private func sourceFailures(
+        for group: VisualProviderGroup,
+        ocxState: SourceFetchState<[QuotaAccount]>,
+        agyState: SourceFetchState<[QuotaAccount]>
+    ) -> [QuotaSourceFailure] {
+        guard group == .antigravity else {
+            return Self.failureWithoutAccounts(title: group.displayTitle, state: ocxState)
+        }
+        let extraAccountFailures = sortedAgyExtraAccounts.flatMap { entry in
+            Self.failureWithoutAccounts(title: AgyExtraAccount.label(forName: entry.key), state: entry.value)
+        }
+        return Self.failureWithoutAccounts(title: group.displayTitle, state: agyState) + extraAccountFailures
+    }
+
+    private static func failureWithoutAccounts(title: String, state: SourceFetchState<[QuotaAccount]>) -> [QuotaSourceFailure] {
+        guard state.value == nil, let error = state.lastError else { return [] }
+        return [QuotaSourceFailure(title: title, error: error)]
+    }
+
     @ViewBuilder
     private func standardGroupSection(
         group: VisualProviderGroup,
         accounts: [QuotaAccount],
-        sourceError: SourceError?,
+        sourceFailures: [QuotaSourceFailure],
         showDirectionIndicator: Bool,
         now: Date
     ) -> some View {
@@ -424,7 +471,7 @@ struct QuotaTabView: View {
         let isBackupExpanded = store.expandedBackupGroups.contains(group.rawValue)
         let hasAbnormalBackup = backups.contains(where: \.isAbnormal)
 
-        if !accounts.isEmpty || sourceError != nil {
+        if !accounts.isEmpty || !sourceFailures.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     if let logo = group.logo {
@@ -472,16 +519,18 @@ struct QuotaTabView: View {
                 }
                 .padding(.horizontal, 2)
 
-                if accounts.isEmpty, let sourceError {
+                ForEach(sourceFailures) { failure in
                     SourceInlineBanner(
-                        message: "\(group.displayTitle) \(sourceError.shortChineseDescription)",
+                        message: "\(failure.title) \(failure.error.shortChineseDescription)",
                         isWarning: true,
                         reduceTransparency: store.reduceTransparency,
                         onRetry: {
                             store.retrySource(group == .antigravity ? .agyAccounts : .ocxAccounts)
                         }
                     )
-                } else {
+                }
+
+                if !accounts.isEmpty {
                     TonalCard(
                         reduceTransparency: store.reduceTransparency,
                         padding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)

@@ -555,4 +555,8 @@ private actor F17MockAgyClient: AgyDataClient {
             )
         ]
     }
+
+    func fetchAccounts(for extraAccount: AgyExtraAccount) async throws -> [QuotaAccount] {
+        throw SourceError.binaryNotFound(tool: "agy")
+    }
 }
