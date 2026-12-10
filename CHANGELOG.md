@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-10
+
+### Changed
+
+- **Release retries.** The release workflow runs on every push to `main` and publishes whenever the tag for the current `VERSION` is missing, so a failed release is retried by the next push.
+- **Swift 6.3 builds.** The app entry point lives in `QuotaEntrypoint.swift`, so `@main` compiles with the Swift 6.3 toolchain on GitHub's `macos-26` runners.
+- **Signing in CI.** The temporary CI keychain grants the Developer ID key to `codesign` only.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
@@ -39,5 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.1.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.1
 [1.1.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.0
 [1.0.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.0.0
