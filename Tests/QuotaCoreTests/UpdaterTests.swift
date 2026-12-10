@@ -550,8 +550,11 @@ struct UpdaterTests {
                     let mountedApp = URL(fileURLWithPath: mountPoint).appendingPathComponent("Quota.app", isDirectory: true)
                     try FileManager.default.copyItem(at: newBundleInSource, to: mountedApp)
                 }
-                if case .hdiutilDetach(_, let force) = invocation, !force {
-                    return ProcessOutput(exitCode: 1, stdout: Data(), stderr: Data(), durationMs: 1)
+                if case .hdiutilDetach(let mountPoint, let force) = invocation {
+                    if !force {
+                        return ProcessOutput(exitCode: 1, stdout: Data(), stderr: Data(), durationMs: 1)
+                    }
+                    try? FileManager.default.removeItem(at: URL(fileURLWithPath: mountPoint).appendingPathComponent("Quota.app", isDirectory: true))
                 }
                 return ProcessOutput(exitCode: 0, stdout: Data(), stderr: Data(), durationMs: 1)
             },
@@ -587,8 +590,11 @@ struct UpdaterTests {
                     let mountedApp = URL(fileURLWithPath: mountPoint).appendingPathComponent("Quota.app", isDirectory: true)
                     try FileManager.default.copyItem(at: newBundleInSource, to: mountedApp)
                 }
-                if case .hdiutilDetach(_, let force) = invocation, !force {
-                    return ProcessOutput(exitCode: 1, stdout: Data(), stderr: Data(), durationMs: 1)
+                if case .hdiutilDetach(let mountPoint, let force) = invocation {
+                    if !force {
+                        return ProcessOutput(exitCode: 1, stdout: Data(), stderr: Data(), durationMs: 1)
+                    }
+                    try? FileManager.default.removeItem(at: URL(fileURLWithPath: mountPoint).appendingPathComponent("Quota.app", isDirectory: true))
                 }
                 return ProcessOutput(exitCode: 0, stdout: Data(), stderr: Data(), durationMs: 1)
             },
