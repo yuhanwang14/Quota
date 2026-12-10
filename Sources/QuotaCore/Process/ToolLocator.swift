@@ -142,7 +142,7 @@ public actor ToolLocator {
         if let shellFallbackRunner {
             fallbackOutput = await shellFallbackRunner(tool)
         } else {
-            fallbackOutput = await Self.runZshSentinelFallback(tool: tool)
+            fallbackOutput = await Self.runZshSentinelFallback(tool: tool, homeDirectory: homeDirectory)
         }
 
         if let parsed = fallbackOutput.flatMap({ Self.parseSentinelLineOutput($0, tool: tool) }),
@@ -159,6 +159,34 @@ public actor ToolLocator {
 
     public func currentInfo(_ tool: ManagedTool) -> ToolDiscoveryInfo? {
         cachedInfos[tool]
+    }
+
+    public func resolveStaticOnly(_ tool: ManagedTool, customPath: String? = nil) -> ToolDiscoveryInfo? {
+        let effectiveCustom = tool.allowsManualOverride ? customPath : nil
+        if let prevCustom = lastManualInputs[tool], prevCustom != effectiveCustom {
+            cachedInfos[tool] = nil
+        }
+        lastManualInputs[tool] = effectiveCustom
+
+        if tool.allowsManualOverride, let manual = validateExecutable(effectiveCustom, for: tool) {
+            let info = ToolDiscoveryInfo(tool: tool, resolvedPath: manual, method: .manualOverride)
+            cachedInfos[tool] = info
+            return info
+        }
+
+        if let cached = cachedInfos[tool], let path = cached.resolvedPath, let verified = validateExecutable(path, for: tool) {
+            let refreshed = ToolDiscoveryInfo(tool: tool, resolvedPath: verified, method: cached.method, checkedAt: cached.checkedAt)
+            cachedInfos[tool] = refreshed
+            return refreshed
+        }
+
+        if let staticFound = staticScanWithMethod(tool) {
+            let info = ToolDiscoveryInfo(tool: tool, resolvedPath: staticFound.path, method: staticFound.method)
+            cachedInfos[tool] = info
+            return info
+        }
+
+        return nil
     }
 
     public func redetect(_ tool: ManagedTool, customPath: String? = nil) async -> ToolDiscoveryInfo {
@@ -412,10 +440,10 @@ public actor ToolLocator {
         return nil
     }
 
-    private static func runZshSentinelFallback(tool: ManagedTool) async -> String? {
+    private static func runZshSentinelFallback(tool: ManagedTool, homeDirectory: String) async -> String? {
         let script = "ocx_p=$(command -v ocx 2>/dev/null || true); agy_p=$(command -v agy 2>/dev/null || true); printf '\\n__QUOTA_LOCATE_OCX__=%s\\n__QUOTA_LOCATE_AGY__=%s\\n' \"$ocx_p\" \"$agy_p\""
         let env: [String: String] = [
-            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+            "HOME": homeDirectory,
             "TERM": "dumb",
             "NO_COLOR": "1",
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"

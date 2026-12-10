@@ -58,6 +58,14 @@ public struct CodexRolloutReader: Sendable {
         fixedTimeZone ?? (TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current)
     }
 
+    public var isRootInstalled: Bool {
+        if let customDatabasePath {
+            return SourceRootCheck.isCustomDatabaseInstalled(path: customDatabasePath, expectedParentName: ".codex")
+        }
+        let codexDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex", isDirectory: true).path
+        return SourceRootCheck.directoryExists(atPath: codexDir)
+    }
+
     public func diagnosticsFileItem(for summary: CodexRolloutHistorySummary?) -> LocalFileDiagnosticItem {
         let fm = FileManager.default
         let sessionsDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex/sessions", isDirectory: true).path
@@ -97,6 +105,17 @@ public struct CodexRolloutReader: Sendable {
             byteSize: nil,
             modifiedAt: nil,
             note: noteParts.isEmpty ? nil : noteParts.joined(separator: " / ")
+        )
+    }
+
+    public static func inactiveDiagnosticsFileItem(availability: DataSourceAvailability) -> LocalFileDiagnosticItem {
+        LocalFileDiagnosticItem(
+            label: "Codex Rollout 日志",
+            displayPath: "~/.codex/sessions + ~/.codex/archived_sessions",
+            exists: false,
+            byteSize: nil,
+            modifiedAt: nil,
+            availability: availability
         )
     }
 

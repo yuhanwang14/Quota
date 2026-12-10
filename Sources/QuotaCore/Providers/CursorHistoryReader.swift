@@ -3,6 +3,8 @@ import Foundation
 public struct CursorHistoryReader: Sendable {
     private let stateVscdbPath: String
     private let aiTrackingDbPath: String
+    private let homeDirectory: String
+    private let usesDefaultHomeRoot: Bool
 
     private static let trackingBusinessTables = [
         "ai_code_hashes",
@@ -17,6 +19,8 @@ public struct CursorHistoryReader: Sendable {
         aiTrackingDbPath: String? = nil,
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
     ) {
+        self.homeDirectory = homeDirectory
+        self.usesDefaultHomeRoot = (stateVscdbPath == nil && aiTrackingDbPath == nil)
         let homeURL = URL(fileURLWithPath: homeDirectory)
         self.stateVscdbPath = stateVscdbPath ?? homeURL
             .appendingPathComponent("Library/Application Support/Cursor/User/globalStorage/state.vscdb")
@@ -24,6 +28,18 @@ public struct CursorHistoryReader: Sendable {
         self.aiTrackingDbPath = aiTrackingDbPath ?? homeURL
             .appendingPathComponent(".cursor/ai-tracking/ai-code-tracking.db")
             .path
+    }
+
+    public var isRootInstalled: Bool {
+        if usesDefaultHomeRoot {
+            let homeURL = URL(fileURLWithPath: homeDirectory)
+            let appSupportDir = homeURL.appendingPathComponent("Library/Application Support/Cursor", isDirectory: true).path
+            let dotCursorDir = homeURL.appendingPathComponent(".cursor", isDirectory: true).path
+            return SourceRootCheck.directoryExists(atPath: appSupportDir)
+                || SourceRootCheck.directoryExists(atPath: dotCursorDir)
+        }
+        return SourceRootCheck.fileExists(atPath: stateVscdbPath)
+            || SourceRootCheck.fileExists(atPath: aiTrackingDbPath)
     }
 
     public func modificationDate() -> Date? {

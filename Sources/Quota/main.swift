@@ -27,8 +27,7 @@ struct QuotaEntrypoint {
         RunLoop.main.add(keepAlive, forMode: .default)
 
         Task {
-            let prefs = PreferencesStore().load()
-            let coordinator = RefreshCoordinator(preferences: prefs)
+            let coordinator = makeDumpCoordinator()
             let payload = await coordinator.dumpLiveSnapshot()
 
             let encoder = JSONEncoder()
@@ -58,5 +57,39 @@ struct QuotaEntrypoint {
             RunLoop.main.run(mode: .default, before: .distantFuture)
         }
         return resultCode ?? 1
+    }
+
+    private static func makeDumpCoordinator() -> RefreshCoordinator {
+        let defaultHome = (FileManager.default.homeDirectoryForCurrentUser.path as NSString).standardizingPath
+        let envHomeRaw = ProcessInfo.processInfo.environment["HOME"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedHome: String
+        if let envHomeRaw, !envHomeRaw.isEmpty {
+            resolvedHome = (envHomeRaw as NSString).standardizingPath
+        } else {
+            resolvedHome = defaultHome
+        }
+        guard resolvedHome != defaultHome else {
+            return RefreshCoordinator(preferences: PreferencesStore().load())
+        }
+        let locator = ToolLocator(homeDirectory: resolvedHome)
+        let runner = CommandRunner(locator: locator)
+        return RefreshCoordinator(
+            preferences: UserPreferences(),
+            commandRunner: runner,
+            ocxClient: OcxCLIClient(runner: runner),
+            agyClient: AgyCLIClient(runner: runner),
+            codexReader: CodexHistoryReader(homeDirectory: resolvedHome),
+            codexRolloutReader: CodexRolloutReader(homeDirectory: resolvedHome, toolLocator: locator),
+            claudeReader: ClaudeHistoryReader(homeDirectory: resolvedHome),
+            agyHistoryReader: AgyHistoryReader(homeDirectory: resolvedHome),
+            agyTokenReader: AgyTokenHistoryReader(homeDirectory: resolvedHome),
+            agyAccountDiscovery: AgyAccountDiscovery(homeDirectory: resolvedHome),
+            cursorReader: CursorHistoryReader(homeDirectory: resolvedHome),
+            cacheStore: SnapshotCacheStore(
+                fileURL: URL(fileURLWithPath: resolvedHome)
+                    .appendingPathComponent("Library/Caches/com.yuhanwang.quota/snapshot.json", isDirectory: false)
+            )
+        )
     }
 }

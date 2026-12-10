@@ -33,17 +33,165 @@ check_forbidden "auth.json" "auth\.json"
 check_forbidden "local-credentials.json" "local-credentials\.json"
 check_forbidden "ItemTable" "ItemTable"
 check_forbidden "cursorAuth" "cursorAuth"
-check_forbidden "URLSession" "URLSession"
-check_forbidden "NWConnection" "NWConnection"
+check_forbidden "non-URLSession network APIs" "NWConnection|NWListener|NWBrowser|NWEndpoint|NWPathMonitor|CFSocket|CFNetwork|CFReadStreamCreateForHTTPRequest|CFHTTPMessage|NSURLConnection|NSURLSession|URLSession\.shared|HTTPCookieStorage\.shared|URLCache\.shared"
 check_forbidden "reset-credits" "reset-credits"
 check_forbidden "account use" "account[[:space:]]+use|\"use\""
 check_forbidden "account remove" "account[[:space:]]+remove|\"remove\""
 check_forbidden "SQLITE_OPEN_READWRITE" "SQLITE_OPEN_READWRITE"
 check_forbidden "SQLITE_OPEN_CREATE" "SQLITE_OPEN_CREATE"
-check_forbidden "database copy primitives" "copyItem|copyfile|clonefile|sqlite3_backup|NSFileCoordinator|\\bditto\\b"
+check_forbidden "database copy primitives" "copyfile|clonefile|sqlite3_backup|NSFileCoordinator|\\bditto\\b"
 check_forbidden "SQL write statements" "INSERT[[:space:]]+INTO|CREATE[[:space:]]+TABLE|UPDATE[[:space:]]+[A-Za-z0-9_]+[[:space:]]+SET|DELETE[[:space:]]+FROM" "-rniE"
 check_forbidden "macOS 27 effectIsInteractive" "effectIsInteractive"
 check_forbidden "zsh fallback for zstd" "command[[:space:]]+-v[[:space:]]+zstd"
+
+UPDATER_FEED_FILE="$SEARCH_DIR/QuotaCore/Updater/UpdateFeed.swift"
+UPDATER_NET_FILE="$SEARCH_DIR/QuotaCore/Updater/UpdateNetworkClient.swift"
+UPDATER_INSTALLER_FILE="$SEARCH_DIR/QuotaCore/Updater/UpdateInstaller.swift"
+UPDATER_CONTROLLER_FILE="$SEARCH_DIR/Quota/App/AppUpdateController.swift"
+PRICE_CATALOG_FILE="$SEARCH_DIR/QuotaCore/Pricing/ModelPriceCatalog+Entries.swift"
+
+URLSESSION_OUTSIDE="$(grep -rnE -- "URLSession|URLSessionConfiguration|URLSessionTask|URLRequest|HTTPURLResponse" "$SEARCH_DIR" | grep -v "^$UPDATER_NET_FILE:" || true)"
+if [[ -n "$URLSESSION_OUTSIDE" ]]; then
+    echo "FAIL [URLSession network APIs outside UpdateNetworkClient.swift]:"
+    echo "$URLSESSION_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [URLSession restricted to UpdateNetworkClient.swift]"
+fi
+
+if [[ -f "$UPDATER_NET_FILE" ]]; then
+    NET_MISSING=0
+    grep -qF "URLSessionConfiguration.ephemeral" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "config.httpCookieStorage = nil" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "config.httpShouldSetCookies = false" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "config.httpCookieAcceptPolicy = .never" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "config.urlCache = nil" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "httpShouldHandleCookies = false" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF 'httpMethod = "GET"' "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "willPerformHTTPRedirection" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "UpdateURLPolicy.isAllowedRedirectURL" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "UpdateURLPolicy.latestReleaseURL" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF "UpdateURLPolicy.isValidAssetURL" "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF '"application/vnd.github+json"' "$UPDATER_NET_FILE" || NET_MISSING=1
+    grep -qF '"Quota/' "$UPDATER_NET_FILE" || NET_MISSING=1
+    NET_FORBIDDEN_METHODS="$(grep -nE -- '"(POST|PUT|PATCH|DELETE|HEAD)"' "$UPDATER_NET_FILE" || true)"
+    if [[ "$NET_MISSING" -eq 0 && -z "$NET_FORBIDDEN_METHODS" ]]; then
+        echo "PASS [UpdateNetworkClient enforces ephemeral HTTPS GET without cookies/cache]"
+    else
+        echo "FAIL [UpdateNetworkClient network policy check failed: missing=$NET_MISSING]"
+        [[ -n "$NET_FORBIDDEN_METHODS" ]] && echo "$NET_FORBIDDEN_METHODS"
+        FAILED=1
+    fi
+else
+    echo "FAIL [UpdateNetworkClient.swift missing]"
+    FAILED=1
+fi
+
+OTHER_URLS="$(grep -rnE -- "https?://" "$SEARCH_DIR" \
+    | grep -v "^$PRICE_CATALOG_FILE:" \
+    | grep -v "^$UPDATER_FEED_FILE:" || true)"
+if [[ -n "$OTHER_URLS" ]]; then
+    echo "FAIL [unexpected URLs outside ModelPriceCatalog+Entries.swift and UpdateFeed.swift]:"
+    echo "$OTHER_URLS"
+    FAILED=1
+else
+    echo "PASS [no unexpected URLs in Sources]"
+fi
+
+extract_block_in_file() {
+    local file="$1"
+    local header="$2"
+    local closing="$3"
+    awk -v header="$header" -v closing="$closing" '
+        $0 == header { in_block=1 }
+        in_block { print }
+        in_block && $0 == closing { exit }
+    ' "$file"
+}
+
+check_exact_text() {
+    local label="$1"
+    local expected="$2"
+    local actual="$3"
+    if [[ "$actual" == "$expected" ]]; then
+        echo "PASS [$label]"
+    else
+        echo "FAIL [$label]:"
+        diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") || true
+        FAILED=1
+    fi
+}
+
+if [[ -f "$UPDATER_FEED_FILE" ]]; then
+    FEED_URLS="$(grep -nE -- "https?://" "$UPDATER_FEED_FILE" | cut -d: -f2- || true)"
+    EXPECTED_FEED_URLS="$(cat <<'EOF'
+    public static let latestReleaseURLString = "https://api.github.com/repos/yuhanwang14/Quota/releases/latest"
+    public static let assetDownloadURLPrefix = "https://github.com/yuhanwang14/Quota/releases/download/"
+EOF
+)"
+    check_exact_text "updater pinned URLs in UpdateFeed.swift" "$EXPECTED_FEED_URLS" "$FEED_URLS"
+
+    EXPECTED_REDIRECT_HOSTS="$(cat <<'EOF'
+    public static let allowedRedirectHosts: Set<String> = [
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com"
+    ]
+EOF
+)"
+    ACTUAL_REDIRECT_HOSTS="$(extract_block_in_file "$UPDATER_FEED_FILE" "    public static let allowedRedirectHosts: Set<String> = [" "    ]")"
+    check_exact_text "updater pinned redirect hosts" "$EXPECTED_REDIRECT_HOSTS" "$ACTUAL_REDIRECT_HOSTS"
+
+    ASSET_PATH_PIN="$(grep -cF 'let requiredPathPrefix = "/yuhanwang14/Quota/releases/download/"' "$UPDATER_FEED_FILE" || true)"
+    SIGN_REQ_PIN="$(grep -cF 'public static let requirementString = #"anchor apple generic and identifier "com.yuhanwang.quota" and certificate leaf[subject.OU] = "H757XFW8A9""#' "$UPDATER_FEED_FILE" || true)"
+    FLAG_STRICT="$(grep -cF 'kSecCSStrictValidate' "$UPDATER_FEED_FILE" || true)"
+    FLAG_ARCH="$(grep -cF 'kSecCSCheckAllArchitectures' "$UPDATER_FEED_FILE" || true)"
+    FLAG_NESTED="$(grep -cF 'kSecCSCheckNestedCode' "$UPDATER_FEED_FILE" || true)"
+    if [[ "$ASSET_PATH_PIN" -eq 1 && "$SIGN_REQ_PIN" -eq 1 && "$FLAG_STRICT" -eq 1 && "$FLAG_ARCH" -eq 1 && "$FLAG_NESTED" -eq 1 ]]; then
+        echo "PASS [UpdateFeed pins asset path prefix and code signing requirement]"
+    else
+        echo "FAIL [UpdateFeed asset path or code signing policy mismatch]"
+        FAILED=1
+    fi
+else
+    echo "FAIL [UpdateFeed.swift missing]"
+    FAILED=1
+fi
+
+COPYITEM_OUTSIDE="$(grep -rnE -- "\bcopyItem\b" "$SEARCH_DIR" | grep -v "^$UPDATER_INSTALLER_FILE:" || true)"
+if [[ -n "$COPYITEM_OUTSIDE" ]]; then
+    echo "FAIL [copyItem outside UpdateInstaller.swift]:"
+    echo "$COPYITEM_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [copyItem restricted to UpdateInstaller.swift]"
+fi
+
+if [[ -f "$UPDATER_INSTALLER_FILE" ]]; then
+    INSTALLER_COPY_COUNT="$(grep -cE -- "\bcopyItem\(" "$UPDATER_INSTALLER_FILE" || true)"
+    INSTALLER_DB_REFS="$(grep -nE -- "sqlite|SQLite|\.db|\.vscdb|state_|conversations|Providers" "$UPDATER_INSTALLER_FILE" || true)"
+    if [[ "$INSTALLER_COPY_COUNT" -eq 1 && -z "$INSTALLER_DB_REFS" ]]; then
+        echo "PASS [UpdateInstaller copies only staged app bundle with no database references]"
+    else
+        echo "FAIL [UpdateInstaller copy/db check failed: copyCount=$INSTALLER_COPY_COUNT]"
+        [[ -n "$INSTALLER_DB_REFS" ]] && echo "$INSTALLER_DB_REFS"
+        FAILED=1
+    fi
+else
+    echo "FAIL [UpdateInstaller.swift missing]"
+    FAILED=1
+fi
+
+REPLACE_OUTSIDE="$(grep -rnE -- "replaceItemAt" "$SEARCH_DIR" | grep -v "^$UPDATER_INSTALLER_FILE:" || true)"
+RELAUNCH_OUTSIDE="$(grep -rnE -- "openApplication|createsNewApplicationInstance" "$SEARCH_DIR" | grep -v "^$UPDATER_CONTROLLER_FILE:" || true)"
+if [[ -z "$REPLACE_OUTSIDE" && -z "$RELAUNCH_OUTSIDE" ]]; then
+    echo "PASS [replaceItemAt and openApplication restricted to updater files]"
+else
+    echo "FAIL [replaceItemAt or openApplication outside updater files]:"
+    [[ -n "$REPLACE_OUTSIDE" ]] && echo "$REPLACE_OUTSIDE"
+    [[ -n "$RELAUNCH_OUTSIDE" ]] && echo "$RELAUNCH_OUTSIDE"
+    FAILED=1
+fi
 
 CODEX_SESSIONS_OUTSIDE="$(grep -rnE -- "\.codex/sessions|archived_sessions" "$SEARCH_DIR" | grep -v "^$SEARCH_DIR/QuotaCore/Providers/CodexRolloutReader\.swift:" || true)"
 if [[ -n "$CODEX_SESSIONS_OUTSIDE" ]]; then
@@ -72,6 +220,15 @@ else
     echo "PASS [zstd -dc restricted to CodexRolloutReader.swift]"
 fi
 
+HDIUTIL_OUTSIDE="$(grep -rnE -- "hdiutil" "$SEARCH_DIR" | grep -vE "^$SEARCH_DIR/QuotaCore/Process/CommandRunner\.swift:|^$UPDATER_INSTALLER_FILE:" || true)"
+if [[ -n "$HDIUTIL_OUTSIDE" ]]; then
+    echo "FAIL [hdiutil referenced outside CommandRunner.swift and UpdateInstaller.swift]:"
+    echo "$HDIUTIL_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [hdiutil restricted to CommandRunner.swift and UpdateInstaller.swift]"
+fi
+
 SPAWN_OUTSIDE="$(grep -rnE -- "posix_spawn|ProcessExecutor|NSTask|\bProcess\(" "$SEARCH_DIR" | grep -vE "^$SEARCH_DIR/QuotaCore/Process/(CommandRunner|ToolLocator)\.swift:|^$SEARCH_DIR/QuotaCore/Providers/CodexRolloutReader\.swift:" || true)"
 if [[ -n "$SPAWN_OUTSIDE" ]]; then
     echo "FAIL [process execution outside allowed files]:"
@@ -84,26 +241,7 @@ fi
 COMMAND_RUNNER_FILE="$SEARCH_DIR/QuotaCore/Process/CommandRunner.swift"
 
 extract_block() {
-    local header="$1"
-    local closing="$2"
-    awk -v header="$header" -v closing="$closing" '
-        $0 == header { in_block=1 }
-        in_block { print }
-        in_block && $0 == closing { exit }
-    ' "$COMMAND_RUNNER_FILE"
-}
-
-check_exact_text() {
-    local label="$1"
-    local expected="$2"
-    local actual="$3"
-    if [[ "$actual" == "$expected" ]]; then
-        echo "PASS [$label]"
-    else
-        echo "FAIL [$label]:"
-        diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") || true
-        FAILED=1
-    fi
+    extract_block_in_file "$COMMAND_RUNNER_FILE" "$1" "$2"
 }
 
 EXPECTED_INVOCATION_CASES="$(cat <<'EOF'
@@ -111,10 +249,25 @@ EXPECTED_INVOCATION_CASES="$(cat <<'EOF'
     case ocxUsage(range: UsageRange, surface: UsageSurface)
     case agyUsage
     case agyAccountUsage(AgyExtraAccount)
+    case hdiutilAttach(mountPoint: String, dmgPath: String)
+    case hdiutilDetach(mountPoint: String, force: Bool)
 EOF
 )"
 ACTUAL_INVOCATION_CASES="$(extract_block "public enum WhitelistedInvocation: Sendable {" "}" | grep -E '^    case ' || true)"
 check_exact_text "subprocess allow-list: invocation cases" "$EXPECTED_INVOCATION_CASES" "$ACTUAL_INVOCATION_CASES"
+
+EXPECTED_FIXED_EXECUTABLE_BLOCK="$(cat <<'EOF'
+    public var fixedExecutablePath: String? {
+        switch self {
+        case .hdiutilAttach, .hdiutilDetach:
+            return "/usr/bin/hdiutil"
+        case .ocxAccountList, .ocxUsage, .agyUsage, .agyAccountUsage:
+            return nil
+        }
+    }
+EOF
+)"
+check_exact_text "subprocess allow-list: fixed executable path" "$EXPECTED_FIXED_EXECUTABLE_BLOCK" "$(extract_block "    public var fixedExecutablePath: String? {" "    }")"
 
 EXPECTED_ARGUMENTS_BLOCK="$(cat <<'EOF'
     public var arguments: [String] {
@@ -129,6 +282,14 @@ EXPECTED_ARGUMENTS_BLOCK="$(cat <<'EOF'
             return ["usage", "--range", range.rawValue, "--surface", surface.rawValue, "--json"]
         case .agyUsage, .agyAccountUsage:
             return ["usage", "--json"]
+        case .hdiutilAttach(let mountPoint, let dmgPath):
+            return ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountPoint, dmgPath]
+        case .hdiutilDetach(let mountPoint, let force):
+            var args = ["detach", mountPoint]
+            if force {
+                args.append("-force")
+            }
+            return args
         }
     }
 EOF
@@ -138,7 +299,7 @@ check_exact_text "subprocess allow-list: hard-coded arguments" "$EXPECTED_ARGUME
 EXPECTED_ENVIRONMENT_BLOCK="$(cat <<'EOF'
     public var environmentOverrides: [String: String] {
         switch self {
-        case .ocxAccountList, .ocxUsage, .agyUsage:
+        case .ocxAccountList, .ocxUsage, .agyUsage, .hdiutilAttach, .hdiutilDetach:
             return [:]
         case .agyAccountUsage(let account):
             return ["HOME": account.homeDirectory, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1"]
@@ -151,10 +312,11 @@ check_exact_text "subprocess allow-list: environment overrides" "$EXPECTED_ENVIR
 RUNNER_SPAWN_CALLS="$(grep -cE -- "ProcessExecutor\.run\(" "$COMMAND_RUNNER_FILE" || true)"
 RUNNER_ARGUMENT_SOURCE="$(grep -cE -- "^[[:space:]]+arguments: invocation\.arguments,$" "$COMMAND_RUNNER_FILE" || true)"
 RUNNER_ENVIRONMENT_SOURCE="$(grep -cE -- "let env = Self\.buildEnvironment\(forExecutablePath: validatedPath, invocation: invocation\)$" "$COMMAND_RUNNER_FILE" || true)"
-if [[ "$RUNNER_SPAWN_CALLS" -eq 1 && "$RUNNER_ARGUMENT_SOURCE" -eq 1 && "$RUNNER_ENVIRONMENT_SOURCE" -eq 1 ]]; then
+RUNNER_HDIUTIL_CHECK="$(grep -cF 'fixedPath == "/usr/bin/hdiutil"' "$COMMAND_RUNNER_FILE" || true)"
+if [[ "$RUNNER_SPAWN_CALLS" -eq 1 && "$RUNNER_ARGUMENT_SOURCE" -eq 1 && "$RUNNER_ENVIRONMENT_SOURCE" -eq 1 && "$RUNNER_HDIUTIL_CHECK" -eq 1 ]]; then
     echo "PASS [CommandRunner spawns only allow-listed arguments and environment]"
 else
-    echo "FAIL [CommandRunner spawn verification failed: calls=$RUNNER_SPAWN_CALLS arguments=$RUNNER_ARGUMENT_SOURCE environment=$RUNNER_ENVIRONMENT_SOURCE]"
+    echo "FAIL [CommandRunner spawn verification failed: calls=$RUNNER_SPAWN_CALLS arguments=$RUNNER_ARGUMENT_SOURCE environment=$RUNNER_ENVIRONMENT_SOURCE hdiutil=$RUNNER_HDIUTIL_CHECK]"
     FAILED=1
 fi
 

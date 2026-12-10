@@ -39,6 +39,17 @@ enum DetailSidebarItem: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    var sourceKind: DataSourceKind? {
+        switch self {
+        case .ocx: return .ocx
+        case .codex: return .codex
+        case .claude: return .claude
+        case .antigravity: return .agy
+        case .cursor: return .cursor
+        case .overview, .diagnostics, .settings: return nil
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .overview: return "square.grid.2x2"
@@ -77,6 +88,9 @@ final class AppStore {
     private var detailState: DetailDiagnosticsCoordinator!
     @ObservationIgnored
     private var isDetailWindowOpen: Bool = false
+    @ObservationIgnored
+    var isDetailWindowVisibleProvider: (() -> Bool)?
+    private var updateController: AppUpdateController!
     private let overviewReportCache = OverviewReportCache()
     private let panelOverviewCache = PanelOverviewCache()
     @ObservationIgnored
@@ -216,12 +230,47 @@ final class AppStore {
             ? loginStatus.isEnabled
             : loadedPrefs.launchAtLogin
         self.launchAtLoginRequiresApproval = loginStatus.requiresApproval
+
+        self.updateController = AppUpdateController(
+            defaults: defaults,
+            automaticallyChecksProvider: { [weak self] in
+                self?.preferences.automaticallyChecksForUpdates ?? true
+            },
+            automaticallyInstallsProvider: { [weak self] in
+                self?.preferences.automaticallyInstallsUpdates ?? true
+            },
+            isPanelVisibleProvider: { [weak self] in
+                self?.isPanelVisible ?? false
+            },
+            isDetailWindowVisibleProvider: { [weak self] in
+                guard let self else { return false }
+                return self.isDetailWindowVisibleProvider?() ?? self.isDetailWindowOpen
+            }
+        )
+    }
+
+    var updateStatus: AppUpdateStatus { updateController.status }
+    var updateEligibility: UpdateInstallEligibility { updateController.eligibility }
+    var currentAppVersion: String { updateController.currentVersionDisplay }
+    var isUpdateBusy: Bool { updateController.isBusy }
+
+    func checkForUpdatesManually() {
+        updateController.checkManually()
+    }
+
+    func installAvailableUpdate() {
+        updateController.installManually()
+    }
+
+    func refreshUpdateEligibility() {
+        updateController.refreshEligibility()
     }
 
     func start() {
         guard snapshotTask == nil else { return }
         updatePowerCondition()
         ensurePanelOverviewCurrent(for: .today)
+        updateController.start()
 
         snapshotTask = Task { [weak self] in
             guard let self else { return }
@@ -236,6 +285,7 @@ final class AppStore {
     }
 
     func stop() {
+        updateController.stop()
         snapshotTask?.cancel()
         snapshotTask = nil
         overviewReportCache.reset()
@@ -421,10 +471,19 @@ final class AppStore {
         now: Date = Date()
     ) {
         let key = overviewCacheKey(range: range, sourceFilter: sourceFilter, ocxSurface: ocxSurface, now: now)
-        let ocxReport = sourceFilter.includesOcx ? snapshot.usageState(for: range, surface: ocxSurface).value : nil
-        let codexTokens = sourceFilter.includesCodex ? snapshot.codexTokenHistory.value : nil
-        let claudeSummary = sourceFilter.includesClaude ? snapshot.claudeHistory.value : nil
-        let agySummary = sourceFilter.includesAgy ? snapshot.agyTokenHistory.value : nil
+        let availability = snapshot.sourceAvailability
+        let ocxReport = (sourceFilter.includesOcx && availability.isActive(.ocx))
+            ? snapshot.usageState(for: range, surface: ocxSurface).value
+            : nil
+        let codexTokens = (sourceFilter.includesCodex && availability.isActive(.codex))
+            ? snapshot.codexTokenHistory.value
+            : nil
+        let claudeSummary = (sourceFilter.includesClaude && availability.isActive(.claude))
+            ? snapshot.claudeHistory.value
+            : nil
+        let agySummary = (sourceFilter.includesAgy && availability.isActive(.agy))
+            ? snapshot.agyTokenHistory.value
+            : nil
         let tz = currentTimeZone()
 
         overviewReportCache.ensureCurrent(
@@ -435,9 +494,9 @@ final class AppStore {
             agy: agySummary,
             now: now,
             timeZone: tz,
-            ocxFallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
-            ocxAllReport: snapshot.ocxUsageAll.value,
-            fallbackCodexCutoff: snapshot.lastKnownCodexCutoff
+            ocxFallbackWindowStart: availability.isActive(.ocx) ? snapshot.ocxUsageToday.value?.snapshotWindowStart : nil,
+            ocxAllReport: availability.isActive(.ocx) ? snapshot.ocxUsageAll.value : nil,
+            fallbackCodexCutoff: availability.isActive(.ocx) ? snapshot.lastKnownCodexCutoff : nil
         )
     }
 
@@ -519,6 +578,107 @@ final class AppStore {
     func setAgyPollInterval(_ seconds: TimeInterval) {
         commitPreferences { prefs in
             prefs.agyPollIntervalSeconds = seconds
+        }
+    }
+
+    func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
+        commitPreferences { prefs in
+            prefs.automaticallyChecksForUpdates = enabled
+        }
+        updateController.onPreferencesChanged()
+    }
+
+    func setAutomaticallyInstallsUpdates(_ enabled: Bool) {
+        commitPreferences { prefs in
+            prefs.automaticallyInstallsUpdates = enabled
+        }
+        updateController.onPreferencesChanged()
+    }
+
+    func isSourceEnabled(_ source: DataSourceKind) -> Bool {
+        !preferences.disabledSources.contains(source)
+    }
+
+    func setSourceEnabled(_ source: DataSourceKind, _ enabled: Bool) {
+        commitPreferences { prefs in
+            if enabled {
+                prefs.disabledSources.remove(source)
+            } else {
+                prefs.disabledSources.insert(source)
+            }
+        }
+        snapshot.applyingDisabledSources(preferences.disabledSources)
+        applySnapshot(snapshot)
+    }
+
+    func isSourceVisible(_ source: DataSourceKind) -> Bool {
+        snapshot.isSourceVisible(source)
+    }
+
+    func isSidebarItemVisible(_ item: DetailSidebarItem) -> Bool {
+        guard let kind = item.sourceKind else { return true }
+        return isSourceVisible(kind)
+    }
+
+    func visibleOverviewSourceFilters() -> [OverviewSourceFilter] {
+        OverviewSourceFilter.allCases.filter { filter in
+            guard let kind = filter.sourceKind else { return true }
+            return isSourceVisible(kind)
+        }
+    }
+
+    func hasAnyActiveQuotaSource() -> Bool {
+        snapshot.sourceAvailability.isQuotaActive(.ocx) || snapshot.sourceAvailability.isQuotaActive(.agy)
+    }
+
+    func sourceSettingsStatus(for source: DataSourceKind) -> (text: String, isError: Bool) {
+        if preferences.disabledSources.contains(source)
+            || snapshot.sourceAvailability.state(for: source) == .disabled {
+            return ("已关闭", false)
+        }
+        if snapshot.sourceAvailability.state(for: source) == .notInstalled {
+            return ("未安装", false)
+        }
+        switch source {
+        case .ocx:
+            if let err = snapshot.ocxAccounts.lastError
+                ?? snapshot.ocxUsageToday.lastError
+                ?? snapshot.ocxUsageAll.lastError {
+                return (err.shortChineseDescription, true)
+            }
+            return ("已连接", false)
+        case .agy:
+            if snapshot.sourceAvailability.isQuotaActive(.agy),
+               let err = snapshot.mergedAgyAccounts.lastError {
+                return (err.shortChineseDescription, true)
+            }
+            if let err = snapshot.agyTokenHistory.lastError, err != .fileMissing {
+                return (err.shortChineseDescription, true)
+            }
+            if let err = snapshot.agyHistory.lastError,
+               err != .fileMissing || snapshot.agyTokenHistory.value == nil && !snapshot.sourceAvailability.agyQuotaToolInstalled {
+                return (err.shortChineseDescription, true)
+            }
+            return ("已连接", false)
+        case .codex:
+            if let err = snapshot.codexTokenHistory.lastError {
+                return (err.shortChineseDescription, true)
+            }
+            if let err = snapshot.codexHistory.lastError,
+               err != .fileMissing || snapshot.codexTokenHistory.value == nil {
+                return (err.shortChineseDescription, true)
+            }
+            return ("已连接", false)
+        case .claude:
+            if let err = snapshot.claudeHistory.lastError {
+                return (err.shortChineseDescription, true)
+            }
+            return ("已连接", false)
+        case .cursor:
+            if let err = snapshot.cursorHistory.lastError {
+                return (err.shortChineseDescription, true)
+            }
+            return ("已连接", false)
         }
     }
 
@@ -811,12 +971,13 @@ final class AppStore {
 
     func ensurePanelOverviewCurrent(for range: UsageRange, now: Date = Date()) {
         let key = panelOverviewCacheKey(for: range, now: now)
-        let ocxReport = snapshot.usageState(for: key.range).value
-        let codexTokens = snapshot.codexTokenHistory.value
-        let claudeSummary = snapshot.claudeHistory.value
-        let agySummary = snapshot.agyTokenHistory.value
+        let availability = snapshot.sourceAvailability
+        let ocxReport = availability.isActive(.ocx) ? snapshot.usageState(for: key.range).value : nil
+        let codexTokens = availability.isActive(.codex) ? snapshot.codexTokenHistory.value : nil
+        let claudeSummary = availability.isActive(.claude) ? snapshot.claudeHistory.value : nil
+        let agySummary = availability.isActive(.agy) ? snapshot.agyTokenHistory.value : nil
         let tz = currentTimeZone()
-        let fallbackWindow = snapshot.ocxUsageToday.value?.snapshotWindowStart
+        let fallbackWindow = availability.isActive(.ocx) ? snapshot.ocxUsageToday.value?.snapshotWindowStart : nil
 
         panelOverviewCache.ensureCurrent(
             key: key,
@@ -827,8 +988,8 @@ final class AppStore {
             now: now,
             timeZone: tz,
             ocxFallbackWindowStart: fallbackWindow,
-            ocxAllReport: snapshot.ocxUsageAll.value,
-            fallbackCodexCutoff: snapshot.lastKnownCodexCutoff
+            ocxAllReport: availability.isActive(.ocx) ? snapshot.ocxUsageAll.value : nil,
+            fallbackCodexCutoff: availability.isActive(.ocx) ? snapshot.lastKnownCodexCutoff : nil
         )
     }
 
@@ -917,6 +1078,14 @@ final class AppStore {
             agyTokenDataVersion &+= 1
         }
         snapshot = incoming
+        if let selectedSource = selectedDetailSidebar.sourceKind,
+           !incoming.sourceAvailability.isActive(selectedSource) {
+            selectedDetailSidebar = .overview
+        }
+        if let filterSource = detailOverviewSourceFilter.sourceKind,
+           !incoming.sourceAvailability.isActive(filterSource) {
+            detailOverviewSourceFilter = .all
+        }
         focusStatus = incoming.focusStatus(preferences: preferences)
         if isDetailWindowOpen {
             ensureActiveDetailReportCurrent()

@@ -235,6 +235,16 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
+        let checkUpdatesItem = NSMenuItem(
+            title: "检查更新…",
+            action: #selector(checkForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        checkUpdatesItem.target = self
+        menu.addItem(checkUpdatesItem)
+
+        menu.addItem(NSMenuItem.separator())
+
         let quitItem = NSMenuItem(
             title: "退出",
             action: #selector(quitApp(_:)),
@@ -258,6 +268,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func openDetailSettings(_ sender: Any?) {
         panelController.dismiss(animated: false)
         store.openDetailWindow(selecting: .settings)
+    }
+
+    @objc private func checkForUpdates(_ sender: Any?) {
+        panelController.dismiss(animated: false)
+        store.openDetailWindow(selecting: .settings)
+        store.checkForUpdatesManually()
     }
 
     @objc private func quitApp(_ sender: Any?) {

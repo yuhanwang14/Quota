@@ -118,7 +118,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                         get: { store.detailOverviewSourceFilter },
                         set: { store.detailOverviewSourceFilter = $0 }
                     )) {
-                        ForEach(OverviewSourceFilter.allCases) { item in
+                        ForEach(store.visibleOverviewSourceFilters()) { item in
                             Text(item.displayTitle).tag(item)
                         }
                     }

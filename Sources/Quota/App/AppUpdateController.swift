@@ -1,0 +1,415 @@
+import AppKit
+import Foundation
+import Observation
+import QuotaCore
+
+enum AppUpdateStatus: Equatable, Sendable {
+    case idle
+    case checking
+    case upToDate
+    case available(AppVersion)
+    case downloading(AppVersion)
+    case readyToInstall(AppVersion)
+    case installing(AppVersion)
+    case failed(String)
+}
+
+@MainActor
+@Observable
+final class AppUpdateController {
+    private enum DefaultsKey {
+        static let lastUpdateCheckAt = "com.yuhanwang.quota.lastUpdateCheckAt"
+    }
+
+    private let defaults: UserDefaults
+    private let networkClient: any UpdateNetworking
+    private let installer: UpdateInstaller
+    private let eligibilityProvider: @Sendable () -> UpdateInstallEligibility
+    private let nowProvider: @Sendable () -> Date
+    private let bundleProvider: @Sendable () -> Bundle
+    private let relaunchHandler: @MainActor (URL) async throws -> Void
+    private let terminateHandler: @MainActor () -> Void
+
+    private let automaticallyChecksProvider: @MainActor () -> Bool
+    private let automaticallyInstallsProvider: @MainActor () -> Bool
+    private let isPanelVisibleProvider: @MainActor () -> Bool
+    private let isDetailWindowVisibleProvider: @MainActor () -> Bool
+
+    private(set) var status: AppUpdateStatus = .idle
+    private(set) var eligibility: UpdateInstallEligibility
+    private(set) var currentVersionDisplay: String
+    private(set) var currentVersion: AppVersion
+
+    @ObservationIgnored
+    private var launchedAt: Date
+    @ObservationIgnored
+    private var lastInSessionCheckAt: Date?
+    @ObservationIgnored
+    private var latestRelease: RemoteRelease?
+    @ObservationIgnored
+    private var stagedDownload: StagedUpdateDownload?
+    @ObservationIgnored
+    private var scheduleTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var activeOperationTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var isStarted = false
+
+    init(
+        defaults: UserDefaults = .standard,
+        networkClient: any UpdateNetworking = UpdateNetworkClient(),
+        installer: UpdateInstaller = UpdateInstaller(),
+        eligibilityProvider: @escaping @Sendable () -> UpdateInstallEligibility = { UpdateEligibility.current() },
+        nowProvider: @escaping @Sendable () -> Date = { Date() },
+        bundleProvider: @escaping @Sendable () -> Bundle = { .main },
+        relaunchHandler: @escaping @MainActor (URL) async throws -> Void = AppUpdateController.defaultRelaunch,
+        terminateHandler: @escaping @MainActor () -> Void = { NSApp.terminate(nil) },
+        automaticallyChecksProvider: @escaping @MainActor () -> Bool,
+        automaticallyInstallsProvider: @escaping @MainActor () -> Bool,
+        isPanelVisibleProvider: @escaping @MainActor () -> Bool,
+        isDetailWindowVisibleProvider: @escaping @MainActor () -> Bool
+    ) {
+        self.defaults = defaults
+        self.networkClient = networkClient
+        self.installer = installer
+        self.eligibilityProvider = eligibilityProvider
+        self.nowProvider = nowProvider
+        self.bundleProvider = bundleProvider
+        self.relaunchHandler = relaunchHandler
+        self.terminateHandler = terminateHandler
+        self.automaticallyChecksProvider = automaticallyChecksProvider
+        self.automaticallyInstallsProvider = automaticallyInstallsProvider
+        self.isPanelVisibleProvider = isPanelVisibleProvider
+        self.isDetailWindowVisibleProvider = isDetailWindowVisibleProvider
+
+        let bundle = bundleProvider()
+        let rawVersion = (bundle.infoDictionary?["CFBundleShortVersionString"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedVersion = (rawVersion.flatMap { AppVersion(string: $0) }) ?? AppVersion(string: "0.0.0")!
+        self.currentVersion = resolvedVersion
+        self.currentVersionDisplay = resolvedVersion.displayString
+        self.eligibility = eligibilityProvider()
+        self.launchedAt = nowProvider()
+    }
+
+    var isBusy: Bool {
+        switch status {
+        case .checking, .downloading, .installing:
+            return true
+        case .idle, .upToDate, .available, .readyToInstall, .failed:
+            return false
+        }
+    }
+
+    func start() {
+        guard !isStarted else { return }
+        isStarted = true
+        launchedAt = nowProvider()
+        refreshEligibility()
+        rescheduleBackgroundLoop()
+    }
+
+    func stop() {
+        isStarted = false
+        scheduleTask?.cancel()
+        scheduleTask = nil
+        activeOperationTask?.cancel()
+        activeOperationTask = nil
+        clearStagedDownload()
+    }
+
+    func refreshEligibility() {
+        eligibility = eligibilityProvider()
+    }
+
+    func onPreferencesChanged() {
+        rescheduleBackgroundLoop()
+        if automaticallyChecksProvider(),
+           automaticallyInstallsProvider(),
+           eligibility.isEligible,
+           stagedDownload == nil,
+           let release = latestRelease,
+           case .available = status,
+           activeOperationTask == nil {
+            launchOperation { [weak self] in
+                await self?.downloadAndMaybeAutoInstall(release: release, allowAutoInstallNow: false)
+            }
+        }
+    }
+
+    func checkManually() {
+        refreshEligibility()
+        guard !isBusy, activeOperationTask == nil else { return }
+        launchOperation { [weak self] in
+            await self?.performCheck(isAutomatic: false)
+        }
+    }
+
+    func installManually() {
+        refreshEligibility()
+        guard eligibility.isEligible else {
+            status = .idle
+            return
+        }
+        guard !isBusy, activeOperationTask == nil else { return }
+
+        if let staged = stagedDownload {
+            launchOperation { [weak self] in
+                await self?.performInstall(from: staged)
+            }
+            return
+        }
+
+        guard let release = latestRelease else { return }
+        launchOperation { [weak self] in
+            guard let self else { return }
+            guard let downloaded = await self.performDownload(release: release) else { return }
+            await self.performInstall(from: downloaded)
+        }
+    }
+
+    @discardableResult
+    private func launchOperation(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let task = Task { @MainActor [weak self] in
+            await operation()
+            self?.activeOperationTask = nil
+            self?.rescheduleBackgroundLoop()
+        }
+        activeOperationTask = task
+        return task
+    }
+
+    private func rescheduleBackgroundLoop() {
+        scheduleTask?.cancel()
+        scheduleTask = nil
+        guard isStarted else { return }
+        guard automaticallyChecksProvider() else { return }
+
+        scheduleTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled, self.isStarted {
+                await self.evaluateScheduledTick()
+                guard !Task.isCancelled, self.isStarted else { break }
+                let sleepSeconds = self.nextSleepDurationSeconds()
+                guard let sleepSeconds else { break }
+                try? await Task.sleep(for: .seconds(sleepSeconds))
+            }
+        }
+    }
+
+    private func evaluateScheduledTick() async {
+        refreshEligibility()
+
+        if let staged = stagedDownload,
+           UpdateSchedulePolicy.shouldInstallAutomatically(
+               automaticallyChecksForUpdates: automaticallyChecksProvider(),
+               automaticallyInstallsUpdates: automaticallyInstallsProvider(),
+               eligibility: eligibility,
+               hasVerifiedUpdate: true,
+               isPanelVisible: isPanelVisibleProvider(),
+               isDetailWindowVisible: isDetailWindowVisibleProvider()
+           ),
+           activeOperationTask == nil {
+            let task = launchOperation { [weak self] in
+                await self?.performInstall(from: staged)
+            }
+            await task.value
+            return
+        }
+
+        let now = nowProvider()
+        let persistedCheckAt = loadLastPersistedCheckAt()
+        if UpdateSchedulePolicy.shouldCheckAutomatically(
+            automaticallyChecksForUpdates: automaticallyChecksProvider(),
+            launchedAt: launchedAt,
+            lastInSessionCheckAt: lastInSessionCheckAt,
+            lastPersistedCheckAt: persistedCheckAt,
+            now: now
+        ), activeOperationTask == nil {
+            let task = launchOperation { [weak self] in
+                await self?.performCheck(isAutomatic: true)
+            }
+            await task.value
+        }
+    }
+
+    private func nextSleepDurationSeconds() -> TimeInterval? {
+        guard automaticallyChecksProvider() else {
+            return nil
+        }
+        if stagedDownload != nil && automaticallyInstallsProvider() && eligibility.isEligible {
+            return UpdateSchedulePolicy.installRetryIntervalSeconds
+        }
+        let now = nowProvider()
+        guard let nextCheck = UpdateSchedulePolicy.nextAutomaticCheckDate(
+            automaticallyChecksForUpdates: true,
+            launchedAt: launchedAt,
+            lastInSessionCheckAt: lastInSessionCheckAt,
+            lastPersistedCheckAt: loadLastPersistedCheckAt(),
+            now: now
+        ) else {
+            return nil
+        }
+        let remaining = max(1, nextCheck.timeIntervalSince(now))
+        return min(remaining, 60)
+    }
+
+    private func performCheck(isAutomatic: Bool) async {
+        let checkTime = nowProvider()
+        recordCheckTimestamp(checkTime)
+        status = .checking
+
+        do {
+            let result = try await networkClient.fetchLatestRelease(currentVersion: currentVersionDisplay)
+            guard !Task.isCancelled else { return }
+
+            switch result {
+            case .ignored:
+                clearStagedDownload()
+                latestRelease = nil
+                status = .upToDate
+            case .release(let release):
+                guard release.version > currentVersion else {
+                    clearStagedDownload()
+                    latestRelease = nil
+                    status = .upToDate
+                    return
+                }
+
+                latestRelease = release
+                if let existing = stagedDownload, existing.release == release {
+                    status = .readyToInstall(release.version)
+                    if isAutomatic,
+                       UpdateSchedulePolicy.shouldInstallAutomatically(
+                           automaticallyChecksForUpdates: automaticallyChecksProvider(),
+                           automaticallyInstallsUpdates: automaticallyInstallsProvider(),
+                           eligibility: eligibility,
+                           hasVerifiedUpdate: true,
+                           isPanelVisible: isPanelVisibleProvider(),
+                           isDetailWindowVisible: isDetailWindowVisibleProvider()
+                       ) {
+                        await performInstall(from: existing)
+                    }
+                    return
+                }
+
+                clearStagedDownload()
+                refreshEligibility()
+                if eligibility.isEligible && automaticallyChecksProvider() && automaticallyInstallsProvider() {
+                    await downloadAndMaybeAutoInstall(release: release, allowAutoInstallNow: isAutomatic)
+                } else {
+                    status = .available(release.version)
+                }
+            }
+        } catch is CancellationError {
+            return
+        } catch let updateError as AppUpdateError {
+            status = .failed(updateError.shortChineseDescription)
+        } catch {
+            status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+        }
+    }
+
+    private func downloadAndMaybeAutoInstall(release: RemoteRelease, allowAutoInstallNow: Bool) async {
+        guard let downloaded = await performDownload(release: release) else { return }
+
+        if allowAutoInstallNow,
+           UpdateSchedulePolicy.shouldInstallAutomatically(
+               automaticallyChecksForUpdates: automaticallyChecksProvider(),
+               automaticallyInstallsUpdates: automaticallyInstallsProvider(),
+               eligibility: eligibility,
+               hasVerifiedUpdate: true,
+               isPanelVisible: isPanelVisibleProvider(),
+               isDetailWindowVisible: isDetailWindowVisibleProvider()
+           ) {
+            await performInstall(from: downloaded)
+        }
+    }
+
+    private func performDownload(release: RemoteRelease) async -> StagedUpdateDownload? {
+        status = .downloading(release.version)
+        do {
+            let downloaded = try await networkClient.downloadAndVerifyDMG(
+                for: release,
+                currentVersion: currentVersionDisplay
+            )
+            guard !Task.isCancelled else {
+                try? FileManager.default.removeItem(at: downloaded.directoryURL)
+                return nil
+            }
+            stagedDownload = downloaded
+            status = .readyToInstall(release.version)
+            return downloaded
+        } catch is CancellationError {
+            return nil
+        } catch let updateError as AppUpdateError {
+            status = .failed(updateError.shortChineseDescription)
+            return nil
+        } catch {
+            status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            return nil
+        }
+    }
+
+    private func performInstall(from staged: StagedUpdateDownload) async {
+        refreshEligibility()
+        guard eligibility.isEligible else {
+            clearStagedDownload()
+            status = .available(staged.release.version)
+            return
+        }
+
+        status = .installing(staged.release.version)
+        let runningBundleURL = bundleProvider().bundleURL
+        do {
+            try await installer.install(
+                from: staged,
+                runningBundleURL: runningBundleURL,
+                runningVersion: currentVersion
+            )
+            stagedDownload = nil
+            try await relaunchHandler(runningBundleURL)
+            terminateHandler()
+        } catch is CancellationError {
+            return
+        } catch let updateError as AppUpdateError {
+            clearStagedDownload()
+            status = .failed(updateError.shortChineseDescription)
+        } catch {
+            clearStagedDownload()
+            status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+        }
+    }
+
+    private func clearStagedDownload() {
+        if let stagedDownload {
+            try? FileManager.default.removeItem(at: stagedDownload.directoryURL)
+            self.stagedDownload = nil
+        }
+    }
+
+    private func recordCheckTimestamp(_ date: Date) {
+        lastInSessionCheckAt = date
+        defaults.set(date.timeIntervalSince1970, forKey: DefaultsKey.lastUpdateCheckAt)
+    }
+
+    private func loadLastPersistedCheckAt() -> Date? {
+        guard defaults.object(forKey: DefaultsKey.lastUpdateCheckAt) != nil else {
+            return nil
+        }
+        let timestamp = defaults.double(forKey: DefaultsKey.lastUpdateCheckAt)
+        guard timestamp.isFinite, timestamp > 0 else {
+            return nil
+        }
+        return Date(timeIntervalSince1970: timestamp)
+    }
+
+    private static func defaultRelaunch(at bundleURL: URL) async throws {
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: bundleURL, configuration: config)
+        } catch {
+            throw AppUpdateError.relaunchFailed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # Security
 
-Quota has read-only access to local command-line tools and databases. It parses only quota and usage metadata, does not read credential files and does not connect to the network. When the user explicitly runs a deep refresh, the local ocx tool may query upstream for quota. Preferences and the summary cache are stored on the local machine.
+Quota has read-only access to local command-line tools and databases. It parses only quota and usage metadata and does not read credential files. The built-in updater is the only component that uses the network, making HTTPS GET requests to GitHub Releases with no cookies, no URL cache, and no user data. When automatic update checks are turned off, no network requests run unless the user triggers a check manually. When the user explicitly runs a deep refresh, the local ocx tool may query upstream for quota. Preferences and the summary cache are stored on the local machine.
 
 ## Reporting privately
 

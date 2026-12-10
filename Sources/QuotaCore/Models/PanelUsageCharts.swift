@@ -673,18 +673,22 @@ public enum PanelUsageStatusHelper {
         }
         var times: [Date] = []
         if report.participatingSources.contains(.ocx),
+           snapshot.sourceAvailability.isActive(.ocx),
            let ocxTime = snapshot.usageState(for: range).fetchedAt {
             times.append(ocxTime)
         }
         if report.participatingSources.contains(.agy),
+           snapshot.sourceAvailability.isActive(.agy),
            let agyTime = snapshot.agyTokenHistory.fetchedAt {
             times.append(agyTime)
         }
         if report.participatingSources.contains(.codex),
+           snapshot.sourceAvailability.isActive(.codex),
            let codexTime = snapshot.codexTokenHistory.fetchedAt {
             times.append(codexTime)
         }
         if report.participatingSources.contains(.claude),
+           snapshot.sourceAvailability.isActive(.claude),
            let claudeTime = snapshot.claudeHistory.fetchedAt {
             times.append(claudeTime)
         }
@@ -697,17 +701,20 @@ public enum PanelUsageStatusHelper {
         isComputingOverview: Bool,
         snapshot: CoordinatorSnapshot
     ) -> Bool {
+        let availability = snapshot.sourceAvailability
         switch tab {
         case .quota:
-            return snapshot.ocxAccounts.isRefreshing || snapshot.mergedAgyAccounts.isRefreshing
+            let ocxBusy = availability.isQuotaActive(.ocx) && snapshot.ocxAccounts.isRefreshing
+            let agyBusy = availability.isQuotaActive(.agy) && snapshot.mergedAgyAccounts.isRefreshing
+            return ocxBusy || agyBusy
         case .usage:
-            let baseRefreshing = snapshot.usageState(for: range).isRefreshing
-                || snapshot.agyTokenHistory.isRefreshing
-                || isComputingOverview
+            let ocxBusy = availability.isActive(.ocx) && snapshot.usageState(for: range).isRefreshing
+            let agyBusy = availability.isActive(.agy) && snapshot.agyTokenHistory.isRefreshing
+            let baseRefreshing = ocxBusy || agyBusy || isComputingOverview
             if range == .all {
-                return baseRefreshing
-                    || snapshot.codexTokenHistory.isRefreshing
-                    || snapshot.claudeHistory.isRefreshing
+                let codexBusy = availability.isActive(.codex) && snapshot.codexTokenHistory.isRefreshing
+                let claudeBusy = availability.isActive(.claude) && snapshot.claudeHistory.isRefreshing
+                return baseRefreshing || codexBusy || claudeBusy
             }
             return baseRefreshing
         }
@@ -718,34 +725,44 @@ public enum PanelUsageStatusHelper {
         range: UsageRange,
         snapshot: CoordinatorSnapshot
     ) -> String? {
+        let availability = snapshot.sourceAvailability
         var errors: [String] = []
-        if let e = snapshot.ocxAccounts.lastError {
+        if availability.isQuotaActive(.ocx), let e = snapshot.ocxAccounts.lastError {
             errors.append("ocx 额度：\(e.shortChineseDescription)")
         }
-        if let e = snapshot.agyAccounts.lastError {
-            errors.append("Antigravity 额度：\(e.shortChineseDescription)")
-        }
-        for (name, state) in snapshot.agyExtraAccounts.sorted(by: { $0.key < $1.key }) {
-            if let e = state.lastError {
-                errors.append("\(AgyExtraAccount.label(forName: name)) 额度：\(e.shortChineseDescription)")
+        if availability.isQuotaActive(.agy) {
+            if let e = snapshot.agyAccounts.lastError {
+                errors.append("Antigravity 额度：\(e.shortChineseDescription)")
+            }
+            for (name, state) in snapshot.agyExtraAccounts.sorted(by: { $0.key < $1.key }) {
+                if let e = state.lastError {
+                    errors.append("\(AgyExtraAccount.label(forName: name)) 额度：\(e.shortChineseDescription)")
+                }
             }
         }
-        if let e = snapshot.ocxUsageToday.lastError {
+        if availability.isActive(.ocx), let e = snapshot.ocxUsageToday.lastError {
             errors.append("今日用量：\(e.shortChineseDescription)")
         }
         if tab == .usage {
-            if range != .today,
+            if availability.isActive(.ocx),
+               range != .today,
                let e = snapshot.usageState(for: range).lastError {
                 errors.append("\(range.displayTitle)用量：\(e.shortChineseDescription)")
             }
-            if let e = snapshot.agyTokenHistory.lastError, e != .fileMissing {
+            if availability.isActive(.agy),
+               let e = snapshot.agyTokenHistory.lastError,
+               e != .fileMissing {
                 errors.append("agy 用量：\(e.shortChineseDescription)")
             }
             if range == .all {
-                if let e = snapshot.codexTokenHistory.lastError, e != .fileMissing {
+                if availability.isActive(.codex),
+                   let e = snapshot.codexTokenHistory.lastError,
+                   e != .fileMissing {
                     errors.append("Codex 历史：\(e.shortChineseDescription)")
                 }
-                if let e = snapshot.claudeHistory.lastError, e != .fileMissing {
+                if availability.isActive(.claude),
+                   let e = snapshot.claudeHistory.lastError,
+                   e != .fileMissing {
                     errors.append("Claude 历史：\(e.shortChineseDescription)")
                 }
             }

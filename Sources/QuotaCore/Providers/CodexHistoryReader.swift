@@ -22,6 +22,14 @@ public struct CodexHistoryReader: Sendable {
         fixedTimeZone ?? (TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current)
     }
 
+    public var isRootInstalled: Bool {
+        if let customDatabasePath {
+            return SourceRootCheck.isCustomDatabaseInstalled(path: customDatabasePath, expectedParentName: ".codex")
+        }
+        let codexDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex", isDirectory: true).path
+        return SourceRootCheck.directoryExists(atPath: codexDir)
+    }
+
     public func resolveDatabasePath() -> String? {
         if let customDatabasePath {
             return FileManager.default.fileExists(atPath: customDatabasePath) ? customDatabasePath : nil

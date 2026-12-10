@@ -49,7 +49,7 @@ struct DetailOverviewView: View {
         claudeState: SourceFetchState<ClaudeArchiveSummary>,
         agyState: SourceFetchState<AgyTokenHistorySummary>
     ) -> some View {
-        if sourceFilter.includesOcx, let err = ocxState.lastError {
+        if sourceFilter.includesOcx, store.isSourceVisible(.ocx), let err = ocxState.lastError {
             DetailNoticeBanner(
                 message: ocxState.value != nil
                     ? "ocx 读取失败（\(err.shortChineseDescription)），当前显示缓存"
@@ -61,7 +61,7 @@ struct DetailOverviewView: View {
             ) {
                 store.retrySource(.ocxUsage(range, .all))
             }
-        } else if sourceFilter.includesOcx, ocxState.isRefreshing, ocxState.value == nil {
+        } else if sourceFilter.includesOcx, store.isSourceVisible(.ocx), ocxState.isRefreshing, ocxState.value == nil {
             DetailNoticeBanner(
                 message: "正在读取 ocx \(range.displayTitle) 数据…",
                 systemImage: "arrow.triangle.2.circlepath",
@@ -70,7 +70,7 @@ struct DetailOverviewView: View {
             )
         }
 
-        if sourceFilter.includesCodex, let codexErr = codexState.lastError, codexErr != .fileMissing {
+        if sourceFilter.includesCodex, store.isSourceVisible(.codex), let codexErr = codexState.lastError, codexErr != .fileMissing {
             let bannerMsg: String = {
                 if case .binaryNotFound(let tool) = codexErr, tool == "zstd" {
                     return codexState.value != nil
@@ -92,7 +92,7 @@ struct DetailOverviewView: View {
             }
         }
 
-        if sourceFilter.includesClaude, let claudeErr = claudeState.lastError, claudeErr != .fileMissing {
+        if sourceFilter.includesClaude, store.isSourceVisible(.claude), let claudeErr = claudeState.lastError, claudeErr != .fileMissing {
             DetailNoticeBanner(
                 message: claudeState.value != nil
                     ? "Claude Code 读取失败（\(claudeErr.shortChineseDescription)），当前显示缓存"
@@ -106,7 +106,7 @@ struct DetailOverviewView: View {
             }
         }
 
-        if sourceFilter.includesAgy, let agyErr = agyState.lastError, agyErr != .fileMissing {
+        if sourceFilter.includesAgy, store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
             DetailNoticeBanner(
                 message: agyState.value != nil
                     ? "agy 扫描失败（\(agyErr.shortChineseDescription)），当前显示缓存"

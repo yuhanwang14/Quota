@@ -75,7 +75,16 @@ struct DetailDiagnosticsView: View {
     }
 
     private func toolRow(name: String, info: ToolDiscoveryInfo) -> some View {
-        let pathText = info.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到"
+        let sourceKind: DataSourceKind = switch info.tool {
+        case .ocx: .ocx
+        case .agy: .agy
+        case .zstd: .codex
+        }
+        let isDisabled = !store.isSourceEnabled(sourceKind)
+        let pathText = isDisabled
+            ? "已关闭"
+            : (info.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到")
+        let methodText = isDisabled ? "已关闭" : info.method.rawValue
 
         return HStack(spacing: 12) {
             Text(name)
@@ -85,9 +94,9 @@ struct DetailDiagnosticsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(pathText)
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(info.resolvedPath == nil ? .orange : .primary)
+                    .foregroundStyle(info.resolvedPath == nil || isDisabled ? .secondary : .primary)
                     .textSelection(.enabled)
-                Text("发现方式：\(info.method.rawValue)")
+                Text("发现方式：\(methodText)")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -107,6 +116,7 @@ struct DetailDiagnosticsView: View {
                 store.redetectTool(info.tool, draftPath: draft)
             }
             .controlSize(.small)
+            .disabled(isDisabled)
         }
     }
 
@@ -257,10 +267,10 @@ struct DetailDiagnosticsView: View {
                     .width(min: 170, ideal: 195)
 
                     TableColumn("大小") { file in
-                        Text(file.exists ? DiagnosticsFormatter.formatByteSize(file.byteSize) : "缺失")
+                        Text(file.exists ? DiagnosticsFormatter.formatByteSize(file.byteSize) : file.missingStatusText)
                             .font(.system(size: 11))
                             .monospacedDigit()
-                            .foregroundStyle(file.exists ? Color.primary : Color.orange)
+                            .foregroundStyle(file.isMissingError ? Color.orange : (file.exists ? Color.primary : Color.secondary))
                     }
                     .width(min: 60, ideal: 68)
 

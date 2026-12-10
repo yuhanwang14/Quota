@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.onOpenDetailWindow = { [weak self] item in
             self?.openDetailWindow(selecting: item)
         }
+        store.isDetailWindowVisibleProvider = { [weak detailWindowController] in
+            detailWindowController?.isWindowVisible ?? false
+        }
 
         self.panelController = panelController
         self.statusBarController = statusBarController
@@ -53,8 +56,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func selectDetailSidebarSection(_ sender: NSMenuItem) {
         let items = DetailSidebarItem.allCases
         guard sender.tag >= 0 && sender.tag < items.count else { return }
+        let selected = items[sender.tag]
+        let target: DetailSidebarItem = store.isSidebarItemVisible(selected) ? selected : .overview
         panelController?.dismiss(animated: false)
-        detailWindowController?.show(selecting: items[sender.tag])
+        detailWindowController?.show(selecting: target)
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(selectDetailSidebarSection(_:)) {
+            let items = DetailSidebarItem.allCases
+            guard menuItem.tag >= 0 && menuItem.tag < items.count else { return false }
+            return store.isSidebarItemVisible(items[menuItem.tag])
+        }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {

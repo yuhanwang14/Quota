@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-10
+
+### Added
+
+- **In-app automatic updates.** Checks GitHub Releases (`yuhanwang14/Quota`) 60 seconds after launch and every 6 hours, downloads and verifies DMG SHA-256 checksums, validates Developer ID signatures (`H757XFW8A9`), atomically replaces eligible app bundles, and relaunches when the panel and detail window are closed. Settings adds an `更新` section and the panel more menu adds `检查更新…`.
+- **Extra `agy` accounts.** Discovers extra Google accounts kept under `~/.agy-accounts/accounts/<name>/home` without following symbolic links, queries up to 4 `agy` processes concurrently with per-account failure isolation, and merges their conversation summaries and per-step token history into Antigravity.
+- **Plan tier badges and Antigravity plan detection.** Displays plan capsules beside account names and reads `~/.agy-accounts/state/plans/<account>.json` via `AgyPlanFile` (`O_NOFOLLOW`, 4 KB limit) so Gemini pools on Google AI Ultra accounts count with a 20x multiplier.
+- **Automatic releases in CI.** Adds `.github/workflows/ci.yml` for builds, tests, read-only audits, and comment checks, plus `.github/workflows/release.yml` and notary API key environment variables in `scripts/release.sh` for automated signing, notarization, tagging, and release publishing.
+- **Optional data sources and source toggles.** Hides not-installed sources without error banners, re-detects tools on later refreshes, adds `数据来源` toggles in settings (`UserPreferences.disabledSources`) that stop all subprocesses and file reads and drop cached data immediately, and shows calm empty states when no quota source is active.
+
+### Changed
+
+- **DMG installer window.** Packages releases with pinned `dmgbuild` (`2.0.0`) via `uvx`, adding a custom light gradient background with a drag arrow, fixed icon positions, an Applications shortcut, and the Quota volume icon.
+- **Masked email account names.** Names non-API-key `ocx` accounts and `agy` pools by the masked local part of their email instead of custom `ocx` labels, moves `agy` pool labels to the disambiguator, and falls back to `agy` or the account name when no plan file exists.
+- **Symlink-safe history reads.** Tightens `ReadOnlySQLite` containment checks and level-by-level `O_NOFOLLOW` traversal across extra `agy` conversation databases and plan files, rejecting symbolic links before SQLite opens them.
+- **Read-only networking boundary and docs.** Permits `UpdateNetworkClient` as the sole exception to zero networking enforced by `scripts/audit-readonly.sh`, and removes the Gatekeeper "Open Anyway" note now that release DMGs are notarized and stapled.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added
@@ -22,4 +39,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.1.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.0
 [1.0.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.0.0

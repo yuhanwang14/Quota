@@ -12,11 +12,13 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            dataSourcesSection
             appearanceSection
             focusedAccountsSection
             refreshIntervalSection
             toolPathsSection
             launchAtLoginSection
+            updatesSection
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
@@ -26,9 +28,59 @@ struct SettingsView: View {
             store.clearAllToolPathErrors()
             store.refreshLaunchAtLoginStatus()
             store.refreshToolDiscoveryInfos()
+            store.refreshUpdateEligibility()
         }
         .onDisappear {
             store.clearAllToolPathErrors()
+        }
+    }
+
+    private var dataSourcesSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(DataSourceKind.allCases.enumerated()), id: \.element.id) { idx, source in
+                    if idx > 0 {
+                        HairlineDivider()
+                    }
+                    let status = store.sourceSettingsStatus(for: source)
+                    HStack(spacing: 10) {
+                        SourceLogoView(logo: SourceLogo.forSource(source), size: 16)
+                            .frame(width: 18, height: 18)
+
+                        Text(source.displayName)
+                            .font(.system(size: 13, weight: .medium))
+
+                        Spacer()
+
+                        Text(status.text)
+                            .font(.system(size: 12))
+                            .foregroundStyle(status.isError ? Color.orange : Color.secondary)
+                            .lineLimit(1)
+
+                        Toggle("", isOn: Binding(
+                            get: { store.isSourceEnabled(source) },
+                            set: { store.setSourceEnabled(source, $0) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 4)
+                }
+            }
+        } header: {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("设置")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text("数据来源")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .textCase(nil)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
         }
     }
 
@@ -55,17 +107,7 @@ struct SettingsView: View {
             }
             .padding(.vertical, 2)
         } header: {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("设置")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text("显示与菜单栏")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .textCase(nil)
-            .padding(.top, 4)
-            .padding(.bottom, 2)
+            Text("显示与菜单栏")
         }
     }
 
@@ -275,6 +317,7 @@ struct SettingsView: View {
             ToolPathSettingRow(
                 tool: .ocx,
                 title: "ocx 路径",
+                isEnabled: store.isSourceEnabled(.ocx),
                 savedCustomPath: store.preferences.customOcxPath,
                 discoveryInfo: store.toolDiscoveryInfos[.ocx],
                 validationError: store.toolPathErrors[.ocx],
@@ -286,6 +329,7 @@ struct SettingsView: View {
             ToolPathSettingRow(
                 tool: .agy,
                 title: "agy 路径",
+                isEnabled: store.isSourceEnabled(.agy),
                 savedCustomPath: store.preferences.customAgyPath,
                 discoveryInfo: store.toolDiscoveryInfos[.agy],
                 validationError: store.toolPathErrors[.agy],
@@ -313,6 +357,98 @@ struct SettingsView: View {
         }
     }
 
+    private var updatesSection: some View {
+        Section("更新") {
+            LabeledContent("当前版本") {
+                Text(store.currentAppVersion)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+
+            Toggle("自动检查更新", isOn: Binding(
+                get: { store.preferences.automaticallyChecksForUpdates },
+                set: { store.setAutomaticallyChecksForUpdates($0) }
+            ))
+
+            Toggle("自动安装更新", isOn: Binding(
+                get: { store.preferences.automaticallyInstallsUpdates },
+                set: { store.setAutomaticallyInstallsUpdates($0) }
+            ))
+            .disabled(!store.preferences.automaticallyChecksForUpdates)
+
+            HStack(spacing: 10) {
+                Button("检查更新") {
+                    store.checkForUpdatesManually()
+                }
+                .disabled(store.isUpdateBusy)
+
+                Spacer(minLength: 8)
+
+                updateStatusView
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatusView: some View {
+        let isEligible = store.updateEligibility.isEligible
+        switch store.updateStatus {
+        case .idle:
+            if !isEligible {
+                Text("本地构建")
+                    .foregroundStyle(.secondary)
+            }
+        case .checking:
+            ProgressView()
+                .controlSize(.small)
+        case .upToDate:
+            Text("已是最新")
+                .foregroundStyle(.secondary)
+        case .available(let version), .readyToInstall(let version):
+            if isEligible {
+                HStack(spacing: 8) {
+                    Text("发现 \(version.displayString)")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Button("立即安装") {
+                        store.installAvailableUpdate()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Text("发现 \(version.displayString)")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Text("本地构建")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        case .downloading:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("正在下载")
+                    .foregroundStyle(.secondary)
+            }
+        case .installing:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("正在安装")
+                    .foregroundStyle(.secondary)
+            }
+        case .failed(let message):
+            Text(message)
+                .font(.system(size: 12))
+                .foregroundStyle(.red)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .hoverCard(message)
+        }
+    }
+
     private func nearestInterval(_ current: TimeInterval, among choices: [TimeInterval], defaultSeconds: TimeInterval) -> TimeInterval {
         guard current.isFinite else {
             return defaultSeconds
@@ -327,6 +463,7 @@ struct SettingsView: View {
 private struct ToolPathSettingRow: View {
     let tool: ManagedTool
     let title: String
+    let isEnabled: Bool
     let savedCustomPath: String?
     let discoveryInfo: ToolDiscoveryInfo?
     let validationError: String?
@@ -343,7 +480,9 @@ private struct ToolPathSettingRow: View {
                 Text(title)
                     .frame(width: 68, alignment: .leading)
 
-                let detectedPrompt = discoveryInfo?.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到"
+                let detectedPrompt = isEnabled
+                    ? (discoveryInfo?.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到")
+                    : "已关闭"
                 TextField("", text: $draftPath, prompt: Text(detectedPrompt).foregroundStyle(.secondary))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
@@ -366,6 +505,7 @@ private struct ToolPathSettingRow: View {
                     onRedetect(draftPath)
                 }
                 .controlSize(.small)
+                .disabled(!isEnabled)
             }
 
             if let validationError {
@@ -375,11 +515,15 @@ private struct ToolPathSettingRow: View {
             }
 
             HStack(spacing: 12) {
-                if let info = discoveryInfo {
+                if !isEnabled {
+                    Text("已关闭")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                } else if let info = discoveryInfo {
                     let pathDisplay = info.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到"
                     Text("当前生效：\(pathDisplay)")
                         .font(.system(size: 11))
-                        .foregroundStyle(info.resolvedPath == nil ? Color.orange : Color.secondary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
 

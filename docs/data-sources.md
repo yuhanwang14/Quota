@@ -1,6 +1,6 @@
 # Data sources
 
-Quota takes data from five sources. All access is read-only. Subprocess arguments and readable files follow an allow-list. See the read-only red lines in [AGENTS.md](../AGENTS.md).
+Quota takes data from five local sources. All data collection is read-only and makes no network requests unless the user explicitly runs a deep refresh via `ocx`. Subprocess arguments and readable files follow an allow-list. The only network code in Quota is the built-in updater (`UpdateNetworkClient`), which performs HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no user data. See the read-only red lines in [AGENTS.md](../AGENTS.md) and [ADR 0020](adr/0020-in-app-updates.md).
 
 ## ocx proxy
 
@@ -114,6 +114,12 @@ Cursor has been renamed Grok Build. Only counts exist locally, with no token rec
 - The Composer record count comes from `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Quota only counts the keys in `cursorDiskKV` that start with `composerData:`.
 - The AI code tracking count is the number of rows in `~/.cursor/ai-tracking/ai-code-tracking.db`.
 - The current month's quota is the quota of the Cursor account in ocx. Cursor requests that go through the ocx proxy are already counted in ocx usage.
+
+## Optional sources and toggles
+
+Every data source is optional. A source counts as not installed when its CLI tool (`ocx`, `agy`) cannot be found or its local data root (`~/.codex`, `~/.claude`, Cursor's `~/Library/Application Support/Cursor` and `~/.cursor`, or `~/.gemini/antigravity*` for Antigravity history when `agy` is also missing) does not exist. Not-installed sources produce no error banners or offline badges and are hidden from panels, averages, sidebars, and overview totals. Detection runs again on later refreshes so newly installed tools appear without a restart, while installed sources that fail still show their errors.
+
+Users can disable any source from the `数据来源` section in Settings (`UserPreferences.disabledSources`). A disabled source runs no subprocess and reads no files, drops its cached values from the live snapshot, and stays hidden like a not-installed source while showing `已关闭` in Settings and Diagnostics.
 
 ## Merging rules
 

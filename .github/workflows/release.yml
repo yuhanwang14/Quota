@@ -1,0 +1,154 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - VERSION
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Check version and remote tag
+        id: version
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [[ -z "$VERSION" ]]; then
+            echo "Error: VERSION is empty" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --tags origin "refs/tags/v${VERSION}" | grep -q .; then
+            echo "Tag v${VERSION} already exists on remote. Stopping without error."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run tests and read-only audit
+        if: steps.version.outputs.should_release == 'true'
+        run: |
+          swift test
+          ./scripts/audit-readonly.sh
+
+      - name: Install uv
+        if: steps.version.outputs.should_release == 'true'
+        run: brew install uv
+
+      - name: Build, sign, notarize and package DMG
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_API_KEY_P8_BASE64: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="${RUNNER_TEMP}/quota-signing.keychain-db"
+          P12_PATH="${RUNNER_TEMP}/developer-id.p12"
+          NOTARY_KEY_PATH="${RUNNER_TEMP}/notary-auth-key.p8"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32 | tr -d '\n')"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+
+          umask 077
+          printf '%s' "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$P12_PATH"
+          chmod 600 "$P12_PATH"
+          printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 --decode > "$NOTARY_KEY_PATH"
+          chmod 600 "$NOTARY_KEY_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$DEVELOPER_ID_P12_PASSWORD" -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+          rm -f "$P12_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r line; do
+            kc="${line#"${line%%[![:space:]]*}"}"
+            kc="${kc#\"}"
+            kc="${kc%\"}"
+            [[ -n "$kc" ]] && EXISTING_KEYCHAINS+=("$kc")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          SIGN_HASH="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk '/"Developer ID Application/ && $2 ~ /^[0-9A-Fa-f]{40,}$/ { print $2; exit }')"
+          if [[ -z "$SIGN_HASH" ]]; then
+            echo "Error: Developer ID Application identity not found in temporary keychain" >&2
+            exit 1
+          fi
+
+          QUOTA_SIGN_IDENTITY="$SIGN_HASH" \
+          QUOTA_NOTARY_KEY_PATH="$NOTARY_KEY_PATH" \
+          QUOTA_NOTARY_KEY_ID="$NOTARY_API_KEY_ID" \
+          QUOTA_NOTARY_ISSUER="$NOTARY_API_ISSUER_ID" \
+          ./scripts/release.sh
+
+      - name: Extract changelog notes and publish release
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          python3 - "$VERSION" "$NOTES_FILE" <<'PY'
+          import sys
+          from pathlib import Path
+
+          version, out_path = sys.argv[1], sys.argv[2]
+          lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+          header = f"## [{version}]"
+          capturing = False
+          captured = []
+          for line in lines:
+              if line.startswith(header) and (len(line) == len(header) or line[len(header)] in (" ", "\t", "-")):
+                  capturing = True
+                  continue
+              if capturing:
+                  if line.startswith("## ["):
+                      break
+                  captured.append(line)
+          notes = "\n".join(captured).strip()
+          if not notes:
+              sys.exit(f"Error: empty CHANGELOG.md section for {version}")
+          Path(out_path).write_text(notes + "\n", encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "v${VERSION}" "${GITHUB_SHA}"
+          git push origin "refs/tags/v${VERSION}"
+          gh release create "v${VERSION}" \
+            "dist/Quota-${VERSION}.dmg" \
+            "dist/Quota-${VERSION}.dmg.sha256" \
+            --title "Quota ${VERSION}" \
+            --notes-file "$NOTES_FILE" \
+            --target "${GITHUB_SHA}" \
+            --latest
+
+      - name: Clean up temporary keychain and secret files
+        if: always()
+        run: |
+          security delete-keychain "${RUNNER_TEMP}/quota-signing.keychain-db" >/dev/null 2>&1 || true
+          rm -f "${RUNNER_TEMP}/quota-signing.keychain-db" \
+                "${RUNNER_TEMP}/developer-id.p12" \
+                "${RUNNER_TEMP}/notary-auth-key.p8" \
+                "${RUNNER_TEMP}/release-notes.md"

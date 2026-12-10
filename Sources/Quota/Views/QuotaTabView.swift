@@ -28,8 +28,9 @@ struct QuotaTabView: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
-        let ocxState = store.snapshot.ocxAccounts
-        let agyState = store.snapshot.agyAccounts
+        let availability = store.snapshot.sourceAvailability
+        let ocxState = availability.isQuotaActive(.ocx) ? store.snapshot.ocxAccounts : SourceFetchState()
+        let agyState = availability.isQuotaActive(.agy) ? store.snapshot.agyAccounts : SourceFetchState()
         let mergedAgyState = store.snapshot.mergedAgyAccounts
         let bothEmpty = (ocxState.value == nil) && (mergedAgyState.value == nil)
 
@@ -46,7 +47,8 @@ struct QuotaTabView: View {
     }
 
     private var sortedAgyExtraAccounts: [(key: String, value: SourceFetchState<[QuotaAccount]>)] {
-        store.snapshot.agyExtraAccounts.sorted { $0.key < $1.key }
+        guard store.snapshot.sourceAvailability.isQuotaActive(.agy) else { return [] }
+        return store.snapshot.agyExtraAccounts.sorted { $0.key < $1.key }
     }
 
     @ViewBuilder
@@ -109,9 +111,24 @@ struct QuotaTabView: View {
         ocxState: SourceFetchState<[QuotaAccount]>,
         agyState: SourceFetchState<[QuotaAccount]>
     ) -> some View {
+        let hasActiveQuota = store.hasAnyActiveQuotaSource()
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                if ocxState.isRefreshing || agyState.isRefreshing {
+                if !hasActiveQuota {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tray")
+                            .foregroundStyle(.secondary)
+                        Text("暂无可用的额度数据源")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Button("打开设置") {
+                        store.openDetailWindow(selecting: .settings)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                } else if ocxState.isRefreshing || agyState.isRefreshing {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
@@ -126,12 +143,12 @@ struct QuotaTabView: View {
                             .font(.system(size: 13, weight: .medium))
                     }
 
-                    if let ocxErr = ocxState.lastError {
+                    if store.snapshot.sourceAvailability.isQuotaActive(.ocx), let ocxErr = ocxState.lastError {
                         Text("ocx：\(ocxErr.shortChineseDescription)")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
-                    if let agyErr = agyState.lastError {
+                    if store.snapshot.sourceAvailability.isQuotaActive(.agy), let agyErr = agyState.lastError {
                         Text("Antigravity：\(agyErr.shortChineseDescription)")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
@@ -287,7 +304,7 @@ struct QuotaTabView: View {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = tz
 
-        if report.participatingSources.contains(.ocx), ocxState.value != nil {
+        if store.isSourceVisible(.ocx), report.participatingSources.contains(.ocx), ocxState.value != nil {
             if let err = ocxState.lastError, let fetchedAt = ocxState.fetchedAt {
                 isWarning = true
                 icon = "exclamationmark.triangle.fill"
@@ -305,15 +322,15 @@ struct QuotaTabView: View {
             } else if ocxState.fetchedAt == nil {
                 parts.append("ocx 已过期")
             }
-        } else if let err = ocxState.lastError {
+        } else if store.isSourceVisible(.ocx), let err = ocxState.lastError {
             isWarning = true
             icon = "exclamationmark.triangle.fill"
             parts.append("ocx \(err.shortChineseDescription)")
-        } else if let fetchedAt = ocxState.fetchedAt, ocxState.value != nil, !cal.isDate(fetchedAt, inSameDayAs: now) {
+        } else if store.isSourceVisible(.ocx), let fetchedAt = ocxState.fetchedAt, ocxState.value != nil, !cal.isDate(fetchedAt, inSameDayAs: now) {
             parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt))")
         }
 
-        if let agyErr = agyState.lastError, agyErr != .fileMissing {
+        if store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
             isWarning = true
             icon = "exclamationmark.triangle.fill"
             parts.append("agy \(agyErr.shortChineseDescription)")
@@ -363,19 +380,19 @@ struct QuotaTabView: View {
         if report.summary.unpricedTokens > 0 {
             lines.append("未定价 token：\(MetricFormatters.formatTokensTooltip(report.summary.unpricedTokens))")
         }
-        if report.participatingSources.contains(.ocx), ocxState.value != nil {
+        if store.isSourceVisible(.ocx), report.participatingSources.contains(.ocx), ocxState.value != nil {
             if report.hasLowCoverage {
                 lines.append("ocx 覆盖率 \(MetricFormatters.formatPercent(report.summary.coverageRatio))，\(report.coverageBreakdown.unreportedRequests) 次未上报")
             }
             if let fetchedAt = ocxState.fetchedAt {
                 lines.append("ocx 更新于 \(DateParsingHelper.formatShortDate(fetchedAt))")
             }
-        } else if let err = ocxState.lastError {
+        } else if store.isSourceVisible(.ocx), let err = ocxState.lastError {
             lines.append("ocx 今日读取失败：\(err.shortChineseDescription)")
-        } else if let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
+        } else if store.isSourceVisible(.ocx), let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
             lines.append("ocx 缓存来自 \(DateParsingHelper.formatShortDate(fetchedAt))，未计入今日")
         }
-        if let agyErr = agyState.lastError, agyErr != .fileMissing {
+        if store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
             lines.append("agy 扫描异常：\(agyErr.shortChineseDescription)")
         }
         if let agyVal = agyState.value, agyVal.skippedStepRows > 0 {
@@ -444,8 +461,10 @@ struct QuotaTabView: View {
         agyState: SourceFetchState<[QuotaAccount]>
     ) -> [QuotaSourceFailure] {
         guard group == .antigravity else {
+            guard store.snapshot.sourceAvailability.isQuotaActive(.ocx) else { return [] }
             return Self.failureWithoutAccounts(title: group.displayTitle, state: ocxState)
         }
+        guard store.snapshot.sourceAvailability.isQuotaActive(.agy) else { return [] }
         let extraAccountFailures = sortedAgyExtraAccounts.flatMap { entry in
             Self.failureWithoutAccounts(title: AgyExtraAccount.label(forName: entry.key), state: entry.value)
         }

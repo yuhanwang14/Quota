@@ -103,11 +103,31 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
     }
 }
 
-public enum DataSourceKind: String, Codable, Sendable {
+public enum DataSourceKind: String, Codable, CaseIterable, Hashable, Identifiable, Sendable {
     case ocx
+    case agy
     case codex
     case claude
-    case agy
+    case cursor
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .ocx: return "ocx 代理"
+        case .agy: return "Antigravity"
+        case .codex: return "Codex 原生"
+        case .claude: return "Claude Code"
+        case .cursor: return "Grok Build (Cursor)"
+        }
+    }
+
+    public var supportsQuota: Bool {
+        switch self {
+        case .ocx, .agy: return true
+        case .codex, .claude, .cursor: return false
+        }
+    }
 }
 
 public enum AccountKind: String, Codable, Sendable {

@@ -23,6 +23,16 @@ public enum OverviewSourceFilter: String, CaseIterable, Codable, Sendable, Ident
     public var includesCodex: Bool { self == .all || self == .codex }
     public var includesClaude: Bool { self == .all || self == .claude }
     public var includesAgy: Bool { self == .all || self == .agy }
+
+    public var sourceKind: DataSourceKind? {
+        switch self {
+        case .all: return nil
+        case .ocx: return .ocx
+        case .codex: return .codex
+        case .claude: return .claude
+        case .agy: return .agy
+        }
+    }
 }
 
 public struct OverviewSummary: Equatable, Codable, Sendable {

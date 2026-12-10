@@ -2,7 +2,30 @@
 
 Quota ships as a Developer ID signed and notarized arm64 disk image (DMG) built on macOS 26. The DMG contains Quota.app and a symlink to /Applications, and both the app and the DMG are notarized and stapled. `scripts/release.sh` lays out the DMG window with dmgbuild 2.0.0 run through `uvx`, using `scripts/dmg-settings.py` and the background images in `Assets/dmg/`.
 
-## Prerequisites
+## Automated CI releases
+
+Releases run automatically in GitHub Actions (`.github/workflows/release.yml`) on `macos-26` whenever `VERSION` changes in a commit pushed to `main`, or when triggered manually via `workflow_dispatch`.
+
+1. Run the local pre-commit checks in [AGENTS.md](../AGENTS.md).
+2. Update `VERSION` and add the matching `## [<version>]` section in [CHANGELOG.md](../CHANGELOG.md) in the same commit on `main`.
+3. Push to `main`. The workflow verifies that `v<version>` does not already exist on the remote, runs `swift test` and `./scripts/audit-readonly.sh`, installs `uv`, creates an ephemeral keychain, runs `scripts/release.sh`, extracts the changelog section, creates tag `v<version>`, and publishes `Quota-<version>.dmg` and `Quota-<version>.dmg.sha256` on GitHub Releases.
+4. Existing official installs detect the published release automatically and update themselves.
+
+### Required repository secrets
+
+| Secret | Purpose |
+| --- | --- |
+| `DEVELOPER_ID_P12_BASE64` | Base64-encoded `.p12` bundle containing the Developer ID Application certificate and private key |
+| `DEVELOPER_ID_P12_PASSWORD` | Password used to import the `.p12` bundle into the temporary keychain |
+| `NOTARY_API_KEY_P8_BASE64` | Base64-encoded App Store Connect API `.p8` private key for `notarytool` |
+| `NOTARY_API_KEY_ID` | App Store Connect API key ID |
+| `NOTARY_API_ISSUER_ID` | App Store Connect API issuer UUID |
+
+## Manual fallback (`scripts/release.sh`)
+
+Maintainers can still build and publish a release locally when needed.
+
+### Prerequisites
 
 - An Apple silicon Mac running macOS 26 with the Swift 6.2 toolchain.
 - A `Developer ID Application` certificate installed in your keychain.
@@ -10,7 +33,7 @@ Quota ships as a Developer ID signed and notarized arm64 disk image (DMG) built 
 - [uv](https://docs.astral.sh/uv/), which provides the `uvx` command that runs the pinned dmgbuild.
 - The GitHub CLI (`gh`) authenticated with release permissions.
 
-## One-time setup
+### One-time setup
 
 Store your App Store Connect API credentials in the keychain using `notarytool`:
 
@@ -18,19 +41,25 @@ Store your App Store Connect API credentials in the keychain using `notarytool`:
 xcrun notarytool store-credentials <profile> --key <path to AuthKey_KEYID.p8> --key-id <KEYID> --issuer <ISSUER_UUID>
 ```
 
-Keep the chosen `<profile>` name for future releases.
+Keep the chosen `<profile>` name for future manual releases.
 
-## Release steps
+### Local release steps
 
 1. Run the four pre-commit checks described in [AGENTS.md](../AGENTS.md) and confirm every check passes.
 2. Update `VERSION` and [CHANGELOG.md](../CHANGELOG.md), then commit the changes on `main`. `scripts/release.sh` refuses to run when the working tree has uncommitted changes.
-3. Build, sign, notarize, staple and package the DMG:
+3. Build, sign, notarize, staple and package the DMG using either the keychain profile or API key variables:
 
 ```sh
 QUOTA_NOTARY_PROFILE=<profile> ./scripts/release.sh
 ```
 
-By default `scripts/release.sh` picks the first `Developer ID Application` identity returned by `security find-identity -v -p codesigning`. Set `QUOTA_SIGN_IDENTITY` to select a specific identity. If `QUOTA_NOTARY_PROFILE` is omitted, the script creates a signed-only DMG without notarization. The script strips debug symbols from the release executable. It mounts the DMG read-only and verifies the DMG and the app inside it before copying the DMG to `dist/`. It writes `dist/Quota-<version>.dmg` and `dist/Quota-<version>.dmg.sha256`.
+Or with API key variables directly:
+
+```sh
+QUOTA_NOTARY_KEY_PATH=/path/to/AuthKey.p8 QUOTA_NOTARY_KEY_ID=<KEYID> QUOTA_NOTARY_ISSUER=<ISSUER_UUID> ./scripts/release.sh
+```
+
+By default `scripts/release.sh` picks the first `Developer ID Application` identity returned by `security find-identity -v -p codesigning`. Set `QUOTA_SIGN_IDENTITY` to select a specific identity. If no notary credentials are set, the script creates a signed-only DMG without notarization. It strips debug symbols from the release executable, mounts the DMG read-only to verify the DMG and the app inside it, and writes `dist/Quota-<version>.dmg` and `dist/Quota-<version>.dmg.sha256`.
 
 4. Create and push the release tag:
 

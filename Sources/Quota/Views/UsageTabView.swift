@@ -131,7 +131,9 @@ struct UsageTabView: View {
         agyState: SourceFetchState<AgyTokenHistorySummary>,
         report: OverviewReport?
     ) -> some View {
-        if let err = ocxState.lastError {
+        let availability = store.snapshot.sourceAvailability
+
+        if availability.isActive(.ocx), let err = ocxState.lastError {
             if let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
                 let age = MetricFormatters.formatRelativeAge(since: fetchedAt)
                 SourceInlineBanner(
@@ -148,7 +150,8 @@ struct UsageTabView: View {
                     onRetry: { store.retrySource(.ocxUsage(range, .all)) }
                 )
             }
-        } else if let report,
+        } else if availability.isActive(.ocx),
+                  let report,
                   !report.participatingSources.contains(.ocx),
                   let fetchedAt = ocxState.fetchedAt,
                   ocxState.value != nil,
@@ -161,7 +164,7 @@ struct UsageTabView: View {
             )
         }
 
-        if let agyErr = agyState.lastError, agyErr != .fileMissing, report != nil {
+        if availability.isActive(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing, report != nil {
             SourceInlineBanner(
                 message: agyBannerMessage(error: agyErr, agyState: agyState),
                 isWarning: true,
@@ -171,7 +174,7 @@ struct UsageTabView: View {
         }
 
         if range == .all, report != nil {
-            if let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
+            if availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
                 SourceInlineBanner(
                     message: "Codex \(codexErr.shortChineseDescription)",
                     isWarning: true,
@@ -179,7 +182,7 @@ struct UsageTabView: View {
                     onRetry: { store.retrySource(.codexTokenHistory) }
                 )
             }
-            if let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
+            if availability.isActive(.claude), let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
                 SourceInlineBanner(
                     message: "Claude Code \(claudeErr.shortChineseDescription)",
                     isWarning: true,
@@ -942,18 +945,22 @@ struct UsageTabView: View {
         range: UsageRange,
         isComputing: Bool
     ) -> some View {
+        let availability = store.snapshot.sourceAvailability
+        let isOcxBusy = availability.isActive(.ocx) && ocxState.isRefreshing
+        let isAgyBusy = availability.isActive(.agy) && agyState.isRefreshing
         let isHistoryRefreshing = (range == .all)
-            && (store.snapshot.codexTokenHistory.isRefreshing || store.snapshot.claudeHistory.isRefreshing)
+            && ((availability.isActive(.codex) && store.snapshot.codexTokenHistory.isRefreshing)
+                || (availability.isActive(.claude) && store.snapshot.claudeHistory.isRefreshing))
 
         TonalCard(reduceTransparency: store.reduceTransparency) {
             HStack(spacing: 8) {
-                if isComputing || ocxState.isRefreshing || agyState.isRefreshing || isHistoryRefreshing {
+                if isComputing || isOcxBusy || isAgyBusy || isHistoryRefreshing {
                     ProgressView()
                         .controlSize(.small)
                     Text("正在读取\(range.displayTitle)用量…")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                } else if let err = ocxState.lastError {
+                } else if availability.isActive(.ocx), let err = ocxState.lastError {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Text(err.shortChineseDescription)
@@ -965,7 +972,7 @@ struct UsageTabView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                } else if let agyErr = agyState.lastError, agyErr != .fileMissing {
+                } else if availability.isActive(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Text("agy \(agyErr.shortChineseDescription)")
@@ -977,7 +984,7 @@ struct UsageTabView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                } else if range == .all, let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
+                } else if range == .all, availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Text("Codex \(codexErr.shortChineseDescription)")
@@ -989,7 +996,7 @@ struct UsageTabView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                } else if range == .all, let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
+                } else if range == .all, availability.isActive(.claude), let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Text("Claude Code \(claudeErr.shortChineseDescription)")

@@ -130,10 +130,13 @@ public enum FocusAggregator {
     public static func evaluate(
         ocxState: SourceFetchState<[QuotaAccount]>,
         agyState: SourceFetchState<[QuotaAccount]>,
-        preferences: UserPreferences
+        preferences: UserPreferences,
+        sourceAvailability: SourceInstallationState = SourceInstallationState()
     ) -> FocusStatus {
-        let ocxAccounts = deduplicateByID(ocxState.value ?? [])
-        let agyAccounts = deduplicateByID(agyState.value ?? [])
+        let ocxActive = !preferences.disabledSources.contains(.ocx) && sourceAvailability.isQuotaActive(.ocx)
+        let agyActive = !preferences.disabledSources.contains(.agy) && sourceAvailability.isQuotaActive(.agy)
+        let ocxAccounts = ocxActive ? deduplicateByID(ocxState.value ?? []) : []
+        let agyAccounts = agyActive ? deduplicateByID(agyState.value ?? []) : []
         let allAccounts = deduplicateByID(ocxAccounts + agyAccounts)
 
         let eligibleIDs = Set(
@@ -157,12 +160,12 @@ public enum FocusAggregator {
         let ocxTrack = evaluateOcxTrack(
             allOcxAccounts: ocxAccounts,
             focusedIDs: resolvedFocusIDs,
-            isOffline: ocxState.lastError != nil
+            isOffline: ocxActive && ocxState.lastError != nil
         )
         let agyTrack = evaluateAgyTrack(
             allAgyAccounts: agyAccounts,
             focusedIDs: resolvedFocusIDs,
-            isOffline: agyState.lastError != nil
+            isOffline: agyActive && agyState.lastError != nil
         )
 
         var overallRemaining: Double?

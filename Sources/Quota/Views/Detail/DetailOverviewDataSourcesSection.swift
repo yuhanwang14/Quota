@@ -6,18 +6,22 @@ struct DetailOverviewDataSourcesSection: View {
 
     var body: some View {
         let snap = store.snapshot
+        let hasAnyVisibleSource = DataSourceKind.allCases.contains { snap.isSourceVisible($0) }
 
-        VStack(alignment: .leading, spacing: 12) {
-            Text("数据来源")
-                .font(.system(size: 15, weight: .semibold))
-                .padding(.top, 4)
+        if hasAnyVisibleSource {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("数据来源")
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.top, 4)
 
-            ganttTimelineCard(snapshot: snap)
-            sourceSummaryGrid(snapshot: snap)
+                ganttTimelineCard(snapshot: snap)
+                sourceSummaryGrid(snapshot: snap)
+            }
         }
     }
 
     private func resolvedCodexCutoff(from snapshot: CoordinatorSnapshot) -> Date? {
+        guard snapshot.isSourceVisible(.ocx) else { return nil }
         let tz = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
         return OverviewReport.resolveCodexCutoff(
             ocxAll: snapshot.ocxUsageAll.value,
@@ -28,15 +32,18 @@ struct DetailOverviewDataSourcesSection: View {
     }
 
     private func displayCodexRollout(from snapshot: CoordinatorSnapshot) -> CodexRolloutHistorySummary? {
-        store.displayCodexRollout(cutoff: resolvedCodexCutoff(from: snapshot))
+        guard snapshot.isSourceVisible(.codex) else { return nil }
+        return store.displayCodexRollout(cutoff: resolvedCodexCutoff(from: snapshot))
     }
 
     @ViewBuilder
     private func ganttTimelineCard(snapshot: CoordinatorSnapshot) -> some View {
         let tracks = buildTracks(from: snapshot)
-        let cutoffDisplayText = (resolvedCodexCutoff(from: snapshot) ?? snapshot.codexHistory.value?.cutoffDate).map {
-            DateParsingHelper.localFullDateString(from: $0)
-        }
+        let cutoffDisplayText: String? = (snapshot.isSourceVisible(.codex) && snapshot.isSourceVisible(.ocx))
+            ? (resolvedCodexCutoff(from: snapshot) ?? snapshot.codexHistory.value?.cutoffDate).map {
+                DateParsingHelper.localFullDateString(from: $0)
+            }
+            : nil
         let cutoffAxisDate = cutoffDisplayText.flatMap { DateParsingHelper.parseYMD($0) }
         let bounds = computeBounds(tracks: tracks, cutoffDate: cutoffAxisDate)
         let span = max(86_400, bounds.end.timeIntervalSince(bounds.start))
@@ -56,7 +63,7 @@ struct DetailOverviewDataSourcesSection: View {
                 }
 
                 if tracks.isEmpty {
-                    Text("正在读取各数据源时间覆盖…")
+                    Text("暂无可用时间范围")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 8)
@@ -160,61 +167,71 @@ struct DetailOverviewDataSourcesSection: View {
         let agyCostText = agyTokens?.totals.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
 
         return LazyVGrid(columns: columns, spacing: 10) {
-            overviewSummaryCard(
-                title: "ocx 代理",
-                spanText: shortOcxSpan(ocxReport),
-                target: .ocx,
-                requestsText: ocxReqText,
-                tokensText: ocxTokText,
-                costText: ocxCostText,
-                tooltip: ocxSummaryTooltip(ocxReport)
-            )
+            if snapshot.isSourceVisible(.ocx) {
+                overviewSummaryCard(
+                    title: "ocx 代理",
+                    spanText: shortOcxSpan(ocxReport),
+                    target: .ocx,
+                    requestsText: ocxReqText,
+                    tokensText: ocxTokText,
+                    costText: ocxCostText,
+                    tooltip: ocxSummaryTooltip(ocxReport)
+                )
+            }
 
-            overviewSummaryCard(
-                title: "Codex 原生",
-                spanText: shortSpanText(
-                    codexRollout?.span ?? snapshot.codexHistory.value?.span,
-                    isUTC: false
-                ),
-                target: .codex,
-                requestsText: codexReqText,
-                tokensText: codexTokText,
-                costText: codexCostText,
-                tooltip: codexSummaryTooltip(codexRollout, error: snapshot.codexTokenHistory.lastError)
-            )
+            if snapshot.isSourceVisible(.codex) {
+                overviewSummaryCard(
+                    title: "Codex 原生",
+                    spanText: shortSpanText(
+                        codexRollout?.span ?? snapshot.codexHistory.value?.span,
+                        isUTC: false
+                    ),
+                    target: .codex,
+                    requestsText: codexReqText,
+                    tokensText: codexTokText,
+                    costText: codexCostText,
+                    tooltip: codexSummaryTooltip(codexRollout, error: snapshot.codexTokenHistory.lastError)
+                )
+            }
 
-            overviewSummaryCard(
-                title: "Claude Code",
-                spanText: shortSpanText(claude?.tokenSpan ?? claude?.activitySpan, isUTC: false),
-                target: .claude,
-                requestsText: "—",
-                tokensText: claudeTokText,
-                costText: claudeCostText,
-                tooltip: claudeSummaryTooltip(claude)
-            )
+            if snapshot.isSourceVisible(.claude) {
+                overviewSummaryCard(
+                    title: "Claude Code",
+                    spanText: shortSpanText(claude?.tokenSpan ?? claude?.activitySpan, isUTC: false),
+                    target: .claude,
+                    requestsText: "—",
+                    tokensText: claudeTokText,
+                    costText: claudeCostText,
+                    tooltip: claudeSummaryTooltip(claude)
+                )
+            }
 
-            overviewSummaryCard(
-                title: "Antigravity",
-                spanText: shortSpanText(
-                    agyTokens?.span ?? snapshot.agyHistory.value?.span,
-                    isUTC: false
-                ),
-                target: .antigravity,
-                requestsText: agyReqText,
-                tokensText: agyTokText,
-                costText: agyCostText,
-                tooltip: agySummaryTooltip(agyTokens, meta: snapshot.agyHistory.value)
-            )
+            if snapshot.isSourceVisible(.agy) {
+                overviewSummaryCard(
+                    title: "Antigravity",
+                    spanText: shortSpanText(
+                        agyTokens?.span ?? snapshot.agyHistory.value?.span,
+                        isUTC: false
+                    ),
+                    target: .antigravity,
+                    requestsText: agyReqText,
+                    tokensText: agyTokText,
+                    costText: agyCostText,
+                    tooltip: agySummaryTooltip(agyTokens, meta: snapshot.agyHistory.value)
+                )
+            }
 
-            overviewSummaryCard(
-                title: "Grok Build (Cursor)",
-                spanText: "—",
-                target: .cursor,
-                requestsText: "—",
-                tokensText: "—",
-                costText: "—",
-                tooltip: cursorSummaryTooltip(snapshot.cursorHistory.value)
-            )
+            if snapshot.isSourceVisible(.cursor) {
+                overviewSummaryCard(
+                    title: "Grok Build (Cursor)",
+                    spanText: "—",
+                    target: .cursor,
+                    requestsText: "—",
+                    tokensText: "—",
+                    costText: "—",
+                    tooltip: cursorSummaryTooltip(snapshot.cursorHistory.value)
+                )
+            }
         }
     }
 
@@ -390,7 +407,8 @@ struct DetailOverviewDataSourcesSection: View {
         var tracks: [OverviewGanttTrack] = []
 
         let displayCodex = displayCodexRollout(from: snapshot)
-        if let codexSpan = displayCodex?.span ?? snapshot.codexHistory.value?.span,
+        if snapshot.isSourceVisible(.codex),
+           let codexSpan = displayCodex?.span ?? snapshot.codexHistory.value?.span,
            let s = DateParsingHelper.parseYMD(codexSpan.start),
            let e = DateParsingHelper.parseYMD(codexSpan.end) {
             tracks.append(OverviewGanttTrack(
@@ -403,7 +421,8 @@ struct DetailOverviewDataSourcesSection: View {
             ))
         }
 
-        if let claude = snapshot.claudeHistory.value,
+        if snapshot.isSourceVisible(.claude),
+           let claude = snapshot.claudeHistory.value,
            let span = claude.tokenSpan ?? claude.activitySpan,
            let s = DateParsingHelper.parseYMD(span.start),
            let e = DateParsingHelper.parseYMD(span.end) {
@@ -417,7 +436,8 @@ struct DetailOverviewDataSourcesSection: View {
             ))
         }
 
-        if let ocxAll = snapshot.ocxUsageAll.value,
+        if snapshot.isSourceVisible(.ocx),
+           let ocxAll = snapshot.ocxUsageAll.value,
            let span = ocxSpan(from: ocxAll),
            let s = DateParsingHelper.parseYMD(span.start),
            let e = DateParsingHelper.parseYMD(span.end) {
@@ -431,7 +451,9 @@ struct DetailOverviewDataSourcesSection: View {
             ))
         }
 
-        let agySpans = [snapshot.agyHistory.value?.span, snapshot.agyTokenHistory.value?.span].compactMap { $0 }
+        let agySpans = snapshot.isSourceVisible(.agy)
+            ? [snapshot.agyHistory.value?.span, snapshot.agyTokenHistory.value?.span].compactMap { $0 }
+            : []
         if let minS = agySpans.map(\.start).min(),
            let maxE = agySpans.map(\.end).max(),
            let s = DateParsingHelper.parseYMD(minS),

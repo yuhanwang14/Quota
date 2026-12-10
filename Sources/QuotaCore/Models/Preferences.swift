@@ -234,6 +234,50 @@ public struct SourceFetchState<Value: Equatable & Codable & Sendable>: Equatable
     }
 }
 
+public enum DataSourceAvailability: String, Equatable, Codable, Sendable {
+    case installed
+    case notInstalled
+    case disabled
+}
+
+public struct SourceInstallationState: Equatable, Codable, Sendable {
+    public var availability: [DataSourceKind: DataSourceAvailability]
+    public var agyQuotaToolInstalled: Bool
+    public var agyHistoryRootInstalled: Bool
+
+    public init(
+        availability: [DataSourceKind: DataSourceAvailability] = Dictionary(
+            uniqueKeysWithValues: DataSourceKind.allCases.map { ($0, .installed) }
+        ),
+        agyQuotaToolInstalled: Bool = true,
+        agyHistoryRootInstalled: Bool = true
+    ) {
+        self.availability = availability
+        self.agyQuotaToolInstalled = agyQuotaToolInstalled
+        self.agyHistoryRootInstalled = agyHistoryRootInstalled
+    }
+
+    public func state(for source: DataSourceKind) -> DataSourceAvailability {
+        availability[source] ?? .installed
+    }
+
+    public func isActive(_ source: DataSourceKind) -> Bool {
+        state(for: source) == .installed
+    }
+
+    public func isQuotaActive(_ source: DataSourceKind) -> Bool {
+        guard isActive(source) else { return false }
+        switch source {
+        case .ocx:
+            return true
+        case .agy:
+            return agyQuotaToolInstalled
+        case .codex, .claude, .cursor:
+            return false
+        }
+    }
+}
+
 public enum QuotaDisplayDirection: String, CaseIterable, Codable, Sendable {
     case remaining
     case used
@@ -275,6 +319,9 @@ public struct UserPreferences: Equatable, Codable, Sendable {
     public var agyPollIntervalSeconds: TimeInterval
     public var launchAtLogin: Bool
     public var capacityMultiplierOverrides: [String: Double]
+    public var automaticallyChecksForUpdates: Bool
+    public var automaticallyInstallsUpdates: Bool
+    public var disabledSources: Set<DataSourceKind>
 
     public init(
         displayDirection: QuotaDisplayDirection = .remaining,
@@ -286,7 +333,10 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         ocxPollIntervalSeconds: TimeInterval = UserPreferences.defaultOcxPollIntervalSeconds,
         agyPollIntervalSeconds: TimeInterval = UserPreferences.defaultAgyPollIntervalSeconds,
         launchAtLogin: Bool = false,
-        capacityMultiplierOverrides: [String: Double] = [:]
+        capacityMultiplierOverrides: [String: Double] = [:],
+        automaticallyChecksForUpdates: Bool = true,
+        automaticallyInstallsUpdates: Bool = true,
+        disabledSources: Set<DataSourceKind> = []
     ) {
         self.displayDirection = displayDirection
         self.menuBarMode = menuBarMode
@@ -298,6 +348,9 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.agyPollIntervalSeconds = agyPollIntervalSeconds
         self.launchAtLogin = launchAtLogin
         self.capacityMultiplierOverrides = capacityMultiplierOverrides
+        self.automaticallyChecksForUpdates = automaticallyChecksForUpdates
+        self.automaticallyInstallsUpdates = automaticallyInstallsUpdates
+        self.disabledSources = disabledSources
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -311,6 +364,9 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         case agyPollIntervalSeconds
         case launchAtLogin
         case capacityMultiplierOverrides
+        case automaticallyChecksForUpdates
+        case automaticallyInstallsUpdates
+        case disabledSources
     }
 
     public init(from decoder: Decoder) throws {
@@ -326,6 +382,9 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
         self.capacityMultiplierOverrides = ((try? c.decodeIfPresent([String: Double].self, forKey: .capacityMultiplierOverrides)) ?? [:])
             .filter { $0.value.isFinite && $0.value > 0 }
+        self.automaticallyChecksForUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .automaticallyChecksForUpdates)) ?? true
+        self.automaticallyInstallsUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .automaticallyInstallsUpdates)) ?? true
+        self.disabledSources = Set((try? c.decodeIfPresent(LossyDecodableArray<DataSourceKind>.self, forKey: .disabledSources))?.elements ?? [])
     }
 
     public static func isAllowedPollInterval(_ value: TimeInterval) -> Bool {

@@ -33,17 +33,18 @@
 
 ## 功能
 
-- **菜单栏。**显示 Claude、GPT、Gemini 三家关注账号的剩余额度，按套餐容量加权，例如一个 Claude Max 账号按五个 Pro 算。有三种样式：三色圆环加平均值、圆环里直接写每家的数字、和应用图标一样的分段圆环加今天的 token 总量。有账号快用完时出现彩色圆点。
-- **面板。**点击图标后从菜单栏垂下，使用 Liquid Glass 毛玻璃材质。额度页按 Codex、Claude、Antigravity 等分组列出每个账号的 5 小时、周、月额度和重置时间，顶部一行是今天的请求数、token 和费用。用量页有今日、7 天、30 天、全部四个范围，30 天的趋势图叠加 7 日均线。全部范围默认是 GitHub 风格的日历热力图，可以切换成按周的柱状图并叠加 4 周均线，柱子顶上标总量。
+- **菜单栏。**显示 Claude、GPT、Gemini 三家关注账号的剩余额度，按套餐容量加权（Claude Max 按五个 Pro 算，Antigravity Google AI Ultra 的 Gemini 额度按二十个 Pro 算，Pro 按一个算）。有三种样式：三色圆环加平均值、圆环里直接写每家的数字、和应用图标一样的分段圆环加今天的 token 总量。有账号快用完时出现彩色圆点。
+- **面板。**点击图标后从菜单栏垂下，使用 Liquid Glass 毛玻璃材质。额度页按 Codex、Claude、Antigravity 等分组列出每个账号的 5 小时、周、月额度和重置时间，顶部一行是今天的请求数、token 和费用。登录账号显示脱敏邮箱名称和套餐徽章，`~/.agy-accounts` 下的其他 agy 账号也会并列显示。用量页有今日、7 天、30 天、全部四个范围，30 天的趋势图叠加 7 日均线，全部范围默认是 GitHub 风格的日历热力图，可以切换成按周柱状图并叠加 4 周均线，柱子顶上标总量，`…` 菜单支持`检查更新…`。
 - **详情窗口。**总览汇总全部来源，包括指标卡（请求数、Token 总数、API 估算、缓存命中）、统计条、每日活动，以及可排序、可搜索的明细表（模型、提供方、账号池、应用）。每个来源有自己的页面，用同一个模板。还有数据源诊断和设置。
 - **模型合并。**同一个模型在不同账号池和提供方下的用量合并成一行，例如两个 Anthropic 账号池里的 Claude Opus 5.5。token 用 K、M、B 单位显示。
 - **悬停卡片。**所有悬停提示都是跟着鼠标走的毛玻璃卡片。鼠标停在模型上会弹出各来源的次数、token 和费用。
+- **自动更新。**正式公证版本会自动检查 GitHub Releases，校验 SHA-256 与 Developer ID 签名，并在面板和详情窗口关闭后于后台完成更新与重启。
 
 ## 安装
 
 需要 Apple silicon 上的 macOS 26（仅提供 arm64 构建）。读取 Codex 的压缩日志需要 Homebrew 的 `zstd`。ocx 和 agy 装好后 Quota 会自动找到。
 
-从[最新发布页](https://github.com/yuhanwang14/Quota/releases/latest)下载 `Quota-<version>.dmg`。打开后把 Quota 拖进 Applications 文件夹，然后打开 Quota。
+从[最新发布页](https://github.com/yuhanwang14/Quota/releases/latest)下载 `Quota-<version>.dmg`。打开 DMG，把 Quota 拖进 Applications 文件夹，然后打开 Quota。后续版本在设置开启自动更新后会自动下载、校验并安装。
 
 开机启动要求应用位于 /Applications，在设置里打开。快捷键 ⌘, 打开详情窗口的设置页。
 
@@ -59,9 +60,11 @@
 
 独立启动器在 `~/.agy-accounts` 下保持登录的其他 agy 账号会作为单独的 Antigravity 账号列出，历史记录并入 Antigravity。
 
-登录的账号以脱敏后的邮箱用户名命名，套餐用徽章显示。agy 账号的套餐和脱敏邮箱由同一个启动器记录在 `~/.agy-accounts/state/plans` 下，Gemini 额度按套餐加权（一个 Ultra 账号按 20 个 Pro 账号算）。
+登录的账号以脱敏后的邮箱用户名命名，套餐用徽章显示。agy 账号的套餐和脱敏邮箱由同一个启动器记录在 `~/.agy-accounts/state/plans` 下，Gemini 额度按套餐加权（Ultra 按 20 个 Pro 算，Pro 按 1 个算）。
 
 每个来源读哪些字段、怎么去重、怎么避免和其他来源重复计算，见 [docs/data-sources.md](docs/data-sources.md)（英文）。
+
+未安装的数据源不会报错并在安装后自动出现，设置里也可随时关闭任意数据源。
 
 ## 费用估算
 
@@ -70,7 +73,7 @@
 ## 边界
 
 - **只读。**不写任何数据源。子进程只能运行固定白名单里的命令，SQLite 一律只读打开。
-- **本地。**应用不联网，不读取凭据文件。
+- **隐私与网络。**不读取凭据文件，也不会把本地用量数据发到网络。应用里唯一联网的模块是内置更新器：它只向 GitHub Releases（`yuhanwang14/Quota`）发起只读 HTTPS GET 请求，不带 cookie、不用缓存、不发送任何用户数据。关闭自动检查后，除非手动点检查更新，不会发起任何网络请求。
 - **脱敏。**账号邮箱、API key、掩码片段和本地路径不会进入界面、缓存和快照输出。
 
 ## 文档
@@ -88,7 +91,7 @@
 
 ## 从源码构建
 
-想修改 Quota 的开发者可以从源码构建。除了[安装](#安装)里的要求，还需要 Swift 6.2 工具链。
+想修改 Quota 的开发者可以从源码构建。除了[安装](#安装)里的要求，还需要 Swift 6.2 工具链。本地自签名构建仍可检查更新，但不会自动安装覆盖。
 
 ```sh
 git clone https://github.com/yuhanwang14/Quota.git

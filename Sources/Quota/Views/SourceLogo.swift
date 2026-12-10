@@ -21,6 +21,16 @@ enum SourceLogo: Hashable {
         }
     }
 
+    static func forSource(_ kind: DataSourceKind) -> SourceLogo {
+        switch kind {
+        case .ocx: return .ocx
+        case .agy: return .antigravity
+        case .codex: return .codex
+        case .claude: return .claude
+        case .cursor: return .grokBuild
+        }
+    }
+
     private var bundleIdentifier: String? {
         switch self {
         case .ocx: return nil

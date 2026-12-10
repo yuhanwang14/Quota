@@ -10,21 +10,39 @@ public struct AgyHistoryReader: Sendable {
     }
 
     private let databasePath: String
+    private let homeDirectory: String
+    private let usesDefaultHomeRoot: Bool
     private let accountDiscovery: AgyAccountDiscovery?
 
     public init(
         databasePath: String? = nil,
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
     ) {
+        self.homeDirectory = homeDirectory
         if let databasePath {
             self.databasePath = databasePath
+            self.usesDefaultHomeRoot = false
             self.accountDiscovery = nil
         } else {
             self.databasePath = URL(fileURLWithPath: homeDirectory)
                 .appendingPathComponent(".gemini/antigravity-cli/conversation_summaries.db")
                 .path
+            self.usesDefaultHomeRoot = true
             self.accountDiscovery = AgyAccountDiscovery(homeDirectory: homeDirectory)
         }
+    }
+
+    public var isRootInstalled: Bool {
+        if usesDefaultHomeRoot {
+            let primaryDir = URL(fileURLWithPath: homeDirectory)
+                .appendingPathComponent(".gemini/antigravity-cli", isDirectory: true)
+                .path
+            if SourceRootCheck.directoryExists(atPath: primaryDir) {
+                return true
+            }
+            return !(accountDiscovery?.extraAccounts().isEmpty ?? true)
+        }
+        return SourceRootCheck.isAgyCustomDatabaseInstalled(path: databasePath)
     }
 
     public func historyFileStamp() -> HistoryFileStamp {

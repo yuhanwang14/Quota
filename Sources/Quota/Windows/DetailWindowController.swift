@@ -16,6 +16,10 @@ final class DetailWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
+    var isWindowVisible: Bool {
+        window?.isVisible == true
+    }
+
     func show(selecting item: DetailSidebarItem? = nil) {
         if let item {
             store.selectedDetailSidebar = item
@@ -65,6 +69,7 @@ final class DetailWindowController: NSObject, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         if store.selectedDetailSidebar == .settings {
             store.refreshLaunchAtLoginStatus()
+            store.refreshUpdateEligibility()
         }
     }
 

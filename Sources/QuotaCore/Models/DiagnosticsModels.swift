@@ -8,6 +8,7 @@ public struct LocalFileDiagnosticItem: Identifiable, Equatable, Codable, Sendabl
     public let byteSize: Int64?
     public let modifiedAt: Date?
     public let note: String?
+    public let availability: DataSourceAvailability
 
     public init(
         label: String,
@@ -15,7 +16,8 @@ public struct LocalFileDiagnosticItem: Identifiable, Equatable, Codable, Sendabl
         exists: Bool,
         byteSize: Int64?,
         modifiedAt: Date?,
-        note: String? = nil
+        note: String? = nil,
+        availability: DataSourceAvailability = .installed
     ) {
         self.label = label
         self.displayPath = displayPath
@@ -23,6 +25,19 @@ public struct LocalFileDiagnosticItem: Identifiable, Equatable, Codable, Sendabl
         self.byteSize = byteSize
         self.modifiedAt = modifiedAt
         self.note = note
+        self.availability = availability
+    }
+
+    public var isMissingError: Bool {
+        !exists && availability == .installed
+    }
+
+    public var missingStatusText: String {
+        switch availability {
+        case .installed: return "缺失"
+        case .notInstalled: return "未安装"
+        case .disabled: return "已关闭"
+        }
     }
 }
 
@@ -174,7 +189,7 @@ public enum DiagnosticsFormatter {
         lines.append("【本地文件元数据】")
         for file in diagnostics.localFiles {
             let safePath = sanitizePath(file.displayPath, homeDirectory: homeDirectory)
-            let stateText = file.exists ? "存在" : "缺失"
+            let stateText = file.exists ? "存在" : file.missingStatusText
             let sizeText = formatByteSize(file.byteSize)
             let mtimeText = file.modifiedAt.map { iso.string(from: $0) } ?? "—"
             let noteText = file.note.map { " · \(sanitizeDiagnosticText($0, homeDirectory: homeDirectory))" } ?? ""

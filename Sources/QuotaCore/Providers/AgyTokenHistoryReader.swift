@@ -16,6 +16,8 @@ public struct AgyTokenHistoryReader: Sendable {
     public static let currentReaderVersion = 5
 
     private let directories: [String]
+    private let homeDirectory: String
+    private let usesDefaultHomeRoot: Bool
     private let accountDiscovery: AgyAccountDiscovery?
     private let fixedTimeZone: TimeZone?
     private let timeZoneProvider: (@Sendable () -> TimeZone)?
@@ -28,19 +30,36 @@ public struct AgyTokenHistoryReader: Sendable {
         timeZoneProvider: (@Sendable () -> TimeZone)? = nil,
         priceCatalogVersion: String = ModelPriceCatalog.version
     ) {
+        self.homeDirectory = homeDirectory
         if let directories {
             self.directories = directories
+            self.usesDefaultHomeRoot = false
             self.accountDiscovery = nil
         } else {
             let home = URL(fileURLWithPath: homeDirectory)
             self.directories = ["antigravity-cli", "antigravity", "antigravity-ide", "antigravity-backup", "antigravity-acp"].map {
                 home.appendingPathComponent(".gemini/\($0)/conversations", isDirectory: true).path
             }
+            self.usesDefaultHomeRoot = true
             self.accountDiscovery = AgyAccountDiscovery(homeDirectory: homeDirectory)
         }
         self.fixedTimeZone = timeZone
         self.timeZoneProvider = timeZoneProvider
         self.priceCatalogVersion = priceCatalogVersion
+    }
+
+    public var isRootInstalled: Bool {
+        if usesDefaultHomeRoot {
+            let geminiRoot = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".gemini", isDirectory: true)
+            let rootNames = ["antigravity-cli", "antigravity", "antigravity-ide", "antigravity-backup", "antigravity-acp"]
+            for name in rootNames {
+                if SourceRootCheck.directoryExists(atPath: geminiRoot.appendingPathComponent(name, isDirectory: true).path) {
+                    return true
+                }
+            }
+            return !(accountDiscovery?.extraAccounts().isEmpty ?? true)
+        }
+        return directories.contains { SourceRootCheck.directoryExists(atPath: $0) }
     }
 
     public var resolvedDirectories: [String] {

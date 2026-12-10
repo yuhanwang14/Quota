@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with warnings as errors
+        run: swift build -Xswiftc -warnings-as-errors
+      - name: Run unit tests
+        run: swift test
+      - name: Run read-only static audit
+        run: ./scripts/audit-readonly.sh
+      - name: Self-test comment linter
+        run: python3 scripts/lint-comments.py --self-test
+      - name: Check zero-comment baseline
+        run: python3 scripts/lint-comments.py

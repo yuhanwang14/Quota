@@ -22,8 +22,9 @@ The directories in `QuotaCore` follow the direction of the data.
 | `Refresh` | `RefreshCoordinator` schedules all collection. `DetailDiagnosticsCoordinator` provides the data for the diagnostics page |
 | `Storage` | Preferences and the snapshot cache |
 | `Formatting` | Display formats for numbers, tokens, amounts and times |
+| `Updater` | Release feed parsing, ephemeral GitHub Releases client, SHA-256 verification, signature checks and DMG staging |
 
-The directories of the `Quota` app are `App` (entry point and launch at login), `MenuBar` (status bar item and right-click menu), `Panel` (drop-down panel), `State` (`AppStore`), `Views` (views for the panel and the detail window) and `Windows` (detail window controller).
+The directories of the `Quota` app are `App` (entry point, launch at login and `AppUpdateController`), `MenuBar` (status bar item and right-click menu), `Panel` (drop-down panel), `State` (`AppStore`), `Views` (views for the panel and the detail window) and `Windows` (detail window controller).
 
 ## Data flow
 
@@ -76,6 +77,7 @@ The overview, the five source pages and the usage tab of the panel all get their
 - The panel is a borderless `NSPanel`. Its content sits in an `NSGlassEffectView` clipped to rounded corners. The panel height follows the content up to 640pt, and longer content scrolls inside the panel.
 - The detail window uses `NavigationSplitView`. The sidebar holds 总览 (Overview), the five data sources, 数据源诊断 (Data Source Diagnostics) and 设置 (Settings). The overview and the source pages share `UsageReportTemplateView`, and source-specific content is injected below the template.
 - Launch at login uses `SMAppService.mainApp`.
+- In-app updates run through `AppUpdateController`, `UpdateNetworkClient` and `UpdateInstaller`. Checks run 60 seconds after launch and every 6 hours when `automaticallyChecksForUpdates` is on, respecting a 30-minute floor. Eligible signed releases download and verify in the background and install through `CommandRunner` (`hdiutil attach` and `detach`), `SecStaticCodeCheckValidity` and `FileManager.replaceItemAt` once the panel and detail window are closed. See [ADR 0020](adr/0020-in-app-updates.md).
 
 ## Debugging
 

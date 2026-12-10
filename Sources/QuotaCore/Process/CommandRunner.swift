@@ -13,13 +13,26 @@ public enum WhitelistedInvocation: Sendable {
     case ocxUsage(range: UsageRange, surface: UsageSurface)
     case agyUsage
     case agyAccountUsage(AgyExtraAccount)
+    case hdiutilAttach(mountPoint: String, dmgPath: String)
+    case hdiutilDetach(mountPoint: String, force: Bool)
 
-    public var tool: ManagedTool {
+    public var tool: ManagedTool? {
         switch self {
         case .ocxAccountList, .ocxUsage:
             return .ocx
         case .agyUsage, .agyAccountUsage:
             return .agy
+        case .hdiutilAttach, .hdiutilDetach:
+            return nil
+        }
+    }
+
+    public var fixedExecutablePath: String? {
+        switch self {
+        case .hdiutilAttach, .hdiutilDetach:
+            return "/usr/bin/hdiutil"
+        case .ocxAccountList, .ocxUsage, .agyUsage, .agyAccountUsage:
+            return nil
         }
     }
 
@@ -35,12 +48,20 @@ public enum WhitelistedInvocation: Sendable {
             return ["usage", "--range", range.rawValue, "--surface", surface.rawValue, "--json"]
         case .agyUsage, .agyAccountUsage:
             return ["usage", "--json"]
+        case .hdiutilAttach(let mountPoint, let dmgPath):
+            return ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountPoint, dmgPath]
+        case .hdiutilDetach(let mountPoint, let force):
+            var args = ["detach", mountPoint]
+            if force {
+                args.append("-force")
+            }
+            return args
         }
     }
 
     public var environmentOverrides: [String: String] {
         switch self {
-        case .ocxAccountList, .ocxUsage, .agyUsage:
+        case .ocxAccountList, .ocxUsage, .agyUsage, .hdiutilAttach, .hdiutilDetach:
             return [:]
         case .agyAccountUsage(let account):
             return ["HOME": account.homeDirectory, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1"]
@@ -55,6 +76,10 @@ public enum WhitelistedInvocation: Sendable {
             return 8
         case .agyUsage, .agyAccountUsage:
             return 12
+        case .hdiutilAttach:
+            return 30
+        case .hdiutilDetach:
+            return 15
         }
     }
 }
@@ -564,9 +589,19 @@ public actor CommandRunner {
     public func discoveryInfo(for tool: ManagedTool) async -> ToolDiscoveryInfo {
         let custom = customPath(for: tool)
         if let existing = await locator.currentInfo(tool) {
+            if existing.resolvedPath != nil {
+                return await locator.resolveWithInfo(tool, customPath: custom)
+            }
+            if let staticFound = await locator.resolveStaticOnly(tool, customPath: custom) {
+                return staticFound
+            }
             return existing
         }
         return await locator.resolveWithInfo(tool, customPath: custom)
+    }
+
+    public func isToolAvailable(_ tool: ManagedTool) async -> Bool {
+        await discoveryInfo(for: tool).resolvedPath != nil
     }
 
     public func redetectTool(_ tool: ManagedTool) async -> ToolDiscoveryInfo {
@@ -578,7 +613,16 @@ public actor CommandRunner {
             throw SourceError.nonZeroExit(code: -1, summary: "cancelled")
         }
 
-        let tool = invocation.tool
+        if let fixedPath = invocation.fixedExecutablePath {
+            guard isSafeFixedInvocationArguments(invocation) else {
+                throw SourceError.nonZeroExit(code: -1, summary: "invalid hdiutil arguments")
+            }
+            return try await executeWithMappedErrors(path: fixedPath, invocation: invocation)
+        }
+
+        guard let tool = invocation.tool else {
+            throw SourceError.binaryNotFound(tool: "unknown")
+        }
         let custom = customPath(for: tool)
 
         guard let firstPath = await locator.resolve(tool, customPath: custom) else {
@@ -595,7 +639,7 @@ public actor CommandRunner {
                 }
                 return try await executeWithMappedErrors(path: retryPath, invocation: invocation)
             }
-            throw mapExecutorError(err, tool: tool)
+            throw mapExecutorError(err, toolName: tool.rawValue)
         } catch is RetryableMissingBinaryError {
             await locator.invalidate(tool)
             guard let retryPath = await locator.resolve(tool, customPath: custom) else {
@@ -607,9 +651,35 @@ public actor CommandRunner {
 
     private struct RetryableMissingBinaryError: Error {}
 
+    private func isSafeFixedInvocationArguments(_ invocation: WhitelistedInvocation) -> Bool {
+        switch invocation {
+        case .hdiutilAttach(let mountPoint, let dmgPath):
+            return Self.isSafeAbsoluteArgumentPath(mountPoint) && Self.isSafeAbsoluteArgumentPath(dmgPath)
+        case .hdiutilDetach(let mountPoint, _):
+            return Self.isSafeAbsoluteArgumentPath(mountPoint)
+        case .ocxAccountList, .ocxUsage, .agyUsage, .agyAccountUsage:
+            return true
+        }
+    }
+
+    private static func isSafeAbsoluteArgumentPath(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.contains("\0")
+    }
+
     private func executeOnce(path: String, invocation: WhitelistedInvocation) async throws -> ProcessOutput {
-        guard let validatedPath = ToolLocator.validateExecutablePath(path, for: invocation.tool) else {
-            throw SourceError.binaryNotFound(tool: invocation.tool.rawValue)
+        let validatedPath: String
+        if let fixedPath = invocation.fixedExecutablePath {
+            guard path == fixedPath, fixedPath == "/usr/bin/hdiutil", Darwin.access(fixedPath, X_OK) == 0 else {
+                throw SourceError.binaryNotFound(tool: "hdiutil")
+            }
+            validatedPath = fixedPath
+        } else if let tool = invocation.tool {
+            guard let resolved = ToolLocator.validateExecutablePath(path, for: tool) else {
+                throw SourceError.binaryNotFound(tool: tool.rawValue)
+            }
+            validatedPath = resolved
+        } else {
+            throw SourceError.binaryNotFound(tool: "unknown")
         }
         let env = Self.buildEnvironment(forExecutablePath: validatedPath, invocation: invocation)
         let output = try await ProcessExecutor.run(
@@ -625,20 +695,21 @@ public actor CommandRunner {
     }
 
     private func executeWithMappedErrors(path: String, invocation: WhitelistedInvocation) async throws -> ProcessOutput {
+        let toolName = invocation.tool?.rawValue ?? "hdiutil"
         do {
             return try await executeOnce(path: path, invocation: invocation)
         } catch let err as ProcessExecutorError {
-            throw mapExecutorError(err, tool: invocation.tool)
+            throw mapExecutorError(err, toolName: toolName)
         } catch is RetryableMissingBinaryError {
-            throw SourceError.binaryNotFound(tool: invocation.tool.rawValue)
+            throw SourceError.binaryNotFound(tool: toolName)
         }
     }
 
-    private func mapExecutorError(_ error: ProcessExecutorError, tool: ManagedTool) -> SourceError {
+    private func mapExecutorError(_ error: ProcessExecutorError, toolName: String) -> SourceError {
         switch error {
         case .launchFailed(let errNo, let desc):
             if errNo == ENOENT {
-                return .binaryNotFound(tool: tool.rawValue)
+                return .binaryNotFound(tool: toolName)
             }
             return .nonZeroExit(code: errNo, summary: TextSanitizer.sanitizeErrorSummary(desc))
         case .timedOut(let seconds):

@@ -28,16 +28,19 @@ struct DetailWindowRootView: View {
                     Label(DetailSidebarItem.overview.title, systemImage: DetailSidebarItem.overview.systemImage)
                 }
 
-                Section("数据来源") {
-                    ForEach(sourceItems) { item in
-                        NavigationLink(value: item) {
-                            Label {
-                                Text(item.title)
-                            } icon: {
-                                if let logo = item.logo {
-                                    SourceLogoView(logo: logo)
-                                } else {
-                                    Image(systemName: item.systemImage)
+                let visibleSources = sourceItems.filter { store.isSidebarItemVisible($0) }
+                if !visibleSources.isEmpty {
+                    Section("数据来源") {
+                        ForEach(visibleSources) { item in
+                            NavigationLink(value: item) {
+                                Label {
+                                    Text(item.title)
+                                } icon: {
+                                    if let logo = item.logo {
+                                        SourceLogoView(logo: logo)
+                                    } else {
+                                        Image(systemName: item.systemImage)
+                                    }
                                 }
                             }
                         }

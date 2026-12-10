@@ -12,6 +12,16 @@ public enum RefreshSourceKey: Hashable, Sendable {
     case agyTokenHistory
     case cursorHistory
 
+    public var sourceKind: DataSourceKind {
+        switch self {
+        case .ocxAccounts, .ocxUsage: return .ocx
+        case .agyAccounts, .agyHistory, .agyTokenHistory: return .agy
+        case .codexHistory, .codexTokenHistory: return .codex
+        case .claudeHistory: return .claude
+        case .cursorHistory: return .cursor
+        }
+    }
+
     var storageKey: String {
         switch self {
         case .ocxAccounts: return "ocxAccounts"
@@ -67,6 +77,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     public var deepProbeCooldownUntil: Date?
     public var isLowPowerOrAsleep: Bool
     public var lastKnownCodexCutoff: Date?
+    public var sourceAvailability: SourceInstallationState
 
     public init(
         ocxAccounts: SourceFetchState<[QuotaAccount]> = SourceFetchState(
@@ -89,7 +100,8 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         cursorHistory: SourceFetchState<CursorLocalSummary> = SourceFetchState(staleAfterSeconds: 1800),
         deepProbeCooldownUntil: Date? = nil,
         isLowPowerOrAsleep: Bool = false,
-        lastKnownCodexCutoff: Date? = nil
+        lastKnownCodexCutoff: Date? = nil,
+        sourceAvailability: SourceInstallationState = SourceInstallationState()
     ) {
         self.ocxAccounts = ocxAccounts
         self.agyAccounts = agyAccounts
@@ -108,6 +120,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         self.deepProbeCooldownUntil = deepProbeCooldownUntil
         self.isLowPowerOrAsleep = isLowPowerOrAsleep
         self.lastKnownCodexCutoff = lastKnownCodexCutoff
+        self.sourceAvailability = sourceAvailability
     }
 
     public static func accountStaleAfter(for interval: TimeInterval) -> TimeInterval {
@@ -164,7 +177,58 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
             snapshot.agyTokenHistory = clearingRefreshing(cached.agyTokenHistory)
         }
         snapshot.cursorHistory = clearingRefreshing(cached.cursorHistory)
+        snapshot.applyingDisabledSources(preferences.disabledSources)
         return snapshot
+    }
+
+    public mutating func applyingDisabledSources(_ disabledSources: Set<DataSourceKind>) {
+        for source in DataSourceKind.allCases {
+            if disabledSources.contains(source) {
+                sourceAvailability.availability[source] = .disabled
+                resetSourceState(for: source)
+            } else if sourceAvailability.state(for: source) == .disabled {
+                sourceAvailability.availability[source] = .installed
+                if source == .agy {
+                    sourceAvailability.agyQuotaToolInstalled = true
+                    sourceAvailability.agyHistoryRootInstalled = true
+                }
+            }
+        }
+    }
+
+    public mutating func resetSourceState(for source: DataSourceKind) {
+        switch source {
+        case .ocx:
+            ocxAccounts = SourceFetchState(staleAfterSeconds: ocxAccounts.staleAfterSeconds)
+            ocxUsageToday = SourceFetchState(staleAfterSeconds: ocxUsageToday.staleAfterSeconds)
+            ocxUsage7d = SourceFetchState(staleAfterSeconds: ocxUsage7d.staleAfterSeconds)
+            ocxUsage30d = SourceFetchState(staleAfterSeconds: ocxUsage30d.staleAfterSeconds)
+            ocxUsageAll = SourceFetchState(staleAfterSeconds: ocxUsageAll.staleAfterSeconds)
+            ocxUsageBySurface = [:]
+            lastKnownCodexCutoff = nil
+        case .agy:
+            agyAccounts = SourceFetchState(staleAfterSeconds: agyAccounts.staleAfterSeconds)
+            agyExtraAccounts = [:]
+            agyHistory = SourceFetchState(staleAfterSeconds: agyHistory.staleAfterSeconds)
+            agyTokenHistory = SourceFetchState(staleAfterSeconds: agyTokenHistory.staleAfterSeconds)
+            sourceAvailability.agyQuotaToolInstalled = false
+            sourceAvailability.agyHistoryRootInstalled = false
+        case .codex:
+            codexHistory = SourceFetchState(staleAfterSeconds: codexHistory.staleAfterSeconds)
+            codexTokenHistory = SourceFetchState(staleAfterSeconds: codexTokenHistory.staleAfterSeconds)
+        case .claude:
+            claudeHistory = SourceFetchState(staleAfterSeconds: claudeHistory.staleAfterSeconds)
+        case .cursor:
+            cursorHistory = SourceFetchState(staleAfterSeconds: cursorHistory.staleAfterSeconds)
+        }
+    }
+
+    public func isSourceEnabled(_ source: DataSourceKind, preferences: UserPreferences) -> Bool {
+        !preferences.disabledSources.contains(source)
+    }
+
+    public func isSourceVisible(_ source: DataSourceKind) -> Bool {
+        sourceAvailability.isActive(source)
     }
 
     static func isCodexRolloutCacheCompatible(_ cached: AppSnapshotCache, timeZone _: TimeZone) -> Bool {
@@ -237,7 +301,8 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         FocusAggregator.evaluate(
             ocxState: ocxAccounts,
             agyState: mergedAgyAccounts,
-            preferences: preferences
+            preferences: preferences,
+            sourceAvailability: sourceAvailability
         )
     }
 
@@ -246,10 +311,15 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     }
 
     public var allQuotaAccounts: [QuotaAccount] {
-        (ocxAccounts.value ?? []) + agyQuotaStates.flatMap { $0.value ?? [] }
+        let ocx = sourceAvailability.isQuotaActive(.ocx) ? (ocxAccounts.value ?? []) : []
+        let agy = sourceAvailability.isQuotaActive(.agy) ? agyQuotaStates.flatMap { $0.value ?? [] } : []
+        return ocx + agy
     }
 
     public var mergedAgyAccounts: SourceFetchState<[QuotaAccount]> {
+        guard sourceAvailability.isQuotaActive(.agy) else {
+            return SourceFetchState(staleAfterSeconds: agyAccounts.staleAfterSeconds)
+        }
         let states = agyQuotaStates
         let statesWithAccounts = states.filter { $0.value != nil }
         var merged = agyAccounts
@@ -369,6 +439,7 @@ public struct DumpOverviewPayload: Equatable, Codable, Sendable {
 public struct DumpSnapshotPayload: Equatable, Codable, Sendable {
     public let schemaVersion: Int
     public let generatedAt: Date
+    public let sourceAvailability: SourceInstallationState
     public let ocxAccounts: SourceFetchState<[QuotaAccount]>
     public let agyAccounts: SourceFetchState<[QuotaAccount]>
     public let agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>]
@@ -420,10 +491,15 @@ public actor RefreshCoordinator {
     private let cursorReader: CursorHistoryReader
     private let cacheStore: SnapshotCacheStore
     private let nowProvider: @Sendable () -> Date
+    private let usesCLIOcxClient: Bool
+    private let usesCLIAgyClient: Bool
 
     private var preferences: UserPreferences
     private var snapshot = CoordinatorSnapshot()
     private var needsRunnerPathSync: Bool
+    private var mockOcxBinaryMissing = false
+    private var mockAgyBinaryMissing = false
+    private var lastMissingToolProbeAt: [DataSourceKind: Date] = [:]
     private var inFlightTasks: [RefreshSourceKey: Task<Void, Never>] = [:]
     private var inFlightTaskTokens: [RefreshSourceKey: UUID] = [:]
     private var inFlightDetailGenerations: [RefreshSourceKey: UInt64] = [:]
@@ -488,6 +564,8 @@ public actor RefreshCoordinator {
         self.cacheStore = cacheStore
         self.preferences = preferences
         self.nowProvider = nowProvider
+        self.usesCLIOcxClient = true
+        self.usesCLIAgyClient = true
         self.needsRunnerPathSync = false
         self.snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
         self.snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.agyPollIntervalSeconds)
@@ -506,6 +584,19 @@ public actor RefreshCoordinator {
                 agyTokenTimeZoneIdentifier: &self.agyTokenTimeZoneIdentifier
             )
         }
+        self.snapshot.sourceAvailability = Self.computeSynchronousAvailability(
+            preferences: preferences,
+            codexReader: self.codexReader,
+            codexRolloutReader: self.codexRolloutReader,
+            claudeReader: self.claudeReader,
+            agyHistoryReader: self.agyHistoryReader,
+            agyTokenReader: self.agyTokenReader,
+            agyAccountDiscovery: self.agyAccountDiscovery,
+            cursorReader: self.cursorReader,
+            mockOcxBinaryMissing: false,
+            mockAgyBinaryMissing: false
+        )
+        self.snapshot.applyingDisabledSources(preferences.disabledSources)
     }
 
     public init(
@@ -543,6 +634,8 @@ public actor RefreshCoordinator {
         self.cacheStore = cacheStore
         self.preferences = preferences
         self.nowProvider = nowProvider
+        self.usesCLIOcxClient = (ocxClient is OcxCLIClient)
+        self.usesCLIAgyClient = (agyClient is AgyCLIClient)
         self.needsRunnerPathSync = (preferences.customOcxPath != nil || preferences.customAgyPath != nil)
         self.snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
         self.snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.agyPollIntervalSeconds)
@@ -561,6 +654,19 @@ public actor RefreshCoordinator {
                 agyTokenTimeZoneIdentifier: &self.agyTokenTimeZoneIdentifier
             )
         }
+        self.snapshot.sourceAvailability = Self.computeSynchronousAvailability(
+            preferences: preferences,
+            codexReader: self.codexReader,
+            codexRolloutReader: self.codexRolloutReader,
+            claudeReader: self.claudeReader,
+            agyHistoryReader: self.agyHistoryReader,
+            agyTokenReader: self.agyTokenReader,
+            agyAccountDiscovery: self.agyAccountDiscovery,
+            cursorReader: self.cursorReader,
+            mockOcxBinaryMissing: false,
+            mockAgyBinaryMissing: false
+        )
+        self.snapshot.applyingDisabledSources(preferences.disabledSources)
     }
 
     public func currentSnapshot() -> CoordinatorSnapshot {
@@ -622,9 +728,26 @@ public actor RefreshCoordinator {
     }
 
     public func updatePreferences(_ newPreferences: UserPreferences) async {
+        let previousDisabled = self.preferences.disabledSources
         self.preferences = newPreferences
+        let newlyDisabled = newPreferences.disabledSources.subtracting(previousDisabled)
+        let reEnabled = previousDisabled.subtracting(newPreferences.disabledSources)
+
         snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: newPreferences.ocxPollIntervalSeconds)
         snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: newPreferences.agyPollIntervalSeconds)
+
+        for source in newlyDisabled {
+            cancelAndClearDisabledSource(source)
+        }
+        if reEnabled.contains(.ocx) {
+            mockOcxBinaryMissing = false
+            lastMissingToolProbeAt.removeValue(forKey: .ocx)
+        }
+        if reEnabled.contains(.agy) {
+            mockAgyBinaryMissing = false
+            lastMissingToolProbeAt.removeValue(forKey: .agy)
+        }
+
         if let pathSyncTask {
             await pathSyncTask.value
         }
@@ -633,7 +756,21 @@ public actor RefreshCoordinator {
             agyPath: newPreferences.customAgyPath
         )
         needsRunnerPathSync = false
+
+        snapshot.sourceAvailability = computeSynchronousAvailability(
+            preferences: newPreferences,
+            mockOcxBinaryMissing: mockOcxBinaryMissing,
+            mockAgyBinaryMissing: mockAgyBinaryMissing
+        )
+        snapshot.applyingDisabledSources(newPreferences.disabledSources)
         broadcast()
+        persistSnapshot()
+
+        if !reEnabled.isEmpty {
+            Task { [weak self] in
+                await self?.refreshReEnabledSources(reEnabled)
+            }
+        }
     }
 
     public func setPowerCondition(isLowPower: Bool, isScreenAsleep: Bool) {
@@ -655,10 +792,10 @@ public actor RefreshCoordinator {
     private func performWakeRefresh() async {
         let now = nowProvider()
         await withTaskGroup(of: Void.self) { group in
-            if !isBackedOff(key: .ocxAccounts, now: now) {
+            if !preferences.disabledSources.contains(.ocx), !isBackedOff(key: .ocxAccounts, now: now) {
                 group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
             }
-            if !isBackedOff(key: .agyAccounts, now: now) {
+            if !preferences.disabledSources.contains(.agy), !isBackedOff(key: .agyAccounts, now: now) {
                 group.addTask { await self.refreshAgyAccounts() }
             }
         }
@@ -742,14 +879,22 @@ public actor RefreshCoordinator {
 
         broadcast()
 
-        if hadAgyData {
+        if !preferences.disabledSources.contains(.agy), hadAgyData {
             await refreshAgyTokenHistory(force: true)
         }
-        if snapshot.codexHistory.value != nil, currentExpectedCodexCutoffDate() != nil {
+        if !preferences.disabledSources.contains(.codex),
+           snapshot.codexHistory.value != nil,
+           currentExpectedCodexCutoffDate() != nil {
             await refreshCodexLegacyHistory(force: true)
         }
-        if hadCodexRolloutData, snapshot.codexTokenHistory.value?.events == nil {
+        if !preferences.disabledSources.contains(.codex),
+           hadCodexRolloutData,
+           snapshot.codexTokenHistory.value?.events == nil {
             await refreshCodexRolloutHistory(force: true)
+        }
+
+        if preferences.disabledSources.contains(.ocx) {
+            return
         }
 
         var queriesToRefresh: Set<UsageQueryKey> = expiredRollingSurfaceKeys
@@ -792,6 +937,12 @@ public actor RefreshCoordinator {
             agyTokenFileCache: &agyTokenFileCache,
             agyTokenTimeZoneIdentifier: &agyTokenTimeZoneIdentifier
         )
+        snapshot.sourceAvailability = computeSynchronousAvailability(
+            preferences: preferences,
+            mockOcxBinaryMissing: mockOcxBinaryMissing,
+            mockAgyBinaryMissing: mockAgyBinaryMissing
+        )
+        snapshot.applyingDisabledSources(preferences.disabledSources)
         codexLegacyRescanTask?.cancel()
         codexLegacyRescanTask = nil
         codexRolloutRescanTask?.cancel()
@@ -884,17 +1035,25 @@ public actor RefreshCoordinator {
 
     private func runBackgroundLoop() async {
         await syncRunnerPathsIfNeeded()
+        await probeAllSourceAvailability()
+        broadcast()
 
-        _ = launchOcxAccountsIfIdle(deepProbe: false)
+        if !preferences.disabledSources.contains(.ocx) {
+            _ = launchOcxAccountsIfIdle(deepProbe: false)
+        }
         do {
             try await Task.sleep(for: .milliseconds(500))
         } catch {
             return
         }
         guard !Task.isCancelled else { return }
-        _ = launchAgyAccountsIfIdle()
+        if !preferences.disabledSources.contains(.agy) {
+            _ = launchAgyAccountsIfIdle()
+        }
 
-        if snapshot.agyTokenHistory.value == nil && agyColdScanTask == nil {
+        if !preferences.disabledSources.contains(.agy),
+           snapshot.agyTokenHistory.value == nil,
+           agyColdScanTask == nil {
             agyColdScanTask = Task(priority: .utility) { [weak self] in
                 await self?.refreshAgyTokenHistory(force: false)
             }
@@ -919,13 +1078,15 @@ public actor RefreshCoordinator {
         let agyInterval = preferences.agyPollIntervalSeconds * multiplier
 
         var launched: [Task<Void, Never>] = []
-        if inFlightTasks[.ocxAccounts] == nil,
-           isDue(key: .ocxAccounts, state: snapshot.ocxAccounts, interval: ocxInterval, now: now),
+        if !preferences.disabledSources.contains(.ocx),
+           inFlightTasks[.ocxAccounts] == nil,
+           isDueForBackgroundQuotaPoll(key: .ocxAccounts, source: .ocx, state: snapshot.ocxAccounts, interval: ocxInterval, now: now),
            let task = launchOcxAccountsIfIdle(deepProbe: false) {
             launched.append(task)
         }
-        if inFlightTasks[.agyAccounts] == nil,
-           isDue(key: .agyAccounts, state: snapshot.mergedAgyAccounts, interval: agyInterval, now: now),
+        if !preferences.disabledSources.contains(.agy),
+           inFlightTasks[.agyAccounts] == nil,
+           isDueForBackgroundQuotaPoll(key: .agyAccounts, source: .agy, state: snapshot.mergedAgyAccounts, interval: agyInterval, now: now),
            let task = launchAgyAccountsIfIdle() {
             launched.append(task)
         }
@@ -941,17 +1102,13 @@ public actor RefreshCoordinator {
 
     public func onPanelOpened(activeTab: PanelTabKind, usageRange: UsageRange, surface: UsageSurface = .all) async {
         let now = nowProvider()
-        let needOcx = isDue(
-            key: .ocxAccounts,
-            state: snapshot.ocxAccounts,
-            interval: preferences.ocxPollIntervalSeconds,
-            now: now
+        let needOcx = !preferences.disabledSources.contains(.ocx) && (
+            !snapshot.sourceAvailability.isQuotaActive(.ocx)
+                || isDue(key: .ocxAccounts, state: snapshot.ocxAccounts, interval: preferences.ocxPollIntervalSeconds, now: now)
         )
-        let needAgy = isDue(
-            key: .agyAccounts,
-            state: snapshot.mergedAgyAccounts,
-            interval: preferences.agyPollIntervalSeconds,
-            now: now
+        let needAgy = !preferences.disabledSources.contains(.agy) && (
+            !snapshot.sourceAvailability.isQuotaActive(.agy)
+                || isDue(key: .agyAccounts, state: snapshot.mergedAgyAccounts, interval: preferences.agyPollIntervalSeconds, now: now)
         )
 
         await withTaskGroup(of: Void.self) { group in
@@ -970,10 +1127,13 @@ public actor RefreshCoordinator {
         switch tab {
         case .quota:
             await withTaskGroup(of: Void.self) { group in
-                if isDue(key: .ocxUsage(.today, .all), state: snapshot.ocxUsageToday, interval: 60, now: now) {
+                if !preferences.disabledSources.contains(.ocx),
+                   isDue(key: .ocxUsage(.today, .all), state: snapshot.ocxUsageToday, interval: 60, now: now) {
                     group.addTask { await self.refreshOcxUsage(range: .today, surface: .all) }
                 }
-                group.addTask { await self.refreshAgyTokenHistory(force: false, minIntervalSeconds: 60) }
+                if !preferences.disabledSources.contains(.agy) {
+                    group.addTask { await self.refreshAgyTokenHistory(force: false, minIntervalSeconds: 60) }
+                }
             }
         case .usage:
             await onUsageRangeSelected(usageRange, surface: surface)
@@ -1000,21 +1160,29 @@ public actor RefreshCoordinator {
         case .all: ttl = 600
         }
         await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                let state = await self.snapshot.usageState(for: range, surface: surface)
-                if await self.isDue(key: .ocxUsage(range, surface), state: state, interval: ttl, now: now) {
-                    await self.refreshOcxUsage(
-                        range: range,
-                        surface: surface,
-                        expectedDetailGeneration: expectedDetailGeneration
-                    )
+            if !preferences.disabledSources.contains(.ocx) {
+                group.addTask {
+                    let state = await self.snapshot.usageState(for: range, surface: surface)
+                    if await self.isDue(key: .ocxUsage(range, surface), state: state, interval: ttl, now: now) {
+                        await self.refreshOcxUsage(
+                            range: range,
+                            surface: surface,
+                            expectedDetailGeneration: expectedDetailGeneration
+                        )
+                    }
+                    if range == .all && surface == .all {
+                        await self.refreshCodexSources(force: false)
+                    }
                 }
-                if range == .all && surface == .all {
+            } else if range == .all && surface == .all && !preferences.disabledSources.contains(.codex) {
+                group.addTask {
                     await self.refreshCodexSources(force: false)
                 }
             }
-            group.addTask { await self.refreshAgyTokenHistory(force: false, minIntervalSeconds: 60) }
-            if range == .all && surface == .all {
+            if !preferences.disabledSources.contains(.agy) {
+                group.addTask { await self.refreshAgyTokenHistory(force: false, minIntervalSeconds: 60) }
+            }
+            if range == .all && surface == .all && !preferences.disabledSources.contains(.claude) {
                 group.addTask { await self.refreshClaudeHistory(force: false) }
             }
         }
@@ -1061,45 +1229,89 @@ public actor RefreshCoordinator {
     }
 
     public func redetectTool(_ tool: ManagedTool) async -> ToolDiscoveryInfo {
+        let sourceKind: DataSourceKind = switch tool {
+        case .ocx: .ocx
+        case .agy: .agy
+        case .zstd: .codex
+        }
+        if preferences.disabledSources.contains(sourceKind) {
+            return ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
+        }
         await syncRunnerPathsIfNeeded()
         return await commandRunner.redetectTool(tool)
     }
 
     public func toolDiscoverySnapshot() async -> [ManagedTool: ToolDiscoveryInfo] {
         await syncRunnerPathsIfNeeded()
-        let ocxInfo = await commandRunner.discoveryInfo(for: .ocx)
-        let agyInfo = await commandRunner.discoveryInfo(for: .agy)
-        let zstdInfo = await toolLocator.resolveWithInfo(.zstd)
+        let ocxInfo: ToolDiscoveryInfo
+        if preferences.disabledSources.contains(.ocx) {
+            ocxInfo = ToolDiscoveryInfo(tool: .ocx, resolvedPath: nil, method: .notFound)
+        } else {
+            ocxInfo = await commandRunner.discoveryInfo(for: .ocx)
+        }
+        let agyInfo: ToolDiscoveryInfo
+        if preferences.disabledSources.contains(.agy) {
+            agyInfo = ToolDiscoveryInfo(tool: .agy, resolvedPath: nil, method: .notFound)
+        } else {
+            agyInfo = await commandRunner.discoveryInfo(for: .agy)
+        }
+        let zstdInfo: ToolDiscoveryInfo
+        if preferences.disabledSources.contains(.codex) {
+            zstdInfo = ToolDiscoveryInfo(tool: .zstd, resolvedPath: nil, method: .notFound)
+        } else {
+            zstdInfo = await toolLocator.resolveWithInfo(.zstd)
+        }
         return [.ocx: ocxInfo, .agy: agyInfo, .zstd: zstdInfo]
     }
 
     public func diagnosticsSnapshot() async -> DiagnosticsSnapshot {
-        let codexPath = codexReader.resolveDatabasePath()
-        let rolloutDiagItem = codexRolloutReader.diagnosticsFileItem(for: snapshot.codexTokenHistory.value)
+        await syncRunnerPathsIfNeeded()
+        await probeAllSourceAvailability()
+
+        let availability = snapshot.sourceAvailability
+        let codexState = availability.state(for: .codex)
+        let claudeState = availability.state(for: .claude)
+        let agyState = availability.state(for: .agy)
+        let cursorState = availability.state(for: .cursor)
+
+        let codexPath: String? = (codexState == .installed) ? codexReader.resolveDatabasePath() : nil
+        let rolloutDiagItem: LocalFileDiagnosticItem
+        if codexState == .installed {
+            rolloutDiagItem = codexRolloutReader.diagnosticsFileItem(for: snapshot.codexTokenHistory.value)
+        } else {
+            rolloutDiagItem = CodexRolloutReader.inactiveDiagnosticsFileItem(availability: codexState)
+        }
         let claudePath = claudeReader.resolvedFilePath
         let agyHistoryPath = agyHistoryReader.resolvedDatabasePath
-        let agyTokenDirs = agyTokenReader.resolvedDirectories
+        let agyTokenDirs: [String] = (agyState == .installed && agyTokenReader.isRootInstalled) ? agyTokenReader.resolvedDirectories : []
+        let agyHistoryAvailable = agyState == .installed && agyHistoryReader.isRootInstalled
+        let agyTokenAvailable = agyState == .installed && agyTokenReader.isRootInstalled
         let cursorStatePath = cursorReader.resolvedStateVscdbPath
         let cursorTrackPath = cursorReader.resolvedAiTrackingDbPath
         let cacheFilePath = cacheStore.fileURL.path
 
         let localFiles = await Task.detached(priority: .utility) {
             Self.collectLocalFileDiagnostics(
+                codexAvailability: codexState,
                 codexPath: codexPath,
                 codexRolloutItem: rolloutDiagItem,
+                claudeAvailability: claudeState,
                 claudePath: claudePath,
+                agyHistoryAvailability: agyState == .disabled ? .disabled : (agyHistoryAvailable ? .installed : .notInstalled),
                 agyHistoryPath: agyHistoryPath,
+                agyTokenAvailability: agyState == .disabled ? .disabled : (agyTokenAvailable ? .installed : .notInstalled),
                 agyTokenDirs: agyTokenDirs,
+                cursorAvailability: cursorState,
                 cursorStatePath: cursorStatePath,
                 cursorTrackPath: cursorTrackPath,
                 cacheFilePath: cacheFilePath
             )
         }.value
 
-        await syncRunnerPathsIfNeeded()
-        let ocxInfo = await commandRunner.discoveryInfo(for: .ocx)
-        let agyInfo = await commandRunner.discoveryInfo(for: .agy)
-        let zstdInfo = await toolLocator.resolveWithInfo(.zstd)
+        let discovery = await toolDiscoverySnapshot()
+        let ocxInfo = discovery[.ocx] ?? ToolDiscoveryInfo(tool: .ocx, resolvedPath: nil, method: .notFound)
+        let agyInfo = discovery[.agy] ?? ToolDiscoveryInfo(tool: .agy, resolvedPath: nil, method: .notFound)
+        let zstdInfo = discovery[.zstd] ?? ToolDiscoveryInfo(tool: .zstd, resolvedPath: nil, method: .notFound)
         let now = nowProvider()
         let sources = buildSourceDiagnostics(now: now)
         return DiagnosticsSnapshot(
@@ -1119,32 +1331,46 @@ public actor RefreshCoordinator {
         visibleUsageSurface: UsageSurface = .all,
         includeHistory: Bool = false
     ) async {
+        await probeAllSourceAvailability()
         await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await self.refreshOcxAccounts(deepProbe: deepProbe)
+            if !preferences.disabledSources.contains(.ocx) {
+                group.addTask {
+                    await self.refreshOcxAccounts(deepProbe: deepProbe)
+                }
             }
-            group.addTask {
-                await self.refreshAgyAccounts()
+            if !preferences.disabledSources.contains(.agy) {
+                group.addTask {
+                    await self.refreshAgyAccounts()
+                }
             }
-            if activeTab == .quota || activeTab == .usage || visibleUsageRange == .today {
+            if !preferences.disabledSources.contains(.ocx),
+               activeTab == .quota || activeTab == .usage || visibleUsageRange == .today {
                 group.addTask {
                     await self.refreshOcxUsage(range: .today, surface: visibleUsageSurface)
                 }
             }
             if let range = visibleUsageRange, range != .today {
-                group.addTask {
-                    await self.refreshOcxUsage(range: range, surface: visibleUsageSurface)
-                    if range == .all && visibleUsageSurface == .all && !includeHistory {
+                let codexEnabled = !preferences.disabledSources.contains(.codex)
+                if !preferences.disabledSources.contains(.ocx) {
+                    group.addTask {
+                        await self.refreshOcxUsage(range: range, surface: visibleUsageSurface)
+                        if range == .all && visibleUsageSurface == .all && !includeHistory && codexEnabled {
+                            await self.refreshCodexSources(force: false)
+                        }
+                    }
+                } else if range == .all && visibleUsageSurface == .all && !includeHistory && codexEnabled {
+                    group.addTask {
                         await self.refreshCodexSources(force: false)
                     }
                 }
-                if range == .all && visibleUsageSurface == .all && !includeHistory {
+                if range == .all && visibleUsageSurface == .all && !includeHistory && !preferences.disabledSources.contains(.claude) {
                     group.addTask {
                         await self.refreshClaudeHistory(force: false)
                     }
                 }
             }
-            if activeTab == .quota || activeTab == .usage || visibleUsageRange != nil {
+            if !preferences.disabledSources.contains(.agy),
+               activeTab == .quota || activeTab == .usage || visibleUsageRange != nil {
                 group.addTask {
                     await self.refreshAgyTokenHistory(force: true)
                 }
@@ -1158,6 +1384,7 @@ public actor RefreshCoordinator {
     }
 
     public func refreshSource(_ key: RefreshSourceKey) async {
+        guard !preferences.disabledSources.contains(key.sourceKind) else { return }
         await syncRunnerPathsIfNeeded()
         switch key {
         case .ocxAccounts:
@@ -1166,11 +1393,11 @@ public actor RefreshCoordinator {
             await refreshAgyAccounts()
         case .ocxUsage(let range, let surface):
             await refreshOcxUsage(range: range, surface: surface)
-            if range == .all && surface == .all {
+            if range == .all && surface == .all && !preferences.disabledSources.contains(.codex) {
                 await refreshCodexSources(force: false)
             }
         case .codexHistory:
-            if currentExpectedCodexCutoffDate() == nil {
+            if currentExpectedCodexCutoffDate() == nil, !preferences.disabledSources.contains(.ocx) {
                 await refreshOcxUsage(range: .all, surface: .all)
             }
             await refreshCodexLegacyHistory(force: true)
@@ -1188,13 +1415,19 @@ public actor RefreshCoordinator {
     }
 
     public func refreshQuotaSources(deepProbe: Bool = false) async {
+        await probeAllSourceAvailability()
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.refreshOcxAccounts(deepProbe: deepProbe) }
-            group.addTask { await self.refreshAgyAccounts() }
+            if !preferences.disabledSources.contains(.ocx) {
+                group.addTask { await self.refreshOcxAccounts(deepProbe: deepProbe) }
+            }
+            if !preferences.disabledSources.contains(.agy) {
+                group.addTask { await self.refreshAgyAccounts() }
+            }
         }
     }
 
     public func refreshOcxAccounts(deepProbe: Bool = false) async {
+        guard !preferences.disabledSources.contains(.ocx) else { return }
         if let existing = inFlightTasks[.ocxAccounts] {
             if deepProbe && !ocxInFlightIsDeepProbe && snapshot.deepProbeCooldownRemaining(now: nowProvider()) <= 0 {
                 pendingDeepProbeRequested = true
@@ -1226,7 +1459,8 @@ public actor RefreshCoordinator {
     }
 
     private func launchOcxAccountsIfIdle(deepProbe: Bool) -> Task<Void, Never>? {
-        guard inFlightTasks[.ocxAccounts] == nil else {
+        guard !preferences.disabledSources.contains(.ocx),
+              inFlightTasks[.ocxAccounts] == nil else {
             return nil
         }
         if deepProbe {
@@ -1249,6 +1483,11 @@ public actor RefreshCoordinator {
     }
 
     private func performOcxAccountsRefresh(deepProbe: Bool) async {
+        guard await probeSourceAvailability(for: .ocx, forRefresh: true) == .installed else {
+            broadcast()
+            persistSnapshot()
+            return
+        }
         await syncRunnerPathsIfNeeded()
         snapshot.ocxAccounts.isRefreshing = true
         broadcast()
@@ -1256,12 +1495,21 @@ public actor RefreshCoordinator {
         do {
             let accounts = try await ocxClient.fetchAccounts(refresh: deepProbe)
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+            mockOcxBinaryMissing = false
+            snapshot.sourceAvailability.availability[.ocx] = .installed
             snapshot.ocxAccounts.value = accounts
             snapshot.ocxAccounts.fetchedAt = nowProvider()
             snapshot.ocxAccounts.lastError = nil
             snapshot.ocxAccounts.lastDurationMs = durationMs
             recordSuccess(for: .ocxAccounts)
         } catch let err as SourceError {
+            if case .binaryNotFound = err {
+                markOcxBinaryNotInstalled()
+                snapshot.ocxAccounts.isRefreshing = false
+                broadcast()
+                persistSnapshot()
+                return
+            }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.ocxAccounts.lastError = err
             snapshot.ocxAccounts.lastDurationMs = durationMs
@@ -1278,13 +1526,15 @@ public actor RefreshCoordinator {
     }
 
     public func refreshAgyAccounts() async {
+        guard !preferences.disabledSources.contains(.agy) else { return }
         await awaitOrLaunch(key: .agyAccounts) {
             await self.performAgyAccountsRefresh()
         }
     }
 
     private func launchAgyAccountsIfIdle() -> Task<Void, Never>? {
-        guard inFlightTasks[.agyAccounts] == nil else {
+        guard !preferences.disabledSources.contains(.agy),
+              inFlightTasks[.agyAccounts] == nil else {
             return nil
         }
         let token = UUID()
@@ -1299,6 +1549,12 @@ public actor RefreshCoordinator {
     }
 
     private func performAgyAccountsRefresh() async {
+        _ = await probeSourceAvailability(for: .agy, forRefresh: true)
+        guard snapshot.sourceAvailability.isQuotaActive(.agy) else {
+            broadcast()
+            persistSnapshot()
+            return
+        }
         await syncRunnerPathsIfNeeded()
         let extraAccounts = agyAccountDiscovery.extraAccounts()
         var extraStates: [String: SourceFetchState<[QuotaAccount]>] = [:]
@@ -1320,6 +1576,7 @@ public actor RefreshCoordinator {
         )
         var pendingTargets = targets.makeIterator()
         var anyAccountSucceeded = false
+        var primaryBinaryMissing = false
         await withTaskGroup(of: AgyQuotaOutcome.self) { group in
             for _ in 0..<Self.maxConcurrentAgyQuotaQueries {
                 guard let target = pendingTargets.next() else { break }
@@ -1329,6 +1586,10 @@ public actor RefreshCoordinator {
             while let outcome = await group.next() {
                 if case .success = outcome.result {
                     anyAccountSucceeded = true
+                } else if case .primary = outcome.target,
+                          case .failure(let err) = outcome.result,
+                          case .binaryNotFound = err {
+                    primaryBinaryMissing = true
                 }
                 applyAgyQuotaOutcome(outcome)
                 broadcast()
@@ -1340,7 +1601,13 @@ public actor RefreshCoordinator {
         }
 
         if anyAccountSucceeded {
+            mockAgyBinaryMissing = false
+            snapshot.sourceAvailability.agyQuotaToolInstalled = true
+            snapshot.sourceAvailability.availability[.agy] = .installed
             recordSuccess(for: .agyAccounts)
+        } else if primaryBinaryMissing {
+            markAgyQuotaBinaryNotInstalled()
+            broadcast()
         } else {
             recordFailure(for: .agyAccounts)
         }
@@ -1401,6 +1668,7 @@ public actor RefreshCoordinator {
         surface: UsageSurface = .all,
         expectedDetailGeneration: UInt64? = nil
     ) async {
+        guard !preferences.disabledSources.contains(.ocx) else { return }
         await syncRunnerPathsIfNeeded()
         if surface != .all, let expectedDetailGeneration, expectedDetailGeneration != detailGeneration {
             return
@@ -1452,6 +1720,13 @@ public actor RefreshCoordinator {
         if surface != .all && (detailGeneration != startDetailGeneration || Task.isCancelled) {
             return
         }
+        guard await probeSourceAvailability(for: .ocx, forRefresh: true) == .installed else {
+            broadcast()
+            if surface == .all {
+                persistSnapshot()
+            }
+            return
+        }
         let key = RefreshSourceKey.ocxUsage(range, surface)
         activeUsageRefreshOwners[key] = ownerToken
         setUsageRefreshing(range: range, surface: surface, refreshing: true)
@@ -1461,11 +1736,24 @@ public actor RefreshCoordinator {
         do {
             let report = try await ocxClient.fetchUsage(range: range, surface: surface, timeZone: queryTimeZone)
             if surface == .all || (detailGeneration == startDetailGeneration && !Task.isCancelled) {
+                mockOcxBinaryMissing = false
+                snapshot.sourceAvailability.availability[.ocx] = .installed
                 let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
                 setUsageSuccess(range: range, surface: surface, report: report, queryTimeZone: queryTimeZone, durationMs: durationMs)
                 recordSuccess(for: key)
             }
         } catch let err as SourceError {
+            if case .binaryNotFound = err {
+                if activeUsageRefreshOwners[key] == ownerToken {
+                    activeUsageRefreshOwners[key] = nil
+                }
+                markOcxBinaryNotInstalled()
+                broadcast()
+                if surface == .all {
+                    persistSnapshot()
+                }
+                return
+            }
             if surface == .all || (detailGeneration == startDetailGeneration && !Task.isCancelled) {
                 let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
                 setUsageFailure(range: range, surface: surface, error: err, durationMs: durationMs)
@@ -1494,21 +1782,32 @@ public actor RefreshCoordinator {
     }
 
     public func refreshHistoryLazily(force: Bool) async {
+        await probeAllSourceAvailability()
         let now = nowProvider()
-        if force || isDue(key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, interval: 600, now: now) {
+        if !preferences.disabledSources.contains(.ocx),
+           force || isDue(key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, interval: 600, now: now) {
             await refreshOcxUsage(range: .all, surface: .all)
         }
 
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.refreshCodexSources(force: force) }
-            group.addTask { await self.refreshClaudeHistory(force: force) }
-            group.addTask { await self.refreshAgyHistory(force: force) }
-            group.addTask { await self.refreshAgyTokenHistory(force: force) }
-            group.addTask { await self.refreshCursorHistory(force: force) }
+            if !preferences.disabledSources.contains(.codex) {
+                group.addTask { await self.refreshCodexSources(force: force) }
+            }
+            if !preferences.disabledSources.contains(.claude) {
+                group.addTask { await self.refreshClaudeHistory(force: force) }
+            }
+            if !preferences.disabledSources.contains(.agy) {
+                group.addTask { await self.refreshAgyHistory(force: force) }
+                group.addTask { await self.refreshAgyTokenHistory(force: force) }
+            }
+            if !preferences.disabledSources.contains(.cursor) {
+                group.addTask { await self.refreshCursorHistory(force: force) }
+            }
         }
     }
 
     private func refreshCodexSources(force: Bool) async {
+        guard !preferences.disabledSources.contains(.codex) else { return }
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.refreshCodexLegacyHistory(force: force) }
             group.addTask { await self.refreshCodexRolloutHistory(force: force) }
@@ -1539,6 +1838,10 @@ public actor RefreshCoordinator {
     }
 
     private func refreshCodexLegacyHistory(force: Bool) async {
+        guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
+            broadcast()
+            return
+        }
         let currentStamp = HistoryFileStamp(
             path: codexReader.resolveDatabasePath(),
             modificationDate: codexReader.modificationDate()
@@ -1565,6 +1868,10 @@ public actor RefreshCoordinator {
     }
 
     private func refreshCodexRolloutHistory(force: Bool) async {
+        guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
+            broadcast()
+            return
+        }
         let currentStamp = HistoryFileStamp(
             path: codexReader.resolveDatabasePath(),
             modificationDate: codexReader.modificationDate()
@@ -1642,11 +1949,24 @@ public actor RefreshCoordinator {
     }
 
     private func performCodexLegacyHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
+            broadcast()
+            return
+        }
         snapshot.codexHistory.isRefreshing = true
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
 
-        guard let cutoff = currentExpectedCodexCutoffDate() else {
+        let resolvedCutoff: Date?
+        if let expected = currentExpectedCodexCutoffDate() {
+            resolvedCutoff = expected
+        } else if !snapshot.sourceAvailability.isActive(.ocx) {
+            resolvedCutoff = Date.distantFuture
+        } else {
+            resolvedCutoff = nil
+        }
+
+        guard let cutoff = resolvedCutoff else {
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             let err = snapshot.ocxUsageAll.lastError ?? .decodeFailed(summary: "缺少 Codex 切分边界")
             snapshot.codexHistory.lastError = err
@@ -1683,6 +2003,10 @@ public actor RefreshCoordinator {
     }
 
     private func performCodexRolloutHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
+            broadcast()
+            return
+        }
         snapshot.codexTokenHistory.isRefreshing = true
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
@@ -1783,6 +2107,10 @@ public actor RefreshCoordinator {
     }
 
     private func refreshClaudeHistory(force: Bool) async {
+        guard await probeSourceAvailability(for: .claude, forRefresh: true) == .installed else {
+            broadcast()
+            return
+        }
         let currentStamp = HistoryFileStamp(path: nil, modificationDate: claudeReader.modificationDate())
         guard force || shouldReloadLocalHistory(key: .claudeHistory, state: snapshot.claudeHistory, currentStamp: currentStamp) else {
             return
@@ -1793,6 +2121,10 @@ public actor RefreshCoordinator {
     }
 
     private func performClaudeHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        guard await probeSourceAvailability(for: .claude, forRefresh: true) == .installed else {
+            broadcast()
+            return
+        }
         snapshot.claudeHistory.isRefreshing = true
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
@@ -1822,6 +2154,11 @@ public actor RefreshCoordinator {
     }
 
     private func refreshAgyHistory(force: Bool) async {
+        guard await probeSourceAvailability(for: .agy, forRefresh: true) == .installed,
+              agyHistoryReader.isRootInstalled else {
+            broadcast()
+            return
+        }
         let currentStamp = agyHistoryReader.historyFileStamp()
         guard force || shouldReloadLocalHistory(key: .agyHistory, state: snapshot.agyHistory, currentStamp: currentStamp) else {
             return
@@ -1832,6 +2169,11 @@ public actor RefreshCoordinator {
     }
 
     private func performAgyHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        guard await probeSourceAvailability(for: .agy, forRefresh: true) == .installed,
+              agyHistoryReader.isRootInstalled else {
+            broadcast()
+            return
+        }
         snapshot.agyHistory.isRefreshing = true
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
@@ -1861,6 +2203,11 @@ public actor RefreshCoordinator {
     }
 
     public func refreshAgyTokenHistory(force: Bool = false, minIntervalSeconds: TimeInterval = 300) async {
+        guard await probeSourceAvailability(for: .agy, forRefresh: true) == .installed,
+              agyTokenReader.isRootInstalled else {
+            broadcast()
+            return
+        }
         let now = nowProvider()
         if !force {
             if isBackedOff(key: .agyTokenHistory, now: now) {
@@ -1878,6 +2225,11 @@ public actor RefreshCoordinator {
     }
 
     private func performAgyTokenHistoryRefresh() async {
+        guard await probeSourceAvailability(for: .agy, forRefresh: true) == .installed,
+              agyTokenReader.isRootInstalled else {
+            broadcast()
+            return
+        }
         snapshot.agyTokenHistory.isRefreshing = true
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
@@ -1920,6 +2272,10 @@ public actor RefreshCoordinator {
     }
 
     private func refreshCursorHistory(force: Bool) async {
+        guard await probeSourceAvailability(for: .cursor, forRefresh: true) == .installed else {
+            broadcast()
+            return
+        }
         let currentStamp = HistoryFileStamp(path: nil, modificationDate: cursorReader.modificationDate())
         guard force || shouldReloadLocalHistory(key: .cursorHistory, state: snapshot.cursorHistory, currentStamp: currentStamp) else {
             return
@@ -1930,6 +2286,10 @@ public actor RefreshCoordinator {
     }
 
     private func performCursorHistoryRefresh(currentStamp: HistoryFileStamp) async {
+        guard await probeSourceAvailability(for: .cursor, forRefresh: true) == .installed else {
+            broadcast()
+            return
+        }
         snapshot.cursorHistory.isRefreshing = true
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
@@ -1964,23 +2324,34 @@ public actor RefreshCoordinator {
             agyPath: preferences.customAgyPath
         )
         needsRunnerPathSync = false
+        await probeAllSourceAvailability()
 
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
-            group.addTask { await self.refreshAgyAccounts() }
-            group.addTask { await self.refreshOcxUsage(range: .today, surface: .all) }
-            group.addTask { await self.refreshOcxUsage(range: .all, surface: .all) }
-            group.addTask { await self.refreshClaudeHistory(force: true) }
-            group.addTask { await self.refreshAgyHistory(force: true) }
-            group.addTask { await self.refreshAgyTokenHistory(force: true) }
-            group.addTask { await self.refreshCursorHistory(force: true) }
+            if !preferences.disabledSources.contains(.ocx) {
+                group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
+                group.addTask { await self.refreshOcxUsage(range: .today, surface: .all) }
+                group.addTask { await self.refreshOcxUsage(range: .all, surface: .all) }
+            }
+            if !preferences.disabledSources.contains(.agy) {
+                group.addTask { await self.refreshAgyAccounts() }
+                group.addTask { await self.refreshAgyHistory(force: true) }
+                group.addTask { await self.refreshAgyTokenHistory(force: true) }
+            }
+            if !preferences.disabledSources.contains(.claude) {
+                group.addTask { await self.refreshClaudeHistory(force: true) }
+            }
+            if !preferences.disabledSources.contains(.cursor) {
+                group.addTask { await self.refreshCursorHistory(force: true) }
+            }
         }
-        await refreshCodexSources(force: true)
+        if !preferences.disabledSources.contains(.codex) {
+            await refreshCodexSources(force: true)
+        }
 
-        let ocxAllReport = snapshot.ocxUsageAll.value
+        let ocxAllReport = snapshot.sourceAvailability.isActive(.ocx) ? snapshot.ocxUsageAll.value : nil
         let tz = agyTokenReader.effectiveTimeZone
-        let fallbackWindowStart = snapshot.ocxUsageToday.value?.snapshotWindowStart
-        let fallbackCodexCutoff = codexRolloutCutoffDate ?? snapshot.lastKnownCodexCutoff
+        let fallbackWindowStart = snapshot.sourceAvailability.isActive(.ocx) ? snapshot.ocxUsageToday.value?.snapshotWindowStart : nil
+        let fallbackCodexCutoff = snapshot.sourceAvailability.isActive(.ocx) ? (codexRolloutCutoffDate ?? snapshot.lastKnownCodexCutoff) : nil
         let effectiveCodexCutoff = OverviewReport.resolveCodexCutoff(
             ocxAll: ocxAllReport,
             fallbackWindowStart: fallbackWindowStart,
@@ -2101,6 +2472,7 @@ public actor RefreshCoordinator {
         return DumpSnapshotPayload(
             schemaVersion: AppSnapshotCache.currentSchemaVersion,
             generatedAt: now,
+            sourceAvailability: snapshot.sourceAvailability,
             ocxAccounts: snapshot.ocxAccounts,
             agyAccounts: snapshot.agyAccounts,
             agyExtraAccounts: snapshot.agyExtraAccounts,
@@ -2466,19 +2838,30 @@ public actor RefreshCoordinator {
     }
 
     private func buildSourceDiagnostics(now: Date) -> [SourceDiagnosticEntry] {
-        [
-            makeSourceDiagnostic(label: "ocx 额度", key: .ocxAccounts, state: snapshot.ocxAccounts, now: now),
-            makeSourceDiagnostic(label: "Antigravity 额度", key: .agyAccounts, state: snapshot.agyAccounts, now: now),
-            makeSourceDiagnostic(label: "ocx 今日用量", key: .ocxUsage(.today, .all), state: snapshot.ocxUsageToday, now: now),
-            makeSourceDiagnostic(label: "ocx 7 天用量", key: .ocxUsage(.sevenDays, .all), state: snapshot.ocxUsage7d, now: now),
-            makeSourceDiagnostic(label: "ocx 30 天用量", key: .ocxUsage(.thirtyDays, .all), state: snapshot.ocxUsage30d, now: now),
-            makeSourceDiagnostic(label: "ocx 全量用量", key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, now: now),
-            makeSourceDiagnostic(label: "Codex 原生历史", key: .codexHistory, state: snapshot.codexHistory, now: now),
-            makeSourceDiagnostic(label: "Codex 原生逐回合", key: .codexTokenHistory, state: snapshot.codexTokenHistory, now: now),
-            makeSourceDiagnostic(label: "Claude Code 历史", key: .claudeHistory, state: snapshot.claudeHistory, now: now),
-            makeSourceDiagnostic(label: "Antigravity 摘要库", key: .agyHistory, state: snapshot.agyHistory, now: now),
-            makeSourceDiagnostic(label: "Antigravity Token 扫描", key: .agyTokenHistory, state: snapshot.agyTokenHistory, now: now),
-            makeSourceDiagnostic(label: "Grok Build (Cursor) 本地历史", key: .cursorHistory, state: snapshot.cursorHistory, now: now)
+        let availability = snapshot.sourceAvailability
+        let agyHistoryAvail: DataSourceAvailability = availability.state(for: .agy) == .disabled
+            ? .disabled
+            : (availability.isActive(.agy) && agyHistoryReader.isRootInstalled ? .installed : .notInstalled)
+        let agyTokenAvail: DataSourceAvailability = availability.state(for: .agy) == .disabled
+            ? .disabled
+            : (availability.isActive(.agy) && agyTokenReader.isRootInstalled ? .installed : .notInstalled)
+        let agyQuotaAvail: DataSourceAvailability = availability.state(for: .agy) == .disabled
+            ? .disabled
+            : (availability.isQuotaActive(.agy) ? .installed : .notInstalled)
+
+        return [
+            makeSourceDiagnostic(label: "ocx 额度", key: .ocxAccounts, state: snapshot.ocxAccounts, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(label: "Antigravity 额度", key: .agyAccounts, state: snapshot.agyAccounts, availability: agyQuotaAvail, now: now),
+            makeSourceDiagnostic(label: "ocx 今日用量", key: .ocxUsage(.today, .all), state: snapshot.ocxUsageToday, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(label: "ocx 7 天用量", key: .ocxUsage(.sevenDays, .all), state: snapshot.ocxUsage7d, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(label: "ocx 30 天用量", key: .ocxUsage(.thirtyDays, .all), state: snapshot.ocxUsage30d, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(label: "ocx 全量用量", key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(label: "Codex 原生历史", key: .codexHistory, state: snapshot.codexHistory, availability: availability.state(for: .codex), now: now),
+            makeSourceDiagnostic(label: "Codex 原生逐回合", key: .codexTokenHistory, state: snapshot.codexTokenHistory, availability: availability.state(for: .codex), now: now),
+            makeSourceDiagnostic(label: "Claude Code 历史", key: .claudeHistory, state: snapshot.claudeHistory, availability: availability.state(for: .claude), now: now),
+            makeSourceDiagnostic(label: "Antigravity 摘要库", key: .agyHistory, state: snapshot.agyHistory, availability: agyHistoryAvail, now: now),
+            makeSourceDiagnostic(label: "Antigravity Token 扫描", key: .agyTokenHistory, state: snapshot.agyTokenHistory, availability: agyTokenAvail, now: now),
+            makeSourceDiagnostic(label: "Grok Build (Cursor) 本地历史", key: .cursorHistory, state: snapshot.cursorHistory, availability: availability.state(for: .cursor), now: now)
         ]
     }
 
@@ -2486,8 +2869,31 @@ public actor RefreshCoordinator {
         label: String,
         key: RefreshSourceKey,
         state: SourceFetchState<Value>,
+        availability: DataSourceAvailability,
         now: Date
     ) -> SourceDiagnosticEntry {
+        if availability == .disabled {
+            return SourceDiagnosticEntry(
+                label: label,
+                statusText: "已关闭",
+                isError: false,
+                isStale: false,
+                fetchedAt: nil,
+                lastDurationMs: nil,
+                consecutiveFailures: 0
+            )
+        }
+        if availability == .notInstalled {
+            return SourceDiagnosticEntry(
+                label: label,
+                statusText: "未安装",
+                isError: false,
+                isStale: false,
+                fetchedAt: nil,
+                lastDurationMs: nil,
+                consecutiveFailures: 0
+            )
+        }
         let failures = retryRecords[key]?.consecutiveFailures ?? 0
         let statusText: String
         let isError: Bool
@@ -2568,18 +2974,32 @@ public actor RefreshCoordinator {
     }
 
     private static func collectLocalFileDiagnostics(
+        codexAvailability: DataSourceAvailability,
         codexPath: String?,
         codexRolloutItem: LocalFileDiagnosticItem,
+        claudeAvailability: DataSourceAvailability,
         claudePath: String,
+        agyHistoryAvailability: DataSourceAvailability,
         agyHistoryPath: String,
+        agyTokenAvailability: DataSourceAvailability,
         agyTokenDirs: [String],
+        cursorAvailability: DataSourceAvailability,
         cursorStatePath: String,
         cursorTrackPath: String,
         cacheFilePath: String
     ) -> [LocalFileDiagnosticItem] {
         var items: [LocalFileDiagnosticItem] = []
 
-        if let codexPath {
+        if codexAvailability != .installed {
+            items.append(LocalFileDiagnosticItem(
+                label: "Codex 原生 SQLite",
+                displayPath: "~/.codex/state_*.sqlite",
+                exists: false,
+                byteSize: nil,
+                modifiedAt: nil,
+                availability: codexAvailability
+            ))
+        } else if let codexPath {
             items.append(inspectFileDiagnostic(label: "Codex 原生 SQLite", path: codexPath))
         } else {
             items.append(LocalFileDiagnosticItem(
@@ -2594,11 +3014,67 @@ public actor RefreshCoordinator {
 
         items.append(codexRolloutItem)
 
-        items.append(inspectFileDiagnostic(label: "Claude Code 统计缓存", path: claudePath))
-        items.append(inspectFileDiagnostic(label: "Antigravity 对话摘要库", path: agyHistoryPath))
-        items.append(inspectAgyTokenDirectoryDiagnostics(dirs: agyTokenDirs))
-        items.append(inspectFileDiagnostic(label: "Grok Build (Cursor) 全局状态库", path: cursorStatePath))
-        items.append(inspectFileDiagnostic(label: "Grok Build (Cursor) 代码追踪库", path: cursorTrackPath))
+        if claudeAvailability != .installed {
+            items.append(LocalFileDiagnosticItem(
+                label: "Claude Code 统计缓存",
+                displayPath: DiagnosticsFormatter.sanitizePath(claudePath),
+                exists: false,
+                byteSize: nil,
+                modifiedAt: nil,
+                availability: claudeAvailability
+            ))
+        } else {
+            items.append(inspectFileDiagnostic(label: "Claude Code 统计缓存", path: claudePath))
+        }
+
+        if agyHistoryAvailability != .installed {
+            items.append(LocalFileDiagnosticItem(
+                label: "Antigravity 对话摘要库",
+                displayPath: DiagnosticsFormatter.sanitizePath(agyHistoryPath),
+                exists: false,
+                byteSize: nil,
+                modifiedAt: nil,
+                availability: agyHistoryAvailability
+            ))
+        } else {
+            items.append(inspectFileDiagnostic(label: "Antigravity 对话摘要库", path: agyHistoryPath))
+        }
+
+        if agyTokenAvailability != .installed {
+            items.append(LocalFileDiagnosticItem(
+                label: "Antigravity 对话详情库",
+                displayPath: "~/.gemini/antigravity-cli/conversations",
+                exists: false,
+                byteSize: nil,
+                modifiedAt: nil,
+                availability: agyTokenAvailability
+            ))
+        } else {
+            items.append(inspectAgyTokenDirectoryDiagnostics(dirs: agyTokenDirs))
+        }
+
+        if cursorAvailability != .installed {
+            items.append(LocalFileDiagnosticItem(
+                label: "Grok Build (Cursor) 全局状态库",
+                displayPath: DiagnosticsFormatter.sanitizePath(cursorStatePath),
+                exists: false,
+                byteSize: nil,
+                modifiedAt: nil,
+                availability: cursorAvailability
+            ))
+            items.append(LocalFileDiagnosticItem(
+                label: "Grok Build (Cursor) 代码追踪库",
+                displayPath: DiagnosticsFormatter.sanitizePath(cursorTrackPath),
+                exists: false,
+                byteSize: nil,
+                modifiedAt: nil,
+                availability: cursorAvailability
+            ))
+        } else {
+            items.append(inspectFileDiagnostic(label: "Grok Build (Cursor) 全局状态库", path: cursorStatePath))
+            items.append(inspectFileDiagnostic(label: "Grok Build (Cursor) 代码追踪库", path: cursorTrackPath))
+        }
+
         items.append(inspectFileDiagnostic(label: "Quota 本地快照缓存", path: cacheFilePath))
 
         return items
@@ -2674,5 +3150,281 @@ public actor RefreshCoordinator {
             modifiedAt: latestMTime,
             note: note
         )
+    }
+
+    private func computeSynchronousAvailability(
+        preferences: UserPreferences,
+        mockOcxBinaryMissing: Bool,
+        mockAgyBinaryMissing: Bool
+    ) -> SourceInstallationState {
+        Self.computeSynchronousAvailability(
+            preferences: preferences,
+            codexReader: codexReader,
+            codexRolloutReader: codexRolloutReader,
+            claudeReader: claudeReader,
+            agyHistoryReader: agyHistoryReader,
+            agyTokenReader: agyTokenReader,
+            agyAccountDiscovery: agyAccountDiscovery,
+            cursorReader: cursorReader,
+            mockOcxBinaryMissing: mockOcxBinaryMissing,
+            mockAgyBinaryMissing: mockAgyBinaryMissing
+        )
+    }
+
+    private static func computeSynchronousAvailability(
+        preferences: UserPreferences,
+        codexReader: CodexHistoryReader,
+        codexRolloutReader: CodexRolloutReader,
+        claudeReader: ClaudeHistoryReader,
+        agyHistoryReader: AgyHistoryReader,
+        agyTokenReader: AgyTokenHistoryReader,
+        agyAccountDiscovery: AgyAccountDiscovery,
+        cursorReader: CursorHistoryReader,
+        mockOcxBinaryMissing: Bool,
+        mockAgyBinaryMissing: Bool
+    ) -> SourceInstallationState {
+        var map: [DataSourceKind: DataSourceAvailability] = [:]
+        let codexInstalled = !preferences.disabledSources.contains(.codex)
+            && (codexReader.isRootInstalled || codexRolloutReader.isRootInstalled)
+        let claudeInstalled = !preferences.disabledSources.contains(.claude)
+            && claudeReader.isRootInstalled
+        let cursorInstalled = !preferences.disabledSources.contains(.cursor)
+            && cursorReader.isRootInstalled
+        let agyHistoryInstalled = !preferences.disabledSources.contains(.agy)
+            && (agyHistoryReader.isRootInstalled || agyTokenReader.isRootInstalled || !agyAccountDiscovery.extraAccounts().isEmpty)
+        let agyQuotaInstalled = !preferences.disabledSources.contains(.agy) && !mockAgyBinaryMissing
+
+        map[.ocx] = preferences.disabledSources.contains(.ocx) ? .disabled : (mockOcxBinaryMissing ? .notInstalled : .installed)
+        map[.agy] = preferences.disabledSources.contains(.agy) ? .disabled : ((agyQuotaInstalled || agyHistoryInstalled) ? .installed : .notInstalled)
+        map[.codex] = preferences.disabledSources.contains(.codex) ? .disabled : (codexInstalled ? .installed : .notInstalled)
+        map[.claude] = preferences.disabledSources.contains(.claude) ? .disabled : (claudeInstalled ? .installed : .notInstalled)
+        map[.cursor] = preferences.disabledSources.contains(.cursor) ? .disabled : (cursorInstalled ? .installed : .notInstalled)
+
+        return SourceInstallationState(
+            availability: map,
+            agyQuotaToolInstalled: agyQuotaInstalled,
+            agyHistoryRootInstalled: agyHistoryInstalled
+        )
+    }
+
+    private func probeAllSourceAvailability() async {
+        for source in DataSourceKind.allCases {
+            _ = await probeSourceAvailability(for: source, forRefresh: false)
+        }
+    }
+
+    private func probeSourceAvailability(for source: DataSourceKind, forRefresh: Bool) async -> DataSourceAvailability {
+        if preferences.disabledSources.contains(source) {
+            snapshot.sourceAvailability.availability[source] = .disabled
+            snapshot.resetSourceState(for: source)
+            return .disabled
+        }
+
+        switch source {
+        case .ocx:
+            if usesCLIOcxClient {
+                await syncRunnerPathsIfNeeded()
+                let available = await commandRunner.isToolAvailable(.ocx)
+                if !available {
+                    lastMissingToolProbeAt[.ocx] = nowProvider()
+                    markOcxBinaryNotInstalled()
+                    return .notInstalled
+                }
+                lastMissingToolProbeAt.removeValue(forKey: .ocx)
+                snapshot.sourceAvailability.availability[.ocx] = .installed
+                return .installed
+            } else {
+                if forRefresh {
+                    mockOcxBinaryMissing = false
+                }
+                let avail: DataSourceAvailability = mockOcxBinaryMissing ? .notInstalled : .installed
+                snapshot.sourceAvailability.availability[.ocx] = avail
+                return avail
+            }
+
+        case .agy:
+            let historyInstalled = agyHistoryReader.isRootInstalled
+                || agyTokenReader.isRootInstalled
+                || !agyAccountDiscovery.extraAccounts().isEmpty
+            let quotaInstalled: Bool
+            if usesCLIAgyClient {
+                await syncRunnerPathsIfNeeded()
+                quotaInstalled = await commandRunner.isToolAvailable(.agy)
+                if !quotaInstalled {
+                    lastMissingToolProbeAt[.agy] = nowProvider()
+                } else {
+                    lastMissingToolProbeAt.removeValue(forKey: .agy)
+                }
+            } else {
+                if forRefresh {
+                    mockAgyBinaryMissing = false
+                }
+                quotaInstalled = !mockAgyBinaryMissing
+            }
+            snapshot.sourceAvailability.agyQuotaToolInstalled = quotaInstalled
+            snapshot.sourceAvailability.agyHistoryRootInstalled = historyInstalled
+            if !quotaInstalled && !historyInstalled {
+                snapshot.sourceAvailability.availability[.agy] = .notInstalled
+                snapshot.resetSourceState(for: .agy)
+                clearBackoffAndStamps(for: [.agyAccounts, .agyHistory, .agyTokenHistory])
+                return .notInstalled
+            }
+            snapshot.sourceAvailability.availability[.agy] = .installed
+            if !quotaInstalled {
+                snapshot.agyAccounts = SourceFetchState(staleAfterSeconds: snapshot.agyAccounts.staleAfterSeconds)
+                snapshot.agyExtraAccounts = [:]
+                clearBackoffAndStamps(for: [.agyAccounts])
+            }
+            return .installed
+
+        case .codex:
+            let installed = codexReader.isRootInstalled || codexRolloutReader.isRootInstalled
+            if !installed {
+                snapshot.sourceAvailability.availability[.codex] = .notInstalled
+                snapshot.resetSourceState(for: .codex)
+                clearBackoffAndStamps(for: [.codexHistory, .codexTokenHistory])
+                return .notInstalled
+            }
+            snapshot.sourceAvailability.availability[.codex] = .installed
+            return .installed
+
+        case .claude:
+            if !claudeReader.isRootInstalled {
+                snapshot.sourceAvailability.availability[.claude] = .notInstalled
+                snapshot.resetSourceState(for: .claude)
+                clearBackoffAndStamps(for: [.claudeHistory])
+                return .notInstalled
+            }
+            snapshot.sourceAvailability.availability[.claude] = .installed
+            return .installed
+
+        case .cursor:
+            if !cursorReader.isRootInstalled {
+                snapshot.sourceAvailability.availability[.cursor] = .notInstalled
+                snapshot.resetSourceState(for: .cursor)
+                clearBackoffAndStamps(for: [.cursorHistory])
+                return .notInstalled
+            }
+            snapshot.sourceAvailability.availability[.cursor] = .installed
+            return .installed
+        }
+    }
+
+    private func isDueForBackgroundQuotaPoll(
+        key: RefreshSourceKey,
+        source: DataSourceKind,
+        state: SourceFetchState<[QuotaAccount]>,
+        interval: TimeInterval,
+        now: Date
+    ) -> Bool {
+        if preferences.disabledSources.contains(source) {
+            return false
+        }
+        if !snapshot.sourceAvailability.isQuotaActive(source) {
+            if let lastProbe = lastMissingToolProbeAt[source], now.timeIntervalSince(lastProbe) < interval {
+                return false
+            }
+            return true
+        }
+        return isDue(key: key, state: state, interval: interval, now: now)
+    }
+
+    private func markOcxBinaryNotInstalled() {
+        if !usesCLIOcxClient {
+            mockOcxBinaryMissing = true
+        }
+        lastMissingToolProbeAt[.ocx] = nowProvider()
+        snapshot.sourceAvailability.availability[.ocx] = .notInstalled
+        snapshot.resetSourceState(for: .ocx)
+        clearOcxBackoffAndStamps()
+    }
+
+    private func markAgyQuotaBinaryNotInstalled() {
+        if !usesCLIAgyClient {
+            mockAgyBinaryMissing = true
+        }
+        lastMissingToolProbeAt[.agy] = nowProvider()
+        let historyInstalled = agyHistoryReader.isRootInstalled
+            || agyTokenReader.isRootInstalled
+            || !agyAccountDiscovery.extraAccounts().isEmpty
+        snapshot.sourceAvailability.agyQuotaToolInstalled = false
+        snapshot.sourceAvailability.agyHistoryRootInstalled = historyInstalled
+        if !historyInstalled {
+            snapshot.sourceAvailability.availability[.agy] = .notInstalled
+            snapshot.resetSourceState(for: .agy)
+            clearBackoffAndStamps(for: [.agyAccounts, .agyHistory, .agyTokenHistory])
+        } else {
+            snapshot.sourceAvailability.availability[.agy] = .installed
+            snapshot.agyAccounts = SourceFetchState(staleAfterSeconds: snapshot.agyAccounts.staleAfterSeconds)
+            snapshot.agyExtraAccounts = [:]
+            clearBackoffAndStamps(for: [.agyAccounts])
+        }
+    }
+
+    private func cancelAndClearDisabledSource(_ source: DataSourceKind) {
+        let keysToCancel = Array(inFlightTasks.keys).filter { $0.sourceKind == source }
+        for key in keysToCancel {
+            inFlightTasks.removeValue(forKey: key)?.cancel()
+            inFlightTaskTokens.removeValue(forKey: key)
+            inFlightDetailGenerations.removeValue(forKey: key)
+            activeUsageRefreshOwners.removeValue(forKey: key)
+            retryRecords.removeValue(forKey: key)
+            lastHistoryStamps.removeValue(forKey: key)
+        }
+        for key in Array(retryRecords.keys) where key.sourceKind == source {
+            retryRecords.removeValue(forKey: key)
+        }
+        for key in Array(lastHistoryStamps.keys) where key.sourceKind == source {
+            lastHistoryStamps.removeValue(forKey: key)
+        }
+        if source == .codex {
+            codexLegacyRescanTask?.cancel()
+            codexLegacyRescanTask = nil
+            codexRolloutRescanTask?.cancel()
+            codexRolloutRescanTask = nil
+        } else if source == .agy {
+            agyColdScanTask?.cancel()
+            agyColdScanTask = nil
+        } else if source == .ocx {
+            ocxInFlightIsDeepProbe = false
+            pendingDeepProbeRequested = false
+        }
+        lastMissingToolProbeAt.removeValue(forKey: source)
+    }
+
+    private func refreshReEnabledSources(_ sources: Set<DataSourceKind>) async {
+        await probeAllSourceAvailability()
+        await withTaskGroup(of: Void.self) { group in
+            for source in sources where !preferences.disabledSources.contains(source) {
+                switch source {
+                case .ocx:
+                    group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
+                    group.addTask { await self.refreshOcxUsage(range: .today, surface: .all) }
+                case .agy:
+                    group.addTask { await self.refreshAgyAccounts() }
+                    group.addTask { await self.refreshAgyHistory(force: true) }
+                    group.addTask { await self.refreshAgyTokenHistory(force: true) }
+                case .codex:
+                    group.addTask { await self.refreshCodexSources(force: true) }
+                case .claude:
+                    group.addTask { await self.refreshClaudeHistory(force: true) }
+                case .cursor:
+                    group.addTask { await self.refreshCursorHistory(force: true) }
+                }
+            }
+        }
+    }
+
+    private func clearOcxBackoffAndStamps() {
+        for key in Array(retryRecords.keys) where key.sourceKind == .ocx {
+            retryRecords.removeValue(forKey: key)
+        }
+    }
+
+    private func clearBackoffAndStamps(for keys: [RefreshSourceKey]) {
+        for key in keys {
+            retryRecords.removeValue(forKey: key)
+            lastHistoryStamps.removeValue(forKey: key)
+        }
     }
 }

@@ -31,7 +31,7 @@ notarize_file() {
 
     local notary_exit=0
     local notary_json=""
-    notary_json="$(xcrun notarytool submit "$file_path" --keychain-profile "$QUOTA_NOTARY_PROFILE" --wait --output-format json)" || notary_exit=$?
+    notary_json="$(xcrun notarytool submit "$file_path" "${NOTARY_AUTH_ARGS[@]}" --wait --output-format json)" || notary_exit=$?
 
     local notary_status=""
     local submission_id=""
@@ -44,7 +44,11 @@ notarize_file() {
         echo "Error: notarization of $file_name failed (status: ${notary_status:-unknown}, id: ${submission_id:-unknown})" >&2
         if [[ -n "$submission_id" ]]; then
             echo "Submission ID: $submission_id" >&2
-            echo "Inspect log: xcrun notarytool log --keychain-profile \"$QUOTA_NOTARY_PROFILE\" \"$submission_id\"" >&2
+            if [[ -n "${QUOTA_NOTARY_PROFILE:-}" && "${#NOTARY_AUTH_ARGS[@]}" -eq 2 ]]; then
+                echo "Inspect log: xcrun notarytool log --keychain-profile \"$QUOTA_NOTARY_PROFILE\" \"$submission_id\"" >&2
+            else
+                echo "Inspect log: xcrun notarytool log --key <key-path> --key-id \"$QUOTA_NOTARY_KEY_ID\" --issuer \"$QUOTA_NOTARY_ISSUER\" \"$submission_id\"" >&2
+            fi
         fi
         if [[ -n "$notary_json" ]]; then
             echo "$notary_json" >&2
@@ -107,7 +111,22 @@ if ! grep -qE 'flags=0x[0-9a-fA-F]+\([^)]*\bruntime\b[^)]*\)' <<< "$CODESIGN_INF
 fi
 
 NOTARIZED=0
-if [[ -n "${QUOTA_NOTARY_PROFILE:-}" ]]; then
+NOTARY_AUTH_ARGS=()
+if [[ -n "${QUOTA_NOTARY_KEY_PATH:-}${QUOTA_NOTARY_KEY_ID:-}${QUOTA_NOTARY_ISSUER:-}" ]]; then
+    if [[ -z "${QUOTA_NOTARY_KEY_PATH:-}" || -z "${QUOTA_NOTARY_KEY_ID:-}" || -z "${QUOTA_NOTARY_ISSUER:-}" ]]; then
+        echo "Error: QUOTA_NOTARY_KEY_PATH, QUOTA_NOTARY_KEY_ID and QUOTA_NOTARY_ISSUER must all be set together." >&2
+        exit 1
+    fi
+    if [[ ! -f "$QUOTA_NOTARY_KEY_PATH" ]]; then
+        echo "Error: QUOTA_NOTARY_KEY_PATH does not exist: $QUOTA_NOTARY_KEY_PATH" >&2
+        exit 1
+    fi
+    NOTARY_AUTH_ARGS=(--key "$QUOTA_NOTARY_KEY_PATH" --key-id "$QUOTA_NOTARY_KEY_ID" --issuer "$QUOTA_NOTARY_ISSUER")
+elif [[ -n "${QUOTA_NOTARY_PROFILE:-}" ]]; then
+    NOTARY_AUTH_ARGS=(--keychain-profile "$QUOTA_NOTARY_PROFILE")
+fi
+
+if [[ "${#NOTARY_AUTH_ARGS[@]}" -gt 0 ]]; then
     NOTARY_TMP_DIR="$(mktemp -d)"
     NOTARY_ZIP="$NOTARY_TMP_DIR/Quota.zip"
     ditto -c -k --sequesterRsrc --keepParent "$STAGED_APP" "$NOTARY_ZIP"
@@ -118,7 +137,7 @@ if [[ -n "${QUOTA_NOTARY_PROFILE:-}" ]]; then
     spctl --assess --type execute --verbose=2 "$STAGED_APP"
     NOTARIZED=1
 else
-    echo "Warning: staged Quota.app is signed but not notarized (QUOTA_NOTARY_PROFILE is not set)" >&2
+    echo "Warning: staged Quota.app is signed but not notarized (no notary credentials set)" >&2
 fi
 
 DMG_NAME="Quota-${VERSION}.dmg"

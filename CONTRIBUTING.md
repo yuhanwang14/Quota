@@ -16,7 +16,7 @@ python3 scripts/lint-comments.py
 ## Changing code
 
 - Do not write comments in code. Express intent through naming and structure. The only exceptions are the toolchain declaration of the Swift package and the shebang on the first line of scripts. Record design decisions in [docs/adr/](docs/adr/), following the existing format and numbering in sequence.
-- Quota only reads local data sources. Subprocesses and their arguments follow an allow-list. SQLite is opened read-only, and databases are never copied. Quota parses only the metadata it needs, never reads credentials and never shows conversation content. The app itself makes no network requests. See [AGENTS.md](AGENTS.md) for the full rules.
+- Quota only reads local data sources. Subprocesses and their arguments follow an allow-list. SQLite is opened read-only, and databases are never copied. Quota parses only the metadata it needs, never reads credentials and never shows conversation content. The built-in updater is the sole exception to zero networking, making read-only HTTPS GET requests to GitHub Releases. See [AGENTS.md](AGENTS.md) for the full rules.
 - Tests use synthetic data only. Fixtures go in `Tests/QuotaCoreTests/SyntheticFixtures/`. Do not change existing synthetic fixtures. Create a new fixture when you need one. Before you commit, check fixtures, screenshots and diagnostics, and keep account identifiers, local paths and real usage out of them.
 
 ## Commits and pull requests

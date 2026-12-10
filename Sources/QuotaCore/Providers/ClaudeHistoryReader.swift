@@ -4,18 +4,31 @@ public struct ClaudeHistoryReader: Sendable {
     public static let allocationAlgorithmVersion: Int = 2
 
     private let filePath: String
+    private let homeDirectory: String
+    private let usesDefaultHomeRoot: Bool
 
     public init(
         filePath: String? = nil,
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
     ) {
+        self.homeDirectory = homeDirectory
         if let filePath {
             self.filePath = filePath
+            self.usesDefaultHomeRoot = false
         } else {
             self.filePath = URL(fileURLWithPath: homeDirectory)
                 .appendingPathComponent(".claude/stats-cache.json")
                 .path
+            self.usesDefaultHomeRoot = true
         }
+    }
+
+    public var isRootInstalled: Bool {
+        if usesDefaultHomeRoot {
+            let claudeDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".claude", isDirectory: true).path
+            return SourceRootCheck.directoryExists(atPath: claudeDir)
+        }
+        return SourceRootCheck.isCustomDatabaseInstalled(path: filePath, expectedParentName: ".claude")
     }
 
     public func modificationDate() -> Date? {
