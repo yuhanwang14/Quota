@@ -185,7 +185,7 @@ fields = [
 ]
 lines = [
     "extension ModelPriceCatalog {",
-    '    public static let version = "2026-12-07.1"',
+    '    public static let version = "2026-12-12.1"',
     "",
     "    public static let entries: [ModelPrice] = [",
 ]

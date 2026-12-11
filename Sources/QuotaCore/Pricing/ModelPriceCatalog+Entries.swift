@@ -1,5 +1,5 @@
 extension ModelPriceCatalog {
-    public static let version = "2026-12-07.1"
+    public static let version = "2026-12-12.1"
 
     public static let entries: [ModelPrice] = [
         ModelPrice(
@@ -776,6 +776,25 @@ extension ModelPriceCatalog {
             longContextCachedInputPerMTok: 0.2,
             longContextCacheWritePerMTok: 5.0,
             longContextOutputPerMTok: 15.0,
+            effectiveFrom: nil,
+            effectiveTo: nil,
+            sourceURL: "https://developers.openai.com/api/docs/pricing.md",
+            confidence: "official"
+        ),
+        ModelPrice(
+            modelID: "gpt-6.3-astra",
+            providerScope: nil,
+            displayName: "GPT-6.3 Astra",
+            inputPerMTok: 8.0,
+            cachedInputPerMTok: 0.4,
+            cacheWritePerMTok: 10.0,
+            outputPerMTok: 40.0,
+            longContextThresholdTokens: 272000,
+            longContextInclusive: false,
+            longContextInputPerMTok: 16.0,
+            longContextCachedInputPerMTok: 0.8,
+            longContextCacheWritePerMTok: 20.0,
+            longContextOutputPerMTok: 60.0,
             effectiveFrom: nil,
             effectiveTo: nil,
             sourceURL: "https://developers.openai.com/api/docs/pricing.md",
