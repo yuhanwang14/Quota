@@ -8,7 +8,7 @@ Run the four pre-commit checks in order from the repository root. The build shou
 
 ```sh
 swift build
-swift test
+swift test --no-parallel
 ./scripts/audit-readonly.sh
 python3 scripts/lint-comments.py
 ```

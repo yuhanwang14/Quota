@@ -957,7 +957,12 @@ struct CodexRolloutReaderTests {
         Darwin.close(guardPipe[1])
         guardPipe[1] = -1
         var probeByte: UInt8 = 0
-        let readCount = Darwin.read(guardPipe[0], &probeByte, 1)
+        var readCount = Darwin.read(guardPipe[0], &probeByte, 1)
+        let eofDeadline = Date().addingTimeInterval(5)
+        while readCount == -1, errno == EAGAIN, Date() < eofDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+            readCount = Darwin.read(guardPipe[0], &probeByte, 1)
+        }
         #expect(readCount == 0)
 
         let zst2 = env.sessions.appendingPathComponent("uncached-two.jsonl.zst")

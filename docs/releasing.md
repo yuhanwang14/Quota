@@ -8,7 +8,7 @@ Releases run automatically in GitHub Actions (`.github/workflows/release.yml`) o
 
 1. Run the local pre-commit checks in [AGENTS.md](../AGENTS.md).
 2. Update `VERSION` and add the matching `## [<version>]` section in [CHANGELOG.md](../CHANGELOG.md) in the same commit on `main`.
-3. Push to `main`. The workflow verifies that `v<version>` does not already exist on the remote, runs `swift test` and `./scripts/audit-readonly.sh`, installs `uv`, creates an ephemeral keychain, runs `scripts/release.sh`, extracts the changelog section, creates tag `v<version>`, and publishes `Quota-<version>.dmg` and `Quota-<version>.dmg.sha256` on GitHub Releases.
+3. Push to `main`. The workflow verifies that `v<version>` does not already exist on the remote, runs `swift test --no-parallel` and `./scripts/audit-readonly.sh`, installs `uv`, creates an ephemeral keychain, runs `scripts/release.sh`, extracts the changelog section, creates tag `v<version>`, and publishes `Quota-<version>.dmg` and `Quota-<version>.dmg.sha256` on GitHub Releases.
 4. Existing official installs detect the published release automatically and update themselves.
 
 ### Required repository secrets

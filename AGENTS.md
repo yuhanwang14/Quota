@@ -11,13 +11,13 @@ Run builds and tests one at a time. On a shared machine, you can serialise these
 | Check | Command |
 | --- | --- |
 | Compile with zero warnings | `swift build` |
-| Unit tests, all passing | `swift test` |
+| Unit tests, all passing | `swift test --no-parallel` |
 | Read-only red line audit | `./scripts/audit-readonly.sh` |
 | Comment ratchet check | `python3 scripts/lint-comments.py` |
 | Snapshot of real data on this machine | `.build/debug/Quota --dump-snapshot` |
 | Packaging | `./scripts/build-app.sh --debug` or `--release`, add `--install` to install into /Applications |
 
-The first four checks must all pass before you commit. The snapshot output must not contain `@`, `sk-`, `****` or `/Users/`. Release builds run automatically in CI when `VERSION` changes on `main`, and local manual releases use `./scripts/release.sh` as described in docs/releasing.md.
+The first four checks must all pass before you commit. The snapshot output must not contain `@`, `sk-`, `****` or `/Users/`. Tests run serially because several of them check process-wide state such as open file descriptors and child processes. CI publishes a release on any push to `main` whose `VERSION` has no tag yet, and local manual releases use `./scripts/release.sh` as described in docs/releasing.md.
 
 When a change affects counts or costs, verify the results with synthetic fixtures. Maintainers can also compare snapshots from before and after the change on their own machine with the same data. Snapshots contain personal usage. Do not commit them to the repository.
 

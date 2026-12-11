@@ -12,7 +12,7 @@ jobs:
       - name: Build with warnings as errors
         run: swift build -Xswiftc -warnings-as-errors
       - name: Run unit tests
-        run: swift test
+        run: swift test --no-parallel
       - name: Run read-only static audit
         run: ./scripts/audit-readonly.sh
       - name: Self-test comment linter

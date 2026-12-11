@@ -41,7 +41,7 @@ jobs:
       - name: Run tests and read-only audit
         if: steps.version.outputs.should_release == 'true'
         run: |
-          swift test
+          swift test --no-parallel
           ./scripts/audit-readonly.sh
 
       - name: Install uv
