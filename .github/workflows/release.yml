@@ -130,6 +130,12 @@ jobs:
           Path(out_path).write_text(notes + "\n", encoding="utf-8")
           PY
 
+          git fetch --quiet origin main
+          if [[ "$(git rev-parse origin/main)" != "${GITHUB_SHA}" ]]; then
+            echo "main moved past ${GITHUB_SHA}. The run for the newer commit publishes v${VERSION}."
+            exit 0
+          fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag "v${VERSION}" "${GITHUB_SHA}"

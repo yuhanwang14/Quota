@@ -4,7 +4,7 @@ Quota ships as a Developer ID signed and notarized arm64 disk image (DMG) built 
 
 ## Automated CI releases
 
-Releases run automatically in GitHub Actions (`.github/workflows/release.yml`) on `macos-26` for every push to `main`, or when triggered manually via `workflow_dispatch`. The workflow publishes only when the tag for the current `VERSION` does not exist yet, so a push that leaves `VERSION` unchanged stops after the tag check, and a release that failed is retried by the next push.
+Releases run automatically in GitHub Actions (`.github/workflows/release.yml`) on `macos-26` for every push to `main`, or when triggered manually via `workflow_dispatch`. The workflow publishes only when the tag for the current `VERSION` does not exist yet, so a push that leaves `VERSION` unchanged stops after the tag check, and a release that failed is retried by the next push. A run whose commit is no longer the tip of `main` when it is ready to tag stops without publishing and leaves the release to the run for the newer commit, because the workflow token cannot tag a commit whose workflow files differ from `main`.
 
 1. Run the local pre-commit checks in [AGENTS.md](../AGENTS.md).
 2. Update `VERSION` and add the matching `## [<version>]` section in [CHANGELOG.md](../CHANGELOG.md) in the same commit on `main`.
