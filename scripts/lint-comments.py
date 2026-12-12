@@ -548,7 +548,7 @@ def scan_file(path: Path, rel_path: str) -> list[CommentHit]:
 def is_target_file(rel_path: str) -> bool:
     if rel_path == "Package.swift":
         return True
-    if not rel_path.startswith(("Sources/", "Tests/", "scripts/")):
+    if not rel_path.startswith(("Sources/", "Tests/", "scripts/", "iOS/")):
         return False
     return Path(rel_path).suffix in {".swift", ".sh", ".py"}
 

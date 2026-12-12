@@ -1,0 +1,95 @@
+# Quota for iPhone
+
+The iPhone app and its widgets show the snapshot that Quota for Mac publishes to the user's CloudKit private database. They never read local data sources, and they never write CloudKit records. The only CloudKit write is the database subscription for silent pushes.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `iOS/QuotaPhone.xcodeproj` | Hand-written project in format 77. Source folders are synchronized groups, so a new file joins its target without project edits. The shared schemes are `QuotaPhone` and `QuotaWidgets`. |
+| `iOS/QuotaPhone/` | App target `com.yuhanwang.quota.ios`. `CompanionCloudSync.swift` is the only file that imports CloudKit. |
+| `iOS/QuotaWidgets/` | WidgetKit extension `com.yuhanwang.quota.ios.widgets`. It reads only the App Group cache. |
+| `iOS/Shared/` | Code compiled into both targets. It holds the App Group cache, preferences, family colours, rings and bars. |
+| `iOS/Config/` | Info.plist files, entitlements and `ExportOptions.plist`. This folder belongs to no target. |
+
+Both targets link the `QuotaShared` product of the Swift package at the repository root. The project targets iOS 26.0 in Swift 6 language mode.
+
+## Data flow
+
+1. Quota for Mac writes `MacSnapshot` records into the `QuotaCompanion` zone of `iCloud.com.yuhanwang.quota`. The LZFSE payload sits in `encryptedValues`.
+2. The app fetches the zone with record zone changes. It uses no `CKQuery`, so the schema needs no queryable indexes. Records are collected by record ID across pages, and each page's deletions are applied before the newest snapshot is chosen. Any record-level error aborts the fetch.
+3. The app decodes every payload with `CompanionSnapshotCodec` and keeps the one with the newest `generatedAt`. It writes that payload to `CompanionSnapshot.lzfse` in the `group.com.yuhanwang.quota` container and reloads all widget timelines.
+4. The app saves the `CKDatabaseSubscription` `quota-companion-zone-changes` once per iCloud user. It stores a SHA-256 hash of the CloudKit user record ID and saves the subscription again when the hash changes, when `CKAccountChanged` arrives or after the account signs out. Each silent push runs the same fetch and then calls the completion handler.
+5. The app also fetches on launch, whenever the scene becomes active, and on pull to refresh.
+6. Widgets add an entry every 10 minutes plus one at the moment the snapshot turns stale, and ask for a new timeline after 30 minutes. The app reloads them whenever the cache changes.
+
+| Situation | Behaviour |
+| --- | --- |
+| No iCloud account | The app shows the cached snapshot if one exists. Otherwise it shows the 未登录 iCloud empty state. |
+| Zone not found, or a complete fetch finds no `MacSnapshot` records | The app clears the cache and shows the empty state with a button that turns on 示例数据. |
+| Newer schema version from the Mac | The app keeps the last readable snapshot and shows 请更新 Quota. |
+| Newest record has no readable payload | The app keeps the last readable snapshot and shows 数据无法读取. |
+| Network, service or record-level errors | The app leaves the cache untouched and shows the error next to the snapshot's age. |
+| Snapshot older than 30 minutes | The freshness banner and the Home Screen widgets switch to an orange warning. Lock Screen widgets dim their values and show a small clock. |
+
+## Build in the simulator
+
+The CI build compiles both targets without signing.
+
+```sh
+xcodebuild -project iOS/QuotaPhone.xcodeproj -scheme QuotaPhone \
+  -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+```
+
+To run the app, sign it ad hoc so the simulator receives the CloudKit and App Group entitlements. Without them CloudKit raises an exception when the app creates its container.
+
+```sh
+xcodebuild -project iOS/QuotaPhone.xcodeproj -scheme QuotaPhone \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -derivedDataPath build/ios CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build
+xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/QuotaPhone.app
+xcrun simctl launch booted com.yuhanwang.quota.ios --demo-data --tab usage
+```
+
+`--demo-data` shows `CompanionSnapshot.demo` for the session without changing the saved 示例数据 setting. `--tab` accepts `quota`, `usage` or `settings`. Simulators have no iCloud account by default, so the settings tab reports 未登录 iCloud.
+
+In Xcode, open `iOS/QuotaPhone.xcodeproj` and run the `QuotaPhone` scheme. The project uses automatic signing with team `H757XFW8A9`. Use the `QuotaWidgets` scheme to debug the widget extension.
+
+## Developer portal prerequisites
+
+- iCloud container `iCloud.com.yuhanwang.quota`, shared with the Mac app `com.yuhanwang.quota`.
+- App ID `com.yuhanwang.quota.ios` with iCloud (CloudKit, container above), Push Notifications and App Groups.
+- App ID `com.yuhanwang.quota.ios.widgets` with App Groups.
+- App Group `group.com.yuhanwang.quota` assigned to both App IDs.
+- Push Notifications enabled on the app ID. CloudKit sends the silent pushes, so no APNs key or certificate is needed.
+- The `MacSnapshot` record type deployed from the Development to the Production CloudKit environment. TestFlight and App Store builds read Production.
+- An Apple Distribution certificate and an App Store provisioning profile for each of the two App IDs.
+- An App Store Connect app record for `com.yuhanwang.quota.ios` with Simplified Chinese as the primary language. Exclude China mainland from availability.
+
+The app entitlements set `aps-environment` to `production` to match the App Store profiles. `ITSAppUsesNonExemptEncryption` is `NO`, so uploads skip the export compliance question.
+
+## Release workflow
+
+`.github/workflows/release-ios.yml` runs only when started by hand from the Actions tab. It signs manually because the App Store Connect API key has the Developer role, which cannot create certificates or profiles. The project itself stays on automatic signing for local development.
+
+1. It imports the distribution certificate into a temporary keychain and installs both provisioning profiles. It reads each profile's name from the decoded profile and checks its bundle ID.
+2. It archives the `QuotaPhone` scheme with `CODE_SIGN_STYLE=Manual`. `PROVISIONING_PROFILE_SPECIFIER=$(QUOTA_PROFILE_$(TARGET_NAME))` gives each target its own profile and gives the `QuotaShared` package target none.
+3. It sets the build number to `github.run_number`. The version comes from `MARKETING_VERSION` in the project, currently 1.0.0.
+4. It exports an IPA with `iOS/Config/ExportOptions.plist` after it fills in the profile names.
+5. It uploads the IPA to App Store Connect with `xcrun altool --upload-app`. The build appears in TestFlight once processing finishes.
+
+| Secret | Contents |
+| --- | --- |
+| `IOS_DISTRIBUTION_P12_BASE64` | Base64 of the Apple Distribution certificate and private key exported as .p12 |
+| `IOS_DISTRIBUTION_P12_PASSWORD` | Password of that .p12 |
+| `IOS_APP_PROFILE_BASE64` | Base64 of the App Store profile for `com.yuhanwang.quota.ios` |
+| `IOS_WIDGET_PROFILE_BASE64` | Base64 of the App Store profile for `com.yuhanwang.quota.ios.widgets` |
+| `NOTARY_API_KEY_P8_BASE64` | Existing secret. Base64 of the App Store Connect API key (.p8) |
+| `NOTARY_API_KEY_ID` | Existing secret. Key ID of that API key |
+| `NOTARY_API_ISSUER_ID` | Existing secret. Issuer ID of that API key |
+
+Encode a file for a secret with `base64 -i <file> | pbcopy`.
+
+## Privacy
+
+Both privacy manifests declare UserDefaults access with reason `1C8F.1` for the App Group defaults. They declare no tracking and no collected data. The snapshot stays in the user's own private database and the App Group container.

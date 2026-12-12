@@ -1,0 +1,163 @@
+name: Release iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-ios
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the distribution certificate and provisioning profiles
+        id: signing
+        env:
+          IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          IOS_APP_PROFILE_BASE64: ${{ secrets.IOS_APP_PROFILE_BASE64 }}
+          IOS_WIDGET_PROFILE_BASE64: ${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="${RUNNER_TEMP}/quota-ios-signing.keychain-db"
+          P12_PATH="${RUNNER_TEMP}/ios-distribution.p12"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32 | tr -d '\n')"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+
+          umask 077
+          printf '%s' "$IOS_DISTRIBUTION_P12_BASE64" | base64 --decode > "$P12_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$IOS_DISTRIBUTION_P12_PASSWORD" -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+          rm -f "$P12_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r line; do
+            kc="${line#"${line%%[![:space:]]*}"}"
+            kc="${kc#\"}"
+            kc="${kc%\"}"
+            [[ -n "$kc" ]] && EXISTING_KEYCHAINS+=("$kc")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q '"Apple Distribution'; then
+            echo "Error: Apple Distribution identity not found in temporary keychain" >&2
+            exit 1
+          fi
+
+          LEGACY_PROFILES_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          XCODE_PROFILES_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$LEGACY_PROFILES_DIR" "$XCODE_PROFILES_DIR"
+
+          install_profile() {
+            local encoded="$1"
+            local bundle_id="$2"
+            local output_name="$3"
+            local profile_path="${RUNNER_TEMP}/${output_name}.mobileprovision"
+            local profile_plist="${RUNNER_TEMP}/${output_name}.plist"
+            printf '%s' "$encoded" | base64 --decode > "$profile_path"
+            security cms -D -i "$profile_path" > "$profile_plist"
+            local uuid name app_id
+            uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$profile_plist")"
+            name="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$profile_plist")"
+            app_id="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$profile_plist")"
+            if [[ "$app_id" != "H757XFW8A9.${bundle_id}" ]]; then
+              echo "Error: profile '${name}' is for ${app_id}, expected H757XFW8A9.${bundle_id}" >&2
+              exit 1
+            fi
+            cp "$profile_path" "${LEGACY_PROFILES_DIR}/${uuid}.mobileprovision"
+            cp "$profile_path" "${XCODE_PROFILES_DIR}/${uuid}.mobileprovision"
+            echo "${output_name}=${name}" >> "$GITHUB_OUTPUT"
+          }
+
+          install_profile "$IOS_APP_PROFILE_BASE64" com.yuhanwang.quota.ios app_profile
+          install_profile "$IOS_WIDGET_PROFILE_BASE64" com.yuhanwang.quota.ios.widgets widget_profile
+
+      - name: Archive with manual signing
+        env:
+          APP_PROFILE: ${{ steps.signing.outputs.app_profile }}
+          WIDGET_PROFILE: ${{ steps.signing.outputs.widget_profile }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild archive \
+            -project iOS/QuotaPhone.xcodeproj \
+            -scheme QuotaPhone \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "${RUNNER_TEMP}/QuotaPhone.xcarchive" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM=H757XFW8A9 \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            OTHER_CODE_SIGN_FLAGS="--keychain ${RUNNER_TEMP}/quota-ios-signing.keychain-db" \
+            'PROVISIONING_PROFILE_SPECIFIER=$(QUOTA_PROFILE_$(TARGET_NAME))' \
+            "QUOTA_PROFILE_QuotaPhone=${APP_PROFILE}" \
+            "QUOTA_PROFILE_QuotaWidgets=${WIDGET_PROFILE}" \
+            CURRENT_PROJECT_VERSION="${BUILD_NUMBER}"
+
+      - name: Export the App Store package
+        env:
+          APP_PROFILE: ${{ steps.signing.outputs.app_profile }}
+          WIDGET_PROFILE: ${{ steps.signing.outputs.widget_profile }}
+        run: |
+          set -euo pipefail
+          EXPORT_OPTIONS="${RUNNER_TEMP}/ExportOptions.plist"
+          cp iOS/Config/ExportOptions.plist "$EXPORT_OPTIONS"
+          python3 - "$EXPORT_OPTIONS" "$APP_PROFILE" "$WIDGET_PROFILE" <<'PY'
+          import plistlib
+          import sys
+
+          path, app_profile, widget_profile = sys.argv[1:4]
+          with open(path, "rb") as handle:
+              options = plistlib.load(handle)
+          options["provisioningProfiles"] = {
+              "com.yuhanwang.quota.ios": app_profile,
+              "com.yuhanwang.quota.ios.widgets": widget_profile,
+          }
+          with open(path, "wb") as handle:
+              plistlib.dump(options, handle)
+          PY
+          xcodebuild -exportArchive \
+            -archivePath "${RUNNER_TEMP}/QuotaPhone.xcarchive" \
+            -exportOptionsPlist "$EXPORT_OPTIONS" \
+            -exportPath "${RUNNER_TEMP}/export"
+
+      - name: Upload to App Store Connect
+        env:
+          NOTARY_API_KEY_P8_BASE64: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYS_DIR="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$KEYS_DIR"
+          printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 --decode > "${KEYS_DIR}/AuthKey_${NOTARY_API_KEY_ID}.p8"
+          IPA_PATH="$(find "${RUNNER_TEMP}/export" -maxdepth 1 -name '*.ipa' -print -quit)"
+          if [[ -z "$IPA_PATH" ]]; then
+            echo "Error: no IPA was exported" >&2
+            exit 1
+          fi
+          xcrun altool --upload-app --type ios --file "$IPA_PATH" --apiKey "$NOTARY_API_KEY_ID" --apiIssuer "$NOTARY_API_ISSUER_ID"
+
+      - name: Clean up temporary keychain and secret files
+        if: always()
+        run: |
+          security delete-keychain "${RUNNER_TEMP}/quota-ios-signing.keychain-db" >/dev/null 2>&1 || true
+          rm -f "${RUNNER_TEMP}/quota-ios-signing.keychain-db" \
+                "${RUNNER_TEMP}/ios-distribution.p12" \
+                "${RUNNER_TEMP}/app_profile.mobileprovision" \
+                "${RUNNER_TEMP}/widget_profile.mobileprovision" \
+                "${RUNNER_TEMP}/app_profile.plist" \
+                "${RUNNER_TEMP}/widget_profile.plist"
+          rm -rf "$HOME/.appstoreconnect/private_keys"

@@ -19,3 +19,17 @@ jobs:
         run: python3 scripts/lint-comments.py --self-test
       - name: Check zero-comment baseline
         run: python3 scripts/lint-comments.py
+
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the iPhone app and widgets for the simulator with zero warnings
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project iOS/QuotaPhone.xcodeproj -scheme QuotaPhone -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet build 2>&1 | tee "${RUNNER_TEMP}/ios-build.log"
+          if grep -q 'warning:' "${RUNNER_TEMP}/ios-build.log"; then
+            echo "Error: the iOS build produced warnings" >&2
+            exit 1
+          fi
