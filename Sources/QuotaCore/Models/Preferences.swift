@@ -322,6 +322,8 @@ public struct UserPreferences: Equatable, Codable, Sendable {
     public var automaticallyChecksForUpdates: Bool
     public var automaticallyInstallsUpdates: Bool
     public var disabledSources: Set<DataSourceKind>
+    public var companionSyncEnabled: Bool
+    public var companionDeviceID: String?
 
     public init(
         displayDirection: QuotaDisplayDirection = .remaining,
@@ -336,7 +338,9 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         capacityMultiplierOverrides: [String: Double] = [:],
         automaticallyChecksForUpdates: Bool = true,
         automaticallyInstallsUpdates: Bool = true,
-        disabledSources: Set<DataSourceKind> = []
+        disabledSources: Set<DataSourceKind> = [],
+        companionSyncEnabled: Bool = true,
+        companionDeviceID: String? = nil
     ) {
         self.displayDirection = displayDirection
         self.menuBarMode = menuBarMode
@@ -351,6 +355,8 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.automaticallyChecksForUpdates = automaticallyChecksForUpdates
         self.automaticallyInstallsUpdates = automaticallyInstallsUpdates
         self.disabledSources = disabledSources
+        self.companionSyncEnabled = companionSyncEnabled
+        self.companionDeviceID = companionDeviceID.flatMap(Self.normalizedCompanionDeviceID)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -367,6 +373,8 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         case automaticallyChecksForUpdates
         case automaticallyInstallsUpdates
         case disabledSources
+        case companionSyncEnabled
+        case companionDeviceID
     }
 
     public init(from decoder: Decoder) throws {
@@ -385,6 +393,23 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.automaticallyChecksForUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .automaticallyChecksForUpdates)) ?? true
         self.automaticallyInstallsUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .automaticallyInstallsUpdates)) ?? true
         self.disabledSources = Set((try? c.decodeIfPresent(LossyDecodableArray<DataSourceKind>.self, forKey: .disabledSources))?.elements ?? [])
+        self.companionSyncEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .companionSyncEnabled)) ?? true
+        self.companionDeviceID = ((try? c.decodeIfPresent(String.self, forKey: .companionDeviceID)) ?? nil)
+            .flatMap(Self.normalizedCompanionDeviceID)
+    }
+
+    public var companionRecordName: String? {
+        companionDeviceID.map { "mac-\($0)" }
+    }
+
+    public mutating func ensureCompanionDeviceID() {
+        if companionDeviceID == nil {
+            companionDeviceID = UUID().uuidString.lowercased()
+        }
+    }
+
+    private static func normalizedCompanionDeviceID(_ raw: String) -> String? {
+        UUID(uuidString: raw.trimmingCharacters(in: .whitespacesAndNewlines))?.uuidString.lowercased()
     }
 
     public static func isAllowedPollInterval(_ value: TimeInterval) -> Bool {

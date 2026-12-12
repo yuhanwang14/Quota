@@ -5,6 +5,7 @@
 - [README](../README.md) — features, installation, data sources, cost estimates and boundaries. [简体中文](../README.zh-CN.md)
 - [Data sources](data-sources.md) — the commands and files each source reads, field mapping, deduplication and how double counting across sources is avoided.
 - [Cost estimates](cost-estimates.md) — API-equivalent cost rules, cache and long-context tiers, actual spend, unpriced tokens and how to update the price table.
+- [Privacy policy](privacy.md) — what Quota for Mac and the iPhone app read, store and send. [简体中文](privacy.zh-CN.md)
 - [Changelog](../CHANGELOG.md) — release history and notable changes.
 
 ## Architecture

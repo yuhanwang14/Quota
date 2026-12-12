@@ -39,6 +39,7 @@ Quota collects data from every account behind the opencodex (ocx) proxy, Antigra
 - **Merged models.** The same model is merged across account pools and providers, for example Claude Opus 5.5 used through two Anthropic pools. Tokens use K, M and B.
 - **Hover cards.** Every tooltip is a Liquid Glass card that follows the cursor. Model rows open a card with a per-source breakdown of requests, tokens and cost.
 - **Automatic updates.** Official notarized releases check GitHub Releases automatically, verify SHA-256 checksums and Developer ID signatures, and install updates in the background once the panel and detail window are closed.
+- **iPhone companion.** The Mac publishes an encrypted summary to your own iCloud so the Quota iPhone app and its widgets can show the same rings, accounts and usage. See [iPhone](#iphone).
 
 ## Install
 
@@ -47,6 +48,16 @@ Requirements: macOS 26 on Apple silicon (the build is arm64 only), and Homebrew 
 Download `Quota-<version>.dmg` from the [latest release](https://github.com/yuhanwang14/Quota/releases/latest). Open the DMG, drag Quota into Applications, then open Quota. Later versions download, verify and install themselves automatically when enabled in settings.
 
 Launch at login requires the app to be in /Applications and is turned on in settings. ⌘, opens the settings page of the detail window.
+
+## iPhone
+
+The Quota iPhone app and its widgets read a summary that the Mac publishes. It covers the menu bar's Claude, GPT and Gemini rings and alert level, each account's windows with reset times, plan badges and stars, and usage for today, 7 days, 30 days and all time with daily totals by model family and the top models.
+
+Official releases sync to iPhone by default. Each Mac writes one small record to the private CloudKit database of your own iCloud account, and the iPhone reads it from there. Quota has no server of its own. CloudKit encrypts the summary on the Mac with keys from your iCloud Keychain before upload.
+
+Accounts appear under the masked email names the panel shows, such as o***e. Where the panel tells accounts apart by part of an account id or a local account folder name, the iPhone shows the plan or provider with a short code derived from a hash instead. Emails, API keys, local paths and conversation content never leave the Mac, and sources you turned off in settings are left out.
+
+To stop syncing, open settings (⌘,) and turn off 自动同步 under 同步到 iPhone. 删除云端数据 turns sync off and deletes this Mac's record from iCloud. Builds from source show 本地构建，无法同步 and never sync. [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md) lists every field that leaves the Mac.
 
 ## Data sources
 
@@ -73,8 +84,8 @@ Amounts are API-equivalent costs that show the scale of usage. Subscriptions are
 ## Boundaries
 
 - **Read-only.** Quota never writes to a data source. Subprocesses are limited to a fixed allow-list of commands, and SQLite databases open read-only.
-- **Privacy and network.** Quota never reads credential files and makes no network requests for your usage data. The built-in updater is the sole network component: it performs read-only HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no cookies, no URL cache and no user data, and makes no automatic requests when automatic update checks are turned off.
-- **Redacted.** Account emails, API keys, masked key fragments and local paths never reach the UI, caches or snapshot output.
+- **Privacy and network.** Quota never reads credential files. Two components use the network. The built-in updater performs read-only HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no cookies, no URL cache and no user data, and makes no automatic requests when automatic update checks are turned off. The iPhone sync writes an allow-listed, encrypted summary to your own iCloud private database and stops when you turn it off.
+- **Redacted.** Account emails, API keys, masked key fragments and local paths never reach the UI, caches, snapshot output or the iPhone summary.
 
 ## Documentation
 
@@ -91,7 +102,7 @@ Issues and feature requests go to [Issues](../../issues). Report security proble
 
 ## Build from source
 
-Developers who want to change Quota can build it from source. On top of the requirements in [Install](#install), you need the Swift 6.2 toolchain. Local ad-hoc builds can still check for updates but never install over themselves.
+Developers who want to change Quota can build it from source. On top of the requirements in [Install](#install), you need the Swift 6.2 toolchain. Local ad-hoc builds can still check for updates but never install over themselves, and they never sync to iPhone.
 
 ```sh
 git clone https://github.com/yuhanwang14/Quota.git

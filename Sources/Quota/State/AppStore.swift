@@ -91,6 +91,7 @@ final class AppStore {
     @ObservationIgnored
     var isDetailWindowVisibleProvider: (() -> Bool)?
     private var updateController: AppUpdateController!
+    private var companionSync: CompanionSyncController!
     private let overviewReportCache = OverviewReportCache()
     private let panelOverviewCache = PanelOverviewCache()
     @ObservationIgnored
@@ -247,12 +248,35 @@ final class AppStore {
                 return self.isDetailWindowVisibleProvider?() ?? self.isDetailWindowOpen
             }
         )
+
+        self.companionSync = CompanionSyncController(
+            isEnabledProvider: { [weak self] in
+                self?.preferences.companionSyncEnabled ?? false
+            },
+            inputProvider: { [weak self] in
+                guard let self else {
+                    return CompanionSyncInput(snapshot: CoordinatorSnapshot(), preferences: UserPreferences(), timeZone: .current)
+                }
+                return CompanionSyncInput(snapshot: self.snapshot, preferences: self.preferences, timeZone: self.currentTimeZone())
+            },
+            recordNameProvider: { [weak self] creatingIfNeeded in
+                self?.companionRecordName(creatingIfNeeded: creatingIfNeeded)
+            },
+            usageRefresher: { [weak self] in
+                await self?.refreshUsageForCompanion()
+            },
+            disableSync: { [weak self] in
+                self?.setCompanionSyncEnabled(false)
+            }
+        )
     }
 
     var updateStatus: AppUpdateStatus { updateController.status }
     var updateEligibility: UpdateInstallEligibility { updateController.eligibility }
     var currentAppVersion: String { updateController.currentVersionDisplay }
     var isUpdateBusy: Bool { updateController.isBusy }
+    var companionSyncStatus: CompanionSyncStatus { companionSync.status }
+    var canDeleteCompanionCloudData: Bool { companionSync.isEligible && companionSync.status != .deleting }
 
     func checkForUpdatesManually() {
         updateController.checkManually()
@@ -266,11 +290,37 @@ final class AppStore {
         updateController.refreshEligibility()
     }
 
+    func setCompanionSyncEnabled(_ enabled: Bool) {
+        commitPreferences { prefs in
+            prefs.companionSyncEnabled = enabled
+        }
+        companionSync.reconcile()
+    }
+
+    func deleteCompanionCloudData() {
+        companionSync.deleteCloudData()
+    }
+
+    private func companionRecordName(creatingIfNeeded: Bool) -> String? {
+        if creatingIfNeeded && preferences.companionDeviceID == nil {
+            preferences.ensureCompanionDeviceID()
+            preferencesStore.save(preferences)
+        }
+        return preferences.companionRecordName
+    }
+
+    private func refreshUsageForCompanion() async {
+        for range in UsageRange.allCases {
+            await coordinator.onUsageRangeSelected(range)
+        }
+    }
+
     func start() {
         guard snapshotTask == nil else { return }
         updatePowerCondition()
         ensurePanelOverviewCurrent(for: .today)
         updateController.start()
+        companionSync.start()
 
         snapshotTask = Task { [weak self] in
             guard let self else { return }
@@ -286,6 +336,7 @@ final class AppStore {
 
     func stop() {
         updateController.stop()
+        companionSync.stop()
         snapshotTask?.cancel()
         snapshotTask = nil
         overviewReportCache.reset()
@@ -827,9 +878,14 @@ final class AppStore {
     }
 
     func handleSystemWake() {
+        companionSync.systemDidWake()
         Task { [coordinator] in
             await coordinator.handleSystemWake()
         }
+    }
+
+    func handleSystemWillSleep() {
+        companionSync.systemWillSleep()
     }
 
     func handleSystemTimeZoneDidChange() {
@@ -1097,6 +1153,7 @@ final class AppStore {
         if panelOverviewCache.hasAnyCachedEntry(for: .today) {
             ensurePanelOverviewCurrent(for: .today)
         }
+        companionSync.stateDidChange()
     }
 }
 

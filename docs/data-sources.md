@@ -1,6 +1,6 @@
 # Data sources
 
-Quota takes data from five local sources. All data collection is read-only and makes no network requests unless the user explicitly runs a deep refresh via `ocx`. Subprocess arguments and readable files follow an allow-list. The only network code in Quota is the built-in updater (`UpdateNetworkClient`), which performs HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no user data. See the read-only red lines in [AGENTS.md](../AGENTS.md) and [ADR 0020](adr/0020-in-app-updates.md).
+Quota takes data from five local sources. All data collection is read-only and makes no network requests unless the user explicitly runs a deep refresh via `ocx`. Subprocess arguments and readable files follow an allow-list. Network code in Quota is limited to the built-in updater (`UpdateNetworkClient`), which performs HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no user data, and the iPhone companion publisher (`CompanionCloudSync`), which writes a summary projected from the data below to the user's CloudKit private database. See the read-only red lines in [AGENTS.md](../AGENTS.md), [ADR 0020](adr/0020-in-app-updates.md) and [ADR 0022](adr/0022-iphone-companion-cloudkit.md).
 
 ## ocx proxy
 
@@ -120,6 +120,8 @@ Cursor has been renamed Grok Build. Only counts exist locally, with no token rec
 Every data source is optional. A source counts as not installed when its CLI tool (`ocx`, `agy`) cannot be found or its local data root (`~/.codex`, `~/.claude`, Cursor's `~/Library/Application Support/Cursor` and `~/.cursor`, or `~/.gemini/antigravity*` for Antigravity history when `agy` is also missing) does not exist. Not-installed sources produce no error banners or offline badges and are hidden from panels, averages, sidebars, and overview totals. Detection runs again on later refreshes so newly installed tools appear without a restart, while installed sources that fail still show their errors.
 
 Users can disable any source from the `数据来源` section in Settings (`UserPreferences.disabledSources`). A disabled source runs no subprocess and reads no files, drops its cached values from the live snapshot, and stays hidden like a not-installed source while showing `已关闭` in Settings and Diagnostics.
+
+Disabled and not-installed sources are also left out of the iPhone summary. While iPhone sync is on, Quota asks the coordinator for the four usage ranges every 5 minutes through the same entry point the panel uses, so each source keeps its own refresh limits and file stamp checks.
 
 ## Merging rules
 

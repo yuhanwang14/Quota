@@ -1,0 +1,470 @@
+import Foundation
+import Testing
+@testable import QuotaCore
+
+@Suite("Companion snapshot projection")
+struct CompanionProjectionTests {
+    private let utc = TimeZone(identifier: "UTC")!
+    private let now = Date(timeIntervalSince1970: 1_797_076_800)
+
+    private func weeklyWindow(remaining: Double, label: String = "周", resetAt: Date? = nil) -> QuotaWindow {
+        QuotaWindow(
+            id: "weekly-\(label)",
+            label: label,
+            kind: .weekly,
+            metric: .utilization(usedFraction: 1 - remaining),
+            resetAt: resetAt
+        )
+    }
+
+    private func ocxAccount(
+        id: String,
+        provider: ProviderID,
+        displayName: String,
+        plan: String?,
+        remaining: Double,
+        slotTag: String? = nil,
+        disambiguator: String? = nil,
+        needsReauth: Bool = false,
+        extraWindows: [QuotaWindow] = []
+    ) -> QuotaAccount {
+        QuotaAccount(
+            id: id,
+            source: .ocx,
+            provider: provider,
+            accountKind: .oauth,
+            displayName: displayName,
+            disambiguator: disambiguator,
+            slotTag: slotTag,
+            plan: plan,
+            isActive: true,
+            needsReauth: needsReauth,
+            health: .healthy,
+            primaryWindows: [weeklyWindow(remaining: remaining)] + extraWindows
+        )
+    }
+
+    private func agyPool(id: String, displayName: String, plan: String?, remaining: Double, pool: String = "Gemini") -> QuotaAccount {
+        QuotaAccount(
+            id: id,
+            source: .agy,
+            provider: .antigravity,
+            accountKind: .modelGroup,
+            displayName: displayName,
+            disambiguator: pool,
+            plan: plan,
+            isActive: true,
+            health: .healthy,
+            primaryWindows: [weeklyWindow(remaining: remaining)]
+        )
+    }
+
+    private func quotaSnapshot() -> CoordinatorSnapshot {
+        let ocx = [
+            ocxAccount(id: "ocx-claude-max", provider: .anthropic, displayName: "o***e", plan: "default_claude_max_5x", remaining: 0.20, slotTag: "槽1"),
+            ocxAccount(id: "ocx-claude-pro", provider: .anthropic, displayName: "k***7", plan: "pro", remaining: 0.80),
+            ocxAccount(id: "ocx-gpt-pro", provider: .openai, displayName: "z***1", plan: "pro", remaining: 0.50),
+            ocxAccount(id: "ocx-gpt-plus", provider: .openai, displayName: "m***n", plan: "plus", remaining: 1.00)
+        ]
+        let agy = [
+            agyPool(id: "agy:Gemini Models", displayName: "q***z", plan: "Google AI Ultra", remaining: 0.10),
+            agyPool(id: "agy:Claude and GPT Models", displayName: "q***z", plan: "Google AI Ultra", remaining: 0.60, pool: "Claude 与 GPT")
+        ]
+        let extra = [agyPool(id: "agy-work:Gemini Models", displayName: "w***k", plan: "Google AI Pro", remaining: 0.90)]
+        return CoordinatorSnapshot(
+            ocxAccounts: SourceFetchState(value: ocx, fetchedAt: now.addingTimeInterval(-30)),
+            agyAccounts: SourceFetchState(value: agy, fetchedAt: now.addingTimeInterval(-45)),
+            agyExtraAccounts: ["work": SourceFetchState(value: extra, fetchedAt: now.addingTimeInterval(-40))]
+        )
+    }
+
+    private func dayString(daysAgo: Int) -> String {
+        TimestampNormalizer.dayString(from: now.addingTimeInterval(-Double(daysAgo) * 86_400), timeZone: utc)
+    }
+
+    private func agyHistory(daysAgo: [Int]) -> AgyTokenHistorySummary {
+        let model = "gemini-4-hydrogen"
+        let points = daysAgo.enumerated().map { index, offset in
+            let scale = Int64(1) << Int64(index)
+            let row = AgyTokenModelRow(
+                model: model, steps: Int(scale), nonCachedInputTokens: 1_000 * scale, outputTokens: 100 * scale,
+                cacheReadTokens: 4_000 * scale, cacheWriteTokens: 0, thinkingTokens: 0, estimatedCostUsd: 0.5 * Double(scale)
+            )
+            return AgyTokenDayPoint(
+                date: dayString(daysAgo: offset), steps: Int(scale), nonCachedInputTokens: 1_000 * scale, outputTokens: 100 * scale,
+                cacheReadTokens: 4_000 * scale, thinkingTokens: 0, estimatedCostUsd: 0.5 * Double(scale), models: [row]
+            )
+        }
+        let steps = points.reduce(0) { $0 + $1.steps }
+        let input = points.reduce(Int64(0)) { $0 + $1.nonCachedInputTokens }
+        let output = points.reduce(Int64(0)) { $0 + $1.outputTokens }
+        let cacheRead = points.reduce(Int64(0)) { $0 + $1.cacheReadTokens }
+        let cost = points.reduce(0.0) { $0 + ($1.estimatedCostUsd ?? 0) }
+        let totalRow = AgyTokenModelRow(
+            model: model, steps: steps, nonCachedInputTokens: input, outputTokens: output,
+            cacheReadTokens: cacheRead, cacheWriteTokens: 0, thinkingTokens: 0, estimatedCostUsd: cost
+        )
+        return AgyTokenHistorySummary(
+            totals: AgyTokenTotals(steps: steps, nonCachedInputTokens: input, outputTokens: output, cacheReadTokens: cacheRead, cacheWriteTokens: 0, thinkingTokens: 0, estimatedCostUsd: cost),
+            span: DateSpan(start: points.map(\.date).min() ?? "", end: points.map(\.date).max() ?? ""),
+            scannedDatabaseCount: 1,
+            failedDatabaseCount: 0,
+            models: [totalRow],
+            dailyByDate: points.sorted { $0.date < $1.date }
+        )
+    }
+
+    private func claudeHistory(day: String) -> ClaudeArchiveSummary {
+        let row = ClaudeModelRow(model: "claude-opus-5-5", inputTokens: 300, outputTokens: 700, cacheReadInputTokens: 2_000, cacheCreationInputTokens: 0, estimatedCostUsd: 1.25)
+        return ClaudeArchiveSummary(
+            version: 3, lastComputedDate: day,
+            activitySpan: DateSpan(start: day, end: day),
+            tokenSpan: DateSpan(start: day, end: day),
+            totalSessions: 1, totalMessages: 4, totalTokensIncludingCache: 3_000,
+            nonCachedTokens: 1_000, cacheReadTokens: 2_000, cacheCreationTokens: 0,
+            models: [row],
+            dailyNonCachedTokens: [ClaudeDailyTokenPoint(date: day, nonCachedTokens: 1_000, tokensByModel: ["claude-opus-5-5": 1_000])],
+            dailyUsage: [
+                ClaudeDailyUsagePoint(date: day, inputTokens: 300, outputTokens: 700, cacheReadInputTokens: 2_000, cacheCreationInputTokens: 0, estimatedCostUsd: 1.25, models: [row])
+            ],
+            dailyActivity: [], hourCounts: [:], estimatedCostUsd: 1.25
+        )
+    }
+
+    private func encodedText(_ data: Data) throws -> String {
+        let json = try (data as NSData).decompressed(using: .lzfse) as Data
+        return String(decoding: json, as: UTF8.self)
+    }
+
+    @Test("Rings reuse the menu bar's capacity weighting and order Claude, GPT, Gemini")
+    func ringWeighting() throws {
+        let snapshot = quotaSnapshot()
+        let preferences = UserPreferences()
+        let companion = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: preferences, usageReports: [:], now: now, timeZone: utc)
+
+        #expect(companion.rings.map(\.family) == [.claude, .gpt, .gemini])
+        let claude = try #require(companion.rings.first { $0.family == .claude })
+        let gpt = try #require(companion.rings.first { $0.family == .gpt })
+        let gemini = try #require(companion.rings.first { $0.family == .gemini })
+        #expect(abs(claude.remainingFraction - (0.20 * 5 + 0.80) / 6) < 1e-9)
+        #expect(abs(gpt.remainingFraction - (0.50 * 20 + 1.00) / 21) < 1e-9)
+        #expect(abs(gemini.remainingFraction - (0.10 * 20 + 0.90) / 21) < 1e-9)
+        #expect(claude.alertLevel == .none)
+        #expect(gemini.alertLevel == .amber)
+
+        let focus = snapshot.focusStatus(preferences: preferences)
+        let menuBarFractions = FocusAggregator.capacityWeightedRemainingFractionByGroup(
+            accounts: snapshot.allQuotaAccounts,
+            focusedIDs: focus.resolvedPinnedIDs,
+            capacityMultiplier: { PlanCapacity.effectiveMultiplier(for: $0, overrides: preferences.capacityMultiplierOverrides) }
+        )
+        #expect(claude.remainingFraction == menuBarFractions[.claude])
+        #expect(companion.overallAlertLevel == CompanionAlertLevel(focus.alertLevel))
+    }
+
+    @Test("Saved capacity overrides change the ring weighting")
+    func ringWeightingHonoursOverrides() throws {
+        var preferences = UserPreferences()
+        preferences.capacityMultiplierOverrides = ["ocx-claude-max": 1]
+        let companion = CompanionSnapshotProjector.project(snapshot: quotaSnapshot(), preferences: preferences, usageReports: [:], now: now, timeZone: utc)
+        let claude = try #require(companion.rings.first { $0.family == .claude })
+        #expect(abs(claude.remainingFraction - 0.50) < 1e-9)
+    }
+
+    @Test("Custom stars limit the rings to starred accounts and mark them")
+    func customStars() throws {
+        var preferences = UserPreferences()
+        preferences.hasCustomizedPins = true
+        preferences.pinnedAccountIDs = ["ocx-claude-pro"]
+        let companion = CompanionSnapshotProjector.project(snapshot: quotaSnapshot(), preferences: preferences, usageReports: [:], now: now, timeZone: utc)
+        #expect(companion.rings.map(\.family) == [.claude])
+        #expect(abs((companion.rings.first?.remainingFraction ?? 0) - 0.80) < 1e-9)
+        let starredNames = companion.groups.flatMap(\.accounts).filter(\.isStarred).map(\.name)
+        #expect(starredNames == ["k***7"])
+    }
+
+    @Test("Accounts keep masked names, plan badges and labels, with opaque ids")
+    func accountsAreMasked() throws {
+        let companion = CompanionSnapshotProjector.project(snapshot: quotaSnapshot(), preferences: UserPreferences(), usageReports: [:], now: now, timeZone: utc)
+        #expect(companion.groups.map(\.group) == [.codex, .claude, .antigravity])
+
+        let claudeAccounts = try #require(companion.groups.first { $0.group == .claude }).accounts
+        let max = try #require(claudeAccounts.first { $0.name == "o***e" })
+        #expect(max.planTitle == "Max 5x")
+        #expect(max.planLevel == .middle)
+        #expect(max.slotTag == "槽1")
+        #expect(max.isStarred)
+        #expect(max.id.count == 16)
+        #expect(!max.id.contains("ocx"))
+        #expect(max.windows.map(\.label) == ["周"])
+        #expect(max.windows.first?.alertLevel == .amber)
+
+        let antigravity = try #require(companion.groups.first { $0.group == .antigravity }).accounts
+        let ultra = try #require(antigravity.first { $0.poolLabel == "Gemini" && $0.name == "q***z" })
+        #expect(ultra.planTitle == "Ultra")
+        #expect(ultra.planLevel == .top)
+        #expect(Set(companion.groups.flatMap(\.accounts).map(\.id)).count == 7)
+    }
+
+    @Test("Text that would fail codec validation is masked, truncated or dropped")
+    func unsafeTextIsDroppedOrMasked() throws {
+        let longLabel = String(repeating: "长", count: 70)
+        let accounts = [
+            ocxAccount(id: "ocx-odd-name", provider: .anthropic, displayName: "team@", plan: "pro", remaining: 0.7, slotTag: longLabel),
+            ocxAccount(
+                id: "ocx-long-window",
+                provider: .openai,
+                displayName: "a***b",
+                plan: "plus",
+                remaining: 0.6,
+                needsReauth: true,
+                extraWindows: [weeklyWindow(remaining: 0.3, label: longLabel)]
+            )
+        ]
+        var snapshot = CoordinatorSnapshot(ocxAccounts: SourceFetchState(value: accounts, fetchedAt: now))
+        snapshot.sourceAvailability.availability[.agy] = .notInstalled
+        let companion = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: UserPreferences(), usageReports: [:], now: now, timeZone: utc)
+        let projected = companion.groups.flatMap(\.accounts)
+
+        let odd = try #require(projected.first { $0.planTitle == "Pro" && $0.status == .normal })
+        #expect(odd.name == "Pro · " + odd.id.prefix(4))
+        #expect(odd.slotTag == nil)
+        let reauth = try #require(projected.first { $0.status == .needsReauth })
+        #expect(reauth.windows.map(\.label) == ["周"])
+
+        let data = try CompanionSnapshotCodec.encode(companion)
+        let text = try encodedText(data)
+        for fragment in ["@", "sk-", "****", "/Users/", "ocx-odd-name"] {
+            #expect(!text.contains(fragment))
+        }
+    }
+
+    @Test("Names built from ocx account id prefixes and API account id prefixes never reach the snapshot")
+    func ocxIdentifierFallbacksAreReplaced() throws {
+        let json = """
+        {"accounts": [
+          {"provider": "anthropic", "type": "oauth", "id": "acctolive7", "email": "olive@example.com", "plan": "pro", "active": true, "health": "healthy", "quota": {"weeklyPercent": 40}},
+          {"provider": "anthropic", "type": "oauth", "id": "acctozzie8", "email": "ozzie@example.net", "plan": "pro", "active": false, "health": "healthy", "quota": {"weeklyPercent": 10}},
+          {"provider": "openai", "type": "codex", "id": "slotzero01", "slotKind": "pool", "plan": "plus", "active": true, "quota": {"weeklyPercent": 20}},
+          {"provider": "openai", "type": "codex", "id": "slotone002", "slotKind": "pool", "plan": "plus", "active": false, "quota": {"weeklyPercent": 30}},
+          {"provider": "deepseek", "type": "api-key", "id": "keyalpha77", "active": true},
+          {"provider": "deepseek", "type": "api-key", "id": "keybravo88", "active": false}
+        ]}
+        """
+        let accounts = try OcxQuotaMapper.map(jsonData: Data(json.utf8))
+        #expect(Set(accounts.compactMap(\.disambiguator)) == ["acctol", "acctoz", "slotze", "sloton"])
+        #expect(Set(accounts.filter { $0.accountKind == .apiKey }.map(\.displayName)) == ["DeepSeek API #keya", "DeepSeek API #keyb"])
+
+        var snapshot = CoordinatorSnapshot(ocxAccounts: SourceFetchState(value: accounts, fetchedAt: now))
+        snapshot.sourceAvailability.availability[.agy] = .notInstalled
+        let companion = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: UserPreferences(), usageReports: [:], now: now, timeZone: utc)
+        let projected = companion.groups.flatMap(\.accounts)
+        #expect(projected.count == 6)
+
+        let maskedClaude = projected.filter { $0.name == "o***e" }
+        #expect(maskedClaude.count == 2)
+        #expect(maskedClaude.allSatisfy { $0.poolLabel == "Pro · " + $0.id.prefix(4) && $0.slotTag == "槽1" })
+        let pooledCodex = projected.filter { $0.name == "OpenAI" }
+        #expect(pooledCodex.count == 2)
+        #expect(pooledCodex.allSatisfy { $0.poolLabel == "Plus · " + $0.id.prefix(4) && $0.slotTag == "池" })
+        let apiKeys = projected.filter { $0.name.hasPrefix("DeepSeek API") }
+        #expect(apiKeys.count == 2)
+        #expect(apiKeys.allSatisfy { $0.name == "DeepSeek API · " + $0.id.prefix(4) && $0.poolLabel == nil })
+        #expect(Set(projected.compactMap(\.poolLabel)).count == 4)
+
+        let text = try encodedText(CompanionSnapshotCodec.encode(companion))
+        for fragment in ["acctol", "acctoz", "slotze", "sloton", "slotzero01", "#keya", "#keyb", "keyalpha", "keybravo", "@"] {
+            #expect(!text.contains(fragment))
+        }
+    }
+
+    @Test("Names built from local agy account folders never reach the snapshot")
+    func agyDirectoryFallbacksAreReplaced() throws {
+        let usage = try FixtureLoader.loadData("agy-usage.json")
+        let planFile = { (account: String) in
+            Data(#"{"account":"\#(account)","plan":"Google AI Ultra","maskedEmail":"q***z","capturedAt":"2026-12-01T00:00:00Z"}"#.utf8)
+        }
+        let identities = AgyAccountIdentity.resolve(accounts: ["main", "lab42", "studio9"]) { account in
+            account == "studio9" ? nil : AgyPlanRecord(jsonData: planFile(account), account: account)
+        }
+        let primary = AgyQuotaMapper.applying(
+            try #require(identities["main"]),
+            to: try AgyQuotaMapper.map(jsonData: usage)
+        )
+        let lab = AgyQuotaMapper.applying(
+            try #require(identities["lab42"]),
+            to: try AgyQuotaMapper.map(jsonData: usage, extraAccount: AgyExtraAccount(name: "lab42", homeDirectory: "/tmp/quota-synthetic/lab42/home"))
+        )
+        let studio = AgyQuotaMapper.applying(
+            try #require(identities["studio9"]),
+            to: try AgyQuotaMapper.map(jsonData: usage, extraAccount: AgyExtraAccount(name: "studio9", homeDirectory: "/tmp/quota-synthetic/studio9/home"))
+        )
+        #expect(primary.first?.displayName == "q***z · main")
+        #expect(lab.first?.displayName == "q***z · lab42")
+        #expect(studio.first?.displayName == "studio9")
+
+        var snapshot = CoordinatorSnapshot(
+            agyAccounts: SourceFetchState(value: primary, fetchedAt: now),
+            agyExtraAccounts: [
+                "lab42": SourceFetchState(value: lab, fetchedAt: now),
+                "studio9": SourceFetchState(value: studio, fetchedAt: now)
+            ]
+        )
+        snapshot.sourceAvailability.availability[.ocx] = .notInstalled
+        let companion = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: UserPreferences(), usageReports: [:], now: now, timeZone: utc)
+        let projected = companion.groups.flatMap(\.accounts)
+        #expect(projected.count == primary.count + lab.count + studio.count)
+        #expect(Set(projected.compactMap(\.poolLabel)) == Set(primary.compactMap(\.disambiguator)))
+
+        let maskedNames = Set(projected.map(\.name).filter { $0.hasPrefix("q***z · ") })
+        #expect(maskedNames.count == 2)
+        let folderNames = Set(projected.map(\.name).filter { $0.hasPrefix("Antigravity · ") })
+        #expect(folderNames.count == 1)
+        #expect(maskedNames.count + folderNames.count == Set(projected.map(\.name)).count)
+
+        let text = try encodedText(CompanionSnapshotCodec.encode(companion))
+        for fragment in ["studio9", "lab42", "· main", "/tmp", "@"] {
+            #expect(!text.contains(fragment))
+        }
+    }
+
+    @Test("Model names longer than the codec limit are truncated")
+    func longModelNamesAreTruncated() throws {
+        let longName = "Model " + String(repeating: "x", count: 80)
+        let row = OverviewBreakdownRow(
+            id: "long", key: "long", displayName: longName, subtitle: nil, family: .gpt, logoKey: nil,
+            isAmbiguous: false, isUnclassified: false, isFree: false, shareRatio: 1, totalTokens: 10,
+            cacheReadTokens: 0, cacheWriteTokens: 0, cacheObservedInputTokens: nil, estimatedCostUsd: .infinity,
+            supplementedCostUsd: 0, actualSpendUsd: nil, unpricedTokens: 0, excludedRequests: 0, requests: 1,
+            measuredRequests: 1, throughputTokensPerSec: nil, sources: []
+        )
+        let base = OverviewReport.build(ocx: nil, agy: agyHistory(daysAgo: [0]), range: .today, now: now, timeZone: utc)
+        let report = OverviewReport(
+            range: .today, sourceFilter: .all, summary: base.summary, coverageBreakdown: base.coverageBreakdown,
+            days: base.days, models: [row], providers: [], accounts: [], apps: [], hasLowCoverage: false,
+            mayBeTruncated: false, participatingSources: base.participatingSources
+        )
+        let companion = CompanionSnapshotProjector.project(snapshot: CoordinatorSnapshot(), preferences: UserPreferences(), usageReports: [.today: report], now: now, timeZone: utc)
+        let model = try #require(companion.usage(for: .today)?.models.first)
+        #expect(model.displayName.count == CompanionSnapshotCodec.maximumTextLength)
+        #expect(model.estimatedCostUsd == nil)
+        #expect(model.family == .gpt)
+    }
+
+    @Test("Disabled and not-installed sources are left out of quota and usage")
+    func disabledSourcesAreOmitted() throws {
+        var snapshot = quotaSnapshot()
+        snapshot.agyTokenHistory = SourceFetchState(value: agyHistory(daysAgo: [0, 3]), fetchedAt: now)
+        snapshot.claudeHistory = SourceFetchState(value: claudeHistory(day: dayString(daysAgo: 0)), fetchedAt: now)
+        snapshot.sourceAvailability.availability[.claude] = .notInstalled
+        var preferences = UserPreferences()
+        preferences.disabledSources = [.agy]
+
+        let companion = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: preferences, now: now, timeZone: utc)
+        #expect(!companion.groups.contains { $0.group == .antigravity })
+        #expect(!companion.rings.contains { $0.family == .gemini })
+        #expect(companion.usage.isEmpty)
+        #expect(companion.usageUpdatedAt == nil)
+
+        preferences.disabledSources = [.ocx]
+        let withoutOcx = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: preferences, now: now, timeZone: utc)
+        #expect(withoutOcx.groups.map(\.group) == [.antigravity])
+        #expect(withoutOcx.rings.map(\.family) == [.gemini])
+        let today = try #require(withoutOcx.usage(for: .today))
+        #expect(today.models.map(\.family) == [.gemini])
+        #expect(today.daily.allSatisfy { $0.claudeTokens == 0 })
+    }
+
+    @Test("The four usage ranges follow OverviewReport and split days by family")
+    func fourUsageRanges() throws {
+        var snapshot = CoordinatorSnapshot()
+        snapshot.agyTokenHistory = SourceFetchState(value: agyHistory(daysAgo: [0, 3, 20, 100]), fetchedAt: now.addingTimeInterval(-120))
+        snapshot.claudeHistory = SourceFetchState(value: claudeHistory(day: dayString(daysAgo: 0)), fetchedAt: now.addingTimeInterval(-60))
+        snapshot.sourceAvailability.availability[.ocx] = .notInstalled
+        let preferences = UserPreferences()
+
+        let reports = CompanionSnapshotProjector.overviewReports(for: snapshot, preferences: preferences, now: now, timeZone: utc)
+        let companion = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: preferences, usageReports: reports, now: now, timeZone: utc)
+
+        #expect(companion.usage.map(\.range) == [.today, .sevenDays, .thirtyDays, .all])
+        #expect(companion.usage.map(\.daily.count) == [1, 2, 3, 4])
+        #expect(companion.usageUpdatedAt == now.addingTimeInterval(-60))
+
+        for summary in companion.usage {
+            let range = try #require(UsageRange(rawValue: summary.range.rawValue))
+            let report = try #require(reports[range])
+            #expect(summary.totalTokens == report.summary.totalTokens)
+            #expect(summary.requests == report.summary.requests)
+            #expect(summary.estimatedCostUsd == report.summary.estimatedCostUsd)
+            #expect(summary.daily.map(\.date) == report.days.map(\.date))
+            #expect(summary.daily.map(\.geminiTokens) == report.days.map { $0.tokensByFamily[.gemini] ?? 0 })
+            #expect(summary.models.map(\.displayName) == report.models.map(\.displayName))
+        }
+        let totals = companion.usage.map(\.totalTokens)
+        #expect(totals == totals.sorted())
+        #expect(Set(totals).count == 4)
+
+        let today = try #require(companion.usage(for: .today)?.daily.first)
+        #expect(today.date == dayString(daysAgo: 0))
+        #expect(today.claudeTokens > 0)
+        #expect(today.geminiTokens > 0)
+        #expect(today.claudeTokens + today.geminiTokens + today.gptTokens + today.otherTokens == today.totalTokens)
+        #expect(Set(companion.usage(for: .all)?.models.map(\.family) ?? []) == [.claude, .gemini])
+    }
+
+    @Test("A projected snapshot round-trips through the codec")
+    func codecRoundTrip() throws {
+        var snapshot = quotaSnapshot()
+        snapshot.agyTokenHistory = SourceFetchState(value: agyHistory(daysAgo: [0, 3, 20]), fetchedAt: now)
+        snapshot.claudeHistory = SourceFetchState(value: claudeHistory(day: dayString(daysAgo: 3)), fetchedAt: now)
+        let companion = CompanionSnapshotProjector.project(
+            snapshot: snapshot,
+            preferences: UserPreferences(),
+            now: now.addingTimeInterval(0.75),
+            timeZone: utc
+        )
+        #expect(companion.generatedAt == now)
+        #expect(companion.timeZoneIdentifier == utc.identifier)
+
+        let data = try CompanionSnapshotCodec.encode(companion)
+        let decoded = try CompanionSnapshotCodec.decode(data)
+        #expect(decoded == companion)
+        #expect(decoded.usage.count == 4)
+        #expect(decoded.groups.flatMap(\.accounts).count == 7)
+    }
+
+    @Test("The payload signature ignores refresh times but tracks content")
+    func payloadSignature() throws {
+        let snapshot = quotaSnapshot()
+        let first = try CompanionPayload(snapshot: CompanionSnapshotProjector.project(snapshot: snapshot, preferences: UserPreferences(), usageReports: [:], now: now, timeZone: utc))
+        let later = try CompanionPayload(snapshot: CompanionSnapshotProjector.project(snapshot: snapshot, preferences: UserPreferences(), usageReports: [:], now: now.addingTimeInterval(300), timeZone: utc))
+        #expect(first.signature == later.signature)
+        #expect(first.data != later.data)
+
+        var changed = snapshot
+        changed.ocxAccounts.value = (snapshot.ocxAccounts.value ?? []).map { account in
+            account.id == "ocx-gpt-plus" ? ocxAccount(id: account.id, provider: .openai, displayName: "m***n", plan: "plus", remaining: 0.4) : account
+        }
+        let edited = try CompanionPayload(snapshot: CompanionSnapshotProjector.project(snapshot: changed, preferences: UserPreferences(), usageReports: [:], now: now, timeZone: utc))
+        #expect(edited.signature != first.signature)
+    }
+
+    @Test("The state fingerprint ignores refresh flags and follows quota changes")
+    func stateFingerprint() {
+        let snapshot = quotaSnapshot()
+        let preferences = UserPreferences()
+        let base = CompanionStateFingerprint(snapshot: snapshot, preferences: preferences, now: now, timeZone: utc)
+
+        var refreshing = snapshot
+        refreshing.ocxAccounts.isRefreshing = true
+        #expect(CompanionStateFingerprint(snapshot: refreshing, preferences: preferences, now: now, timeZone: utc) == base)
+
+        var changed = snapshot
+        changed.agyAccounts.value = [agyPool(id: "agy:Gemini Models", displayName: "q***z", plan: "Google AI Ultra", remaining: 0.01)]
+        let changedFingerprint = CompanionStateFingerprint(snapshot: changed, preferences: preferences, now: now, timeZone: utc)
+        #expect(changedFingerprint != base)
+        #expect(changedFingerprint.alertLevel == .red)
+
+        #expect(CompanionStateFingerprint(snapshot: snapshot, preferences: preferences, now: now.addingTimeInterval(86_400), timeZone: utc) != base)
+    }
+}

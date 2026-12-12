@@ -1,0 +1,33 @@
+# Privacy policy
+
+Effective 12 December 2026. This policy covers Quota for Mac and the Quota iPhone app and widgets.
+
+## Summary
+
+Quota has no server and no analytics. The developer receives none of your data.
+
+## Quota for Mac
+
+- Quota reads usage and quota information from tools installed on your Mac, such as opencodex, Antigravity, Codex, Claude Code and Grok Build. It opens their files and databases read-only and keeps its own cache on your Mac.
+- Email addresses, API keys and local paths are masked or left out before anything is shown or cached.
+- The built-in updater sends read-only HTTPS requests to GitHub Releases for `yuhanwang14/Quota` to check for new versions. These requests carry no cookies and no usage data. You can turn automatic checks off in settings.
+- When iPhone sync is on, Quota writes one summary record to the CloudKit private database of the Apple Account signed in on the Mac. The summary is listed in [ADR 0022](adr/0022-iphone-companion-cloudkit.md) and contains masked account names, plan names, quota percentages and reset times, and token counts and API-equivalent cost estimates by day and by model. CloudKit encrypts the summary on the Mac with keys from your iCloud Keychain before upload. Turn sync off or delete the record under 设置 → 同步到 iPhone.
+
+## Quota iPhone app and widgets
+
+- The app reads the summary from your own CloudKit private database and stores a copy in the app's shared container on the iPhone so the widgets can show it.
+- The app collects no data, contains no third-party code, and uses no tracking or advertising identifiers.
+- Deleting the app removes the local copy. The record in iCloud stays until you delete it from the Mac or remove Quota's data in iCloud settings on any of your devices.
+
+## Apple services
+
+iCloud and CloudKit are operated by Apple under the [Apple Privacy Policy](https://www.apple.com/legal/privacy/). The developer cannot read your private database.
+
+## Children
+
+Quota is a developer tool and is not directed at children.
+
+## Changes and contact
+
+Changes to this policy are published in this file with a new effective date. Questions go to [GitHub Issues](https://github.com/yuhanwang14/Quota/issues).
+

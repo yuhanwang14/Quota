@@ -78,6 +78,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     public var isLowPowerOrAsleep: Bool
     public var lastKnownCodexCutoff: Date?
     public var sourceAvailability: SourceInstallationState
+    public var hasProbedSourceAvailability: Bool
 
     public init(
         ocxAccounts: SourceFetchState<[QuotaAccount]> = SourceFetchState(
@@ -101,7 +102,8 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         deepProbeCooldownUntil: Date? = nil,
         isLowPowerOrAsleep: Bool = false,
         lastKnownCodexCutoff: Date? = nil,
-        sourceAvailability: SourceInstallationState = SourceInstallationState()
+        sourceAvailability: SourceInstallationState = SourceInstallationState(),
+        hasProbedSourceAvailability: Bool = false
     ) {
         self.ocxAccounts = ocxAccounts
         self.agyAccounts = agyAccounts
@@ -121,6 +123,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         self.isLowPowerOrAsleep = isLowPowerOrAsleep
         self.lastKnownCodexCutoff = lastKnownCodexCutoff
         self.sourceAvailability = sourceAvailability
+        self.hasProbedSourceAvailability = hasProbedSourceAvailability
     }
 
     public static func accountStaleAfter(for interval: TimeInterval) -> TimeInterval {
@@ -3211,6 +3214,7 @@ public actor RefreshCoordinator {
         for source in DataSourceKind.allCases {
             _ = await probeSourceAvailability(for: source, forRefresh: false)
         }
+        snapshot.hasProbedSourceAvailability = true
     }
 
     private func probeSourceAvailability(for source: DataSourceKind, forRefresh: Bool) async -> DataSourceAvailability {

@@ -7,9 +7,12 @@ cd "$ROOT_DIR"
 CONFIG="debug"
 INSTALL=0
 SIGN_IDENTITY="-"
+PROVISIONING_PROFILE="${QUOTA_PROVISIONING_PROFILE:-}"
+ENTITLEMENTS_FILE="$ROOT_DIR/Assets/QuotaCloudKit.entitlements"
+CONTAINER_IDENTIFIER="iCloud.com.yuhanwang.quota"
 
 usage() {
-    echo "Usage: $0 [--debug | --release] [--install] [--sign IDENTITY]" >&2
+    echo "Usage: [QUOTA_PROVISIONING_PROFILE=PATH] $0 [--debug | --release] [--install] [--sign IDENTITY]" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -53,6 +56,21 @@ if [[ -z "$VERSION" ]]; then
     exit 1
 fi
 
+CODESIGN_ENTITLEMENT_ARGS=()
+if [[ -n "$PROVISIONING_PROFILE" ]]; then
+    if [[ "$SIGN_IDENTITY" == "-" ]]; then
+        echo "Error: QUOTA_PROVISIONING_PROFILE requires --sign with a Developer ID identity. An ad-hoc signature cannot claim the iCloud entitlements." >&2
+        exit 1
+    fi
+    if [[ ! -f "$PROVISIONING_PROFILE" ]]; then
+        echo "Error: QUOTA_PROVISIONING_PROFILE does not exist: $PROVISIONING_PROFILE" >&2
+        exit 1
+    fi
+    plutil -lint "$ENTITLEMENTS_FILE"
+    CODESIGN_ENTITLEMENT_ARGS=(--entitlements "$ENTITLEMENTS_FILE")
+    echo "Signing with CloudKit entitlements and the provisioning profile from QUOTA_PROVISIONING_PROFILE"
+fi
+
 echo "Building Quota $VERSION ($CONFIG, arm64)..."
 swift build -c "$CONFIG" --arch arm64
 
@@ -78,6 +96,9 @@ chmod +x "$MACOS_DIR/Quota"
 cp "$ROOT_DIR/Assets/ocx-logo-light.svg" "$ROOT_DIR/Assets/ocx-logo-dark.svg" "$RESOURCES_DIR/"
 cp "$ROOT_DIR/Assets/AppIcon.icns" "$RESOURCES_DIR/"
 cp "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$RESOURCES_DIR/"
+if [[ -n "$PROVISIONING_PROFILE" ]]; then
+    cp "$PROVISIONING_PROFILE" "$CONTENTS_DIR/embedded.provisionprofile"
+fi
 
 cat > "$CONTENTS_DIR/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -125,7 +146,15 @@ fi
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
     codesign --force --sign - "$APP_DIR"
 else
-    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_DIR"
+    codesign --force --options runtime --timestamp ${CODESIGN_ENTITLEMENT_ARGS[@]+"${CODESIGN_ENTITLEMENT_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$APP_DIR"
+fi
+
+if [[ -n "$PROVISIONING_PROFILE" ]]; then
+    SIGNED_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$APP_DIR" 2>/dev/null || true)"
+    if ! grep -qF "$CONTAINER_IDENTIFIER" <<< "$SIGNED_ENTITLEMENTS"; then
+        echo "Error: the signature of Quota.app does not carry the $CONTAINER_IDENTIFIER entitlement" >&2
+        exit 1
+    fi
 fi
 
 BUILD_INFO="$(vtool -show-build "$MACOS_DIR/Quota")"

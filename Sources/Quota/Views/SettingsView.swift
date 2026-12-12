@@ -18,6 +18,7 @@ struct SettingsView: View {
             refreshIntervalSection
             toolPathsSection
             launchAtLoginSection
+            companionSyncSection
             updatesSection
         }
         .formStyle(.grouped)
@@ -385,6 +386,35 @@ struct SettingsView: View {
                 Spacer(minLength: 8)
 
                 updateStatusView
+            }
+        }
+    }
+
+    private var companionSyncSection: some View {
+        Section("同步到 iPhone") {
+            Toggle("自动同步", isOn: Binding(
+                get: { store.preferences.companionSyncEnabled },
+                set: { store.setCompanionSyncEnabled($0) }
+            ))
+
+            HStack(spacing: 10) {
+                Button("删除云端数据") {
+                    store.deleteCompanionCloudData()
+                }
+                .disabled(!store.canDeleteCompanionCloudData)
+
+                Spacer(minLength: 8)
+
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let status = store.companionSyncStatus
+                    let text = status.displayText(now: context.date)
+                    Text(text)
+                        .font(.system(size: 12))
+                        .foregroundStyle(status.isError ? Color.orange : Color.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .hoverCard(text)
+                }
             }
         }
     }

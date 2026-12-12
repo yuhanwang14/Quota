@@ -138,6 +138,21 @@ struct OptionalDataSourcesTests {
         return (coordinator, counter)
     }
 
+    @Test("The snapshot reports a completed availability probe only after the coordinator probes sources")
+    func availabilityProbeMarksSnapshot() async throws {
+        let home = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let (coordinator, _) = makeIsolatedCoordinator(home: home)
+
+        #expect(CoordinatorSnapshot.makeSnapshot(from: nil, preferences: UserPreferences()).hasProbedSourceAvailability == false)
+        #expect(await coordinator.currentSnapshot().hasProbedSourceAvailability == false)
+
+        await coordinator.refreshQuotaSources()
+        let probed = await coordinator.currentSnapshot()
+        #expect(probed.hasProbedSourceAvailability)
+        #expect(probed.sourceAvailability.state(for: .ocx) == .notInstalled)
+    }
+
     @Test("Not-installed sources have no error state across snapshot and diagnostics")
     func notInstalledSourcesHaveNoErrors() async throws {
         let home = try createTempDir()

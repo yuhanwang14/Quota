@@ -23,3 +23,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0019](0019-plan-tier-badges-and-agy-plan-files.md) | Plan tier badges, masked email names and agy plan files |
 | [0020](0020-in-app-updates.md) | In-app automatic updates and release automation |
 | [0021](0021-optional-data-sources.md) | Optional data sources, missing tool handling, and per-source toggles |
+| [0022](0022-iphone-companion-cloudkit.md) | iPhone companion through the CloudKit private database |

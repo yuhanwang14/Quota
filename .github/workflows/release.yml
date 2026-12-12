@@ -56,11 +56,13 @@ jobs:
           NOTARY_API_KEY_P8_BASE64: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
           NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
           NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+          MAC_PROVISIONING_PROFILE_BASE64: ${{ secrets.MAC_PROVISIONING_PROFILE_BASE64 }}
         run: |
           set -euo pipefail
           KEYCHAIN_PATH="${RUNNER_TEMP}/quota-signing.keychain-db"
           P12_PATH="${RUNNER_TEMP}/developer-id.p12"
           NOTARY_KEY_PATH="${RUNNER_TEMP}/notary-auth-key.p8"
+          PROFILE_PATH="${RUNNER_TEMP}/quota-mac.provisionprofile"
           KEYCHAIN_PASSWORD="$(openssl rand -base64 32 | tr -d '\n')"
           echo "::add-mask::$KEYCHAIN_PASSWORD"
 
@@ -69,6 +71,12 @@ jobs:
           chmod 600 "$P12_PATH"
           printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 --decode > "$NOTARY_KEY_PATH"
           chmod 600 "$NOTARY_KEY_PATH"
+          QUOTA_PROVISIONING_PROFILE=""
+          if [[ -n "$MAC_PROVISIONING_PROFILE_BASE64" ]]; then
+            printf '%s' "$MAC_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+            chmod 600 "$PROFILE_PATH"
+            QUOTA_PROVISIONING_PROFILE="$PROFILE_PATH"
+          fi
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -97,6 +105,7 @@ jobs:
           QUOTA_NOTARY_KEY_PATH="$NOTARY_KEY_PATH" \
           QUOTA_NOTARY_KEY_ID="$NOTARY_API_KEY_ID" \
           QUOTA_NOTARY_ISSUER="$NOTARY_API_ISSUER_ID" \
+          QUOTA_PROVISIONING_PROFILE="$QUOTA_PROVISIONING_PROFILE" \
           ./scripts/release.sh
 
       - name: Extract changelog notes and publish release
@@ -155,4 +164,5 @@ jobs:
           rm -f "${RUNNER_TEMP}/quota-signing.keychain-db" \
                 "${RUNNER_TEMP}/developer-id.p12" \
                 "${RUNNER_TEMP}/notary-auth-key.p8" \
+                "${RUNNER_TEMP}/quota-mac.provisionprofile" \
                 "${RUNNER_TEMP}/release-notes.md"

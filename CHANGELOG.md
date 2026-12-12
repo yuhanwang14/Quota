@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **iPhone sync.** Official builds signed with the iCloud entitlement publish an allow-listed summary (rings, alert level, masked accounts with plan badges and windows, and usage for today, 7 days, 30 days and all time) to the user's own CloudKit private database for the Quota iPhone app and widgets. The payload is stored in an encrypted field, one record per Mac. Publishing waits 60 seconds after a change, goes out at once when the alert level rises, sends a heartbeat every 15 minutes, skips unchanged payloads and honours CloudKit retry-after. While sync is on, usage for the four ranges refreshes every 5 minutes, pausing during sleep and Low Power Mode. Settings adds `同步到 iPhone` with the `自动同步` switch (on by default), a status line and `删除云端数据`. Local ad-hoc builds show `本地构建，无法同步` and never touch CloudKit.
+- **Optional CloudKit signing.** `scripts/build-app.sh`, `scripts/release.sh` and the release workflow embed a Developer ID provisioning profile and sign with `Assets/QuotaCloudKit.entitlements` when `QUOTA_PROVISIONING_PROFILE` or the `MAC_PROVISIONING_PROFILE_BASE64` secret is set, and sign as before otherwise. `build-app.sh` refuses a profile together with the ad-hoc identity.
+
+### Changed
+
+- **Network boundary.** `Sources/Quota/Sync/CompanionCloudSync.swift` is the only file that may import CloudKit, enforced by `scripts/audit-readonly.sh`. The updater keeps its read-only HTTPS GET boundary.
+- **Shared alert thresholds.** The 5 % and 20 % remaining thresholds behind the menu bar alert dot now live in `MenuBarAlertLevel(remainingFraction:)`, which the iPhone summary also uses.
+
 ## [1.1.2] - 2026-12-12
 
 ### Added

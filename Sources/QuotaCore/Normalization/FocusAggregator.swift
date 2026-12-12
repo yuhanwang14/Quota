@@ -5,6 +5,24 @@ public enum MenuBarAlertLevel: Int, Comparable, Codable, Sendable {
     case amber = 1
     case red = 2
 
+    private static let redRemainingThreshold: Double = 0.05
+    private static let amberRemainingThreshold: Double = 0.20
+    private static let thresholdEpsilon: Double = 1e-9
+
+    public init(remainingFraction: Double?) {
+        guard let remainingFraction else {
+            self = .none
+            return
+        }
+        if remainingFraction <= Self.redRemainingThreshold + Self.thresholdEpsilon {
+            self = .red
+        } else if remainingFraction <= Self.amberRemainingThreshold + Self.thresholdEpsilon {
+            self = .amber
+        } else {
+            self = .none
+        }
+    }
+
     public static func < (lhs: MenuBarAlertLevel, rhs: MenuBarAlertLevel) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
@@ -286,7 +304,8 @@ public enum FocusAggregator {
         var backupHints: [String] = []
         for account in alertAccounts {
             let rem = account.bottleneckRemainingFraction
-            let isCritical = account.isAbnormal || (rem ?? 1.0) <= 0.05 + thresholdEpsilon
+            let remainingLevel = MenuBarAlertLevel(remainingFraction: rem)
+            let isCritical = account.isAbnormal || remainingLevel == .red
             if isCritical {
                 if let backup = bestEligibleBackup(for: account, among: allOcxAccounts),
                    let backupRem = backup.bottleneckRemainingFraction {
@@ -297,7 +316,7 @@ public enum FocusAggregator {
                 } else {
                     trackAlert = max(trackAlert, .red)
                 }
-            } else if let rem, rem <= 0.20 + thresholdEpsilon {
+            } else if remainingLevel == .amber {
                 trackAlert = max(trackAlert, .amber)
             }
         }
@@ -348,11 +367,8 @@ public enum FocusAggregator {
             }
 
             guard account.isActive else { continue }
-            if account.isAbnormal || (rem ?? 1.0) <= 0.05 + thresholdEpsilon {
-                trackAlert = max(trackAlert, .red)
-            } else if let rem, rem <= 0.20 + thresholdEpsilon {
-                trackAlert = max(trackAlert, .amber)
-            }
+            let remainingLevel = account.isAbnormal ? .red : MenuBarAlertLevel(remainingFraction: rem)
+            trackAlert = max(trackAlert, remainingLevel)
         }
 
         let used = minRemaining.map { min(max(1.0 - $0, 0), 1) }

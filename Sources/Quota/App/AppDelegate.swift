@@ -89,6 +89,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         workspaceObservers.append(
             workspaceNC.addObserver(
+                forName: NSWorkspace.willSleepNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.store.handleSystemWillSleep()
+                }
+            }
+        )
+
+        workspaceObservers.append(
+            workspaceNC.addObserver(
                 forName: NSWorkspace.didWakeNotification,
                 object: nil,
                 queue: .main

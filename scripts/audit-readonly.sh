@@ -59,6 +59,40 @@ else
     echo "PASS [URLSession restricted to UpdateNetworkClient.swift]"
 fi
 
+CLOUDKIT_FILE="$SEARCH_DIR/Quota/Sync/CompanionCloudSync.swift"
+CLOUDKIT_OUTSIDE="$(grep -rnE -- "import[[:space:]]+([a-z]+[[:space:]]+)?CloudKit|\bCK[A-Z][A-Za-z]*\b|CKCurrentUserDefaultName" "$SEARCH_DIR" | grep -v "^$CLOUDKIT_FILE:" || true)"
+if [[ -n "$CLOUDKIT_OUTSIDE" ]]; then
+    echo "FAIL [CloudKit outside CompanionCloudSync.swift]:"
+    echo "$CLOUDKIT_OUTSIDE"
+    FAILED=1
+else
+    echo "PASS [CloudKit restricted to CompanionCloudSync.swift]"
+fi
+
+if [[ -f "$CLOUDKIT_FILE" ]]; then
+    CK_IMPORTS="$(grep -cE -- "^import CloudKit$" "$CLOUDKIT_FILE" || true)"
+    CK_CONTAINERS="$(grep -cF -- "CKContainer(identifier: CompanionCloudSchema.containerIdentifier)" "$CLOUDKIT_FILE" || true)"
+    CK_ELIGIBILITY_GUARD="$(grep -cF -- "guard eligibility.isEligible else { return nil }" "$CLOUDKIT_FILE" || true)"
+    CK_PRIVATE_DB="$(grep -cF -- "database = container.privateCloudDatabase" "$CLOUDKIT_FILE" || true)"
+    CK_ENCRYPTED_PAYLOAD="$(grep -cF -- "record.encryptedValues[CompanionCloudSchema.payloadKey] = upload.payload" "$CLOUDKIT_FILE" || true)"
+    CK_FORBIDDEN="$(grep -nE -- "publicCloudDatabase|sharedCloudDatabase|CKAsset|CKShare|record\[CompanionCloudSchema\.payloadKey\]|CoordinatorSnapshot|DumpSnapshotPayload|JSONEncoder|URLSession" "$CLOUDKIT_FILE" || true)"
+    if [[ "$CK_IMPORTS" -eq 1 \
+       && "$CK_CONTAINERS" -eq 1 \
+       && "$CK_ELIGIBILITY_GUARD" -eq 1 \
+       && "$CK_PRIVATE_DB" -eq 1 \
+       && "$CK_ENCRYPTED_PAYLOAD" -eq 1 \
+       && -z "$CK_FORBIDDEN" ]]; then
+        echo "PASS [CompanionCloudSync writes only the encrypted companion payload to the private database after the entitlement check]"
+    else
+        echo "FAIL [CompanionCloudSync policy check failed: imports=$CK_IMPORTS containers=$CK_CONTAINERS eligibility=$CK_ELIGIBILITY_GUARD private=$CK_PRIVATE_DB encrypted=$CK_ENCRYPTED_PAYLOAD]"
+        [[ -n "$CK_FORBIDDEN" ]] && echo "$CK_FORBIDDEN"
+        FAILED=1
+    fi
+else
+    echo "FAIL [CompanionCloudSync.swift missing]"
+    FAILED=1
+fi
+
 if [[ -f "$UPDATER_NET_FILE" ]]; then
     NET_MISSING=0
     grep -qF "URLSessionConfiguration.ephemeral" "$UPDATER_NET_FILE" || NET_MISSING=1

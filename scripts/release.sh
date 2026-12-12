@@ -91,6 +91,26 @@ if [[ -z "$IDENTITY" ]]; then
     exit 1
 fi
 
+PROVISIONING_PROFILE="${QUOTA_PROVISIONING_PROFILE:-}"
+CONTAINER_IDENTIFIER="iCloud.com.yuhanwang.quota"
+APPLICATION_IDENTIFIER="H757XFW8A9.com.yuhanwang.quota"
+if [[ -n "$PROVISIONING_PROFILE" ]]; then
+    if [[ ! -f "$PROVISIONING_PROFILE" ]]; then
+        echo "Error: QUOTA_PROVISIONING_PROFILE does not exist: $PROVISIONING_PROFILE" >&2
+        exit 1
+    fi
+    PROFILE_CONTENTS="$(security cms -D -i "$PROVISIONING_PROFILE" 2>/dev/null || true)"
+    for EXPECTED in "$APPLICATION_IDENTIFIER" "$CONTAINER_IDENTIFIER"; do
+        if ! grep -qF "$EXPECTED" <<< "$PROFILE_CONTENTS"; then
+            echo "Error: the provisioning profile in QUOTA_PROVISIONING_PROFILE does not grant $EXPECTED" >&2
+            exit 1
+        fi
+    done
+    echo "Building with the CloudKit provisioning profile"
+else
+    echo "Building without a provisioning profile. The app will not sync to iPhone."
+fi
+
 ./scripts/build-app.sh --release --sign "$IDENTITY"
 
 STAGE_DIR="$(mktemp -d)"
@@ -107,6 +127,24 @@ if ! grep -q '^Authority=Developer ID Application:' <<< "$CODESIGN_INFO"; then
 fi
 if ! grep -qE 'flags=0x[0-9a-fA-F]+\([^)]*\bruntime\b[^)]*\)' <<< "$CODESIGN_INFO"; then
     echo "Error: staged Quota.app does not have the hardened runtime flag" >&2
+    exit 1
+fi
+
+EMBEDDED_PROFILE="$STAGED_APP/Contents/embedded.provisionprofile"
+SIGNED_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$STAGED_APP" 2>/dev/null || true)"
+if [[ -n "$PROVISIONING_PROFILE" ]]; then
+    if ! cmp -s "$PROVISIONING_PROFILE" "$EMBEDDED_PROFILE"; then
+        echo "Error: staged Quota.app does not embed the provisioning profile" >&2
+        exit 1
+    fi
+    for EXPECTED in "$APPLICATION_IDENTIFIER" "$CONTAINER_IDENTIFIER" "Production"; do
+        if ! grep -qF "$EXPECTED" <<< "$SIGNED_ENTITLEMENTS"; then
+            echo "Error: staged Quota.app is not signed with the $EXPECTED entitlement" >&2
+            exit 1
+        fi
+    done
+elif [[ -e "$EMBEDDED_PROFILE" ]] || grep -qF "$CONTAINER_IDENTIFIER" <<< "$SIGNED_ENTITLEMENTS"; then
+    echo "Error: staged Quota.app carries CloudKit signing material although QUOTA_PROVISIONING_PROFILE is not set" >&2
     exit 1
 fi
 
