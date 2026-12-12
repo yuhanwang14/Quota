@@ -1,0 +1,100 @@
+import Foundation
+
+public extension CompanionSnapshot {
+    static func demo(now: Date = Date()) -> CompanionSnapshot {
+        let hour: TimeInterval = 3_600
+        let day: TimeInterval = 86_400
+        let calendar = Calendar(identifier: .gregorian)
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+
+        let daily = (0..<30).reversed().map { offset -> CompanionDailyPoint in
+            let date = now.addingTimeInterval(-Double(offset) * day)
+            let wave = Int64((sin(Double(offset) / 3.0) + 1.4) * 40_000_000)
+            let claude = wave
+            let gpt = wave / 2 + Int64(offset) * 1_500_000
+            let gemini = Int64(offset % 5) * 9_000_000
+            let total = claude + gpt + gemini
+            return CompanionDailyPoint(
+                date: formatter.string(from: date),
+                totalTokens: total,
+                estimatedCostUsd: Double(total) / 1_000_000 * 0.45,
+                claudeTokens: claude,
+                gptTokens: gpt,
+                geminiTokens: gemini,
+                otherTokens: 0
+            )
+        }
+
+        func summary(_ range: CompanionUsageRange, days: Int) -> CompanionUsageSummary {
+            let points = Array(daily.suffix(days))
+            let total = points.reduce(Int64(0)) { $0 + $1.totalTokens }
+            let cost = points.reduce(0.0) { $0 + ($1.estimatedCostUsd ?? 0) }
+            return CompanionUsageSummary(
+                range: range,
+                requests: days * 410,
+                totalTokens: total,
+                inputTokens: total * 97 / 100,
+                outputTokens: total * 3 / 100,
+                cacheReadTokens: total * 88 / 100,
+                cacheHitRate: 0.91,
+                estimatedCostUsd: cost,
+                unpricedTokens: 0,
+                daily: points,
+                models: [
+                    CompanionModelRow(displayName: "Claude Opus 5.5", family: .claude, requests: days * 180, totalTokens: total * 45 / 100, estimatedCostUsd: cost * 0.5),
+                    CompanionModelRow(displayName: "GPT-6.3 Astra", family: .gpt, requests: days * 120, totalTokens: total * 30 / 100, estimatedCostUsd: cost * 0.35),
+                    CompanionModelRow(displayName: "Gemini 4 Neon", family: .gemini, requests: days * 110, totalTokens: total * 25 / 100, estimatedCostUsd: cost * 0.15)
+                ]
+            )
+        }
+
+        return CompanionSnapshot(
+            generatedAt: now,
+            timeZoneIdentifier: TimeZone.current.identifier,
+            quotaUpdatedAt: now.addingTimeInterval(-90),
+            usageUpdatedAt: now.addingTimeInterval(-240),
+            rings: [
+                CompanionRing(family: .claude, remainingFraction: 0.62, alertLevel: .none),
+                CompanionRing(family: .gpt, remainingFraction: 0.41, alertLevel: .none),
+                CompanionRing(family: .gemini, remainingFraction: 0.18, alertLevel: .amber)
+            ],
+            overallAlertLevel: .amber,
+            groups: [
+                CompanionAccountGroup(group: .codex, accounts: [
+                    CompanionAccount(id: "1", name: "z***1", poolLabel: nil, slotTag: "原生", planTitle: "Pro", planLevel: .top, isStarred: true, status: .normal, windows: [
+                        CompanionWindow(label: "周", remainingFraction: 0.41, resetsAt: now.addingTimeInterval(3 * day), isDisabled: false, alertLevel: .none)
+                    ]),
+                    CompanionAccount(id: "2", name: "k***7", poolLabel: nil, slotTag: "池", planTitle: "Plus", planLevel: .entry, isStarred: true, status: .normal, windows: [
+                        CompanionWindow(label: "5h", remainingFraction: 0.7, resetsAt: now.addingTimeInterval(3 * hour), isDisabled: false, alertLevel: .none),
+                        CompanionWindow(label: "周", remainingFraction: 0.39, resetsAt: now.addingTimeInterval(4 * day), isDisabled: false, alertLevel: .none)
+                    ])
+                ]),
+                CompanionAccountGroup(group: .claude, accounts: [
+                    CompanionAccount(id: "3", name: "c***9", poolLabel: nil, slotTag: "槽1", planTitle: "Max 20x", planLevel: .top, isStarred: true, status: .normal, windows: [
+                        CompanionWindow(label: "5h", remainingFraction: 0.88, resetsAt: now.addingTimeInterval(4 * hour), isDisabled: false, alertLevel: .none),
+                        CompanionWindow(label: "周", remainingFraction: 0.62, resetsAt: now.addingTimeInterval(2 * day), isDisabled: false, alertLevel: .none)
+                    ])
+                ]),
+                CompanionAccountGroup(group: .antigravity, accounts: [
+                    CompanionAccount(id: "4", name: "q***z", poolLabel: "Gemini", slotTag: nil, planTitle: "Ultra", planLevel: .top, isStarred: true, status: .normal, windows: [
+                        CompanionWindow(label: "5h", remainingFraction: 0.75, resetsAt: now.addingTimeInterval(2.5 * hour), isDisabled: false, alertLevel: .none),
+                        CompanionWindow(label: "周", remainingFraction: 0.18, resetsAt: now.addingTimeInterval(4 * day), isDisabled: false, alertLevel: .amber)
+                    ]),
+                    CompanionAccount(id: "5", name: "w***k", poolLabel: "Claude 与 GPT", slotTag: nil, planTitle: "Pro", planLevel: .entry, isStarred: false, status: .normal, windows: [
+                        CompanionWindow(label: "5h", remainingFraction: nil, resetsAt: nil, isDisabled: true, alertLevel: .none),
+                        CompanionWindow(label: "周", remainingFraction: 0, resetsAt: now.addingTimeInterval(1 * day), isDisabled: false, alertLevel: .red)
+                    ])
+                ])
+            ],
+            usage: [
+                summary(.today, days: 1),
+                summary(.sevenDays, days: 7),
+                summary(.thirtyDays, days: 30),
+                summary(.all, days: 30)
+            ]
+        )
+    }
+}

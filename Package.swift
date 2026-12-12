@@ -4,9 +4,14 @@ import PackageDescription
 let package = Package(
     name: "Quota",
     platforms: [
-        .macOS(.v26)
+        .macOS(.v26),
+        .iOS(.v26)
     ],
     products: [
+        .library(
+            name: "QuotaShared",
+            targets: ["QuotaShared"]
+        ),
         .library(
             name: "QuotaCore",
             targets: ["QuotaCore"]
@@ -18,7 +23,12 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "QuotaShared",
+            path: "Sources/QuotaShared"
+        ),
+        .target(
             name: "QuotaCore",
+            dependencies: ["QuotaShared"],
             path: "Sources/QuotaCore",
             linkerSettings: [
                 .linkedLibrary("sqlite3")
@@ -36,6 +46,11 @@ let package = Package(
             resources: [
                 .copy("SyntheticFixtures")
             ]
+        ),
+        .testTarget(
+            name: "QuotaSharedTests",
+            dependencies: ["QuotaShared"],
+            path: "Tests/QuotaSharedTests"
         )
     ],
     swiftLanguageModes: [.v6]
