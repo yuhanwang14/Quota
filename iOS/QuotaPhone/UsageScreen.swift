@@ -16,7 +16,15 @@ struct UsageScreen: View {
             .pickerStyle(.segmented)
             if let summary = snapshot.usage(for: range) {
                 UsageMetricsGrid(summary: summary)
-                FamilyUsageCard(points: summary.daily)
+                FamilyUsageCard(
+                    range: range,
+                    activity: CompanionActivity(
+                        points: summary.daily,
+                        range: range,
+                        asOf: snapshot.generatedAt,
+                        timeZone: TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
+                    )
+                )
                 if !summary.models.isEmpty {
                     ModelUsageSection(models: summary.models)
                 }
@@ -34,17 +42,6 @@ private extension CompanionUsageRange {
         case .sevenDays: "7 天"
         case .thirtyDays: "30 天"
         case .all: "全部"
-        }
-    }
-}
-
-private extension CompanionDailyPoint {
-    func tokens(for family: CompanionModelFamily) -> Int64 {
-        switch family {
-        case .claude: claudeTokens
-        case .gpt: gptTokens
-        case .gemini: geminiTokens
-        case .other: otherTokens
         }
     }
 }
@@ -102,20 +99,38 @@ private struct FamilyTotal: Identifiable {
 }
 
 private struct FamilyUsageCard: View {
-    let points: [CompanionDailyPoint]
+    let range: CompanionUsageRange
+    let activity: CompanionActivity
+    @State private var showsCalendar = true
 
     var body: some View {
         let totals = CompanionModelFamily.allCases
             .map { family in
-                FamilyTotal(family: family, tokens: points.reduce(Int64(0)) { SaturatingMath.add($0, $1.tokens(for: family)) })
+                FamilyTotal(family: family, tokens: activity.days.reduce(Int64(0)) {
+                    SaturatingMath.add($0, $1.families[family, default: 0])
+                })
             }
             .filter { $0.tokens > 0 }
         if !totals.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
-                if points.count > 1 {
-                    DailyUsageChart(points: points)
-                } else {
+                if range == .all {
+                    HStack {
+                        Text(showsCalendar ? "每日活动" : "每周趋势").font(.headline)
+                        Spacer()
+                        Picker("图表", selection: $showsCalendar) {
+                            Text("日历").tag(true)
+                            Text("柱状").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(maxWidth: 148)
+                    }
+                }
+                if range == .all && showsCalendar {
+                    ActivityCalendar(activity: activity)
+                } else if range == .today {
                     FamilyShareBar(totals: totals)
+                } else {
+                    DailyUsageChart(buckets: range == .all ? activity.weeks : activity.days, weekly: range == .all)
                 }
                 FamilyLegend(totals: totals)
             }
@@ -124,63 +139,127 @@ private struct FamilyUsageCard: View {
     }
 }
 
-private enum UsageDay {
-    static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
+private struct ActivityCalendar: View {
+    let activity: CompanionActivity
+    @State private var selected: Date?
 
-    static func parse(_ text: String) -> Date? {
-        try? Date(text, strategy: Date.ISO8601FormatStyle().year().month().day())
+    var body: some View {
+        let columns = activity.weeks
+        let days = Dictionary(uniqueKeysWithValues: activity.days.map { ($0.date, $0.total) })
+        let peak = max(1, days.values.max() ?? 0)
+        let calendar = CompanionActivity.calendar
+        let cell: CGFloat = 10
+        let gap: CGFloat = 2
+        let pitch = cell + gap
+        VStack(alignment: .leading, spacing: 8) {
+            if let selected, let total = days[selected] {
+                HStack {
+                    Text(selected, format: .dateTime.year().month().day())
+                    Spacer()
+                    Text(MetricFormatters.formatTokens(total)).monospacedDigit()
+                }
+                .font(.subheadline.weight(.medium))
+            }
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: gap) {
+                    ForEach(columns) { week in
+                        let components = calendar.dateComponents([.day, .month], from: week.date)
+                        VStack(spacing: gap) {
+                            Color.clear.frame(width: cell, height: 18)
+                                .overlay(alignment: .leading) {
+                                    if let day = components.day, day <= 7, let month = components.month {
+                                        Text("\(month)月").font(.caption2).foregroundStyle(.secondary).fixedSize()
+                                    }
+                                }
+                            ForEach(0..<7, id: \.self) { offset in
+                                if let date = calendar.date(byAdding: .day, value: offset, to: week.date) {
+                                    let total = days[date]
+                                    let intensity = sqrt(Double(total ?? 0) / Double(peak))
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(total == nil ? Color.clear : (total == 0 ? Color.secondary.opacity(0.12) : Color.accentColor.opacity(0.2 + 0.8 * intensity)))
+                                        .frame(width: cell, height: cell)
+                                        .overlay {
+                                            if selected == date {
+                                                RoundedRectangle(cornerRadius: 2).stroke(Color.primary, lineWidth: 1.5)
+                                            }
+                                        }
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(week.date, format: .dateTime.month().day()))
+                        .accessibilityValue("本周 \(MetricFormatters.formatTokens(week.total)) Token")
+                    }
+                }
+                .padding(.trailing, 16)
+                .contentShape(Rectangle())
+                .onTapGesture { location in
+                    let col = Int(location.x / pitch)
+                    let row = Int(floor((location.y - 20) / pitch))
+                    guard columns.indices.contains(col), (0..<7).contains(row),
+                          let date = calendar.date(byAdding: .day, value: row, to: columns[col].date),
+                          days[date] != nil else { return }
+                    selected = selected == date ? nil : date
+                }
+            }
+            .defaultScrollAnchor(.trailing, for: .initialOffset)
+            .scrollIndicators(.hidden)
+        }
+        .environment(\.timeZone, .gmt)
+        .environment(\.calendar, calendar)
     }
 }
 
 private struct DailyUsageChart: View {
-    let points: [CompanionDailyPoint]
-
-    private static let labelEveryBarLimit = 14
-    private static let labelHeadroom = 1.24
-
-    private struct Segment: Identifiable {
-        let day: Date
-        let family: CompanionModelFamily
-        let tokens: Double
-
-        var id: String { "\(day.timeIntervalSinceReferenceDate)/\(family.rawValue)" }
-    }
-
-    private struct DayTotal: Identifiable {
-        let day: Date
-        let tokens: Int64
-
-        var id: Date { day }
-    }
+    let buckets: [CompanionActivity.Bucket]
+    let weekly: Bool
 
     var body: some View {
-        let totals = dayTotals
-        let peakTokens = totals.map(\.tokens).max() ?? 0
-        Chart {
-            ForEach(segments) { segment in
-                BarMark(
-                    x: .value("日期", segment.day, unit: .day),
-                    y: .value("Token", segment.tokens)
-                )
-                .foregroundStyle(by: .value("模型", segment.family.displayName))
+        let peak = buckets.max { $0.total < $1.total }?.total ?? 1
+        let unit: Calendar.Component = weekly ? .weekOfYear : .day
+        let labelPeak = buckets.last { $0.total == peak }?.date
+        if buckets.last?.average != nil {
+            HStack(spacing: 6) {
+                Capsule().fill(.primary).frame(width: 16, height: 2)
+                Text(weekly ? "4 周均值" : "7 日均值").font(.caption.weight(.medium))
             }
-            ForEach(labeledTotals(totals)) { total in
-                PointMark(
-                    x: .value("日期", total.day, unit: .day),
-                    y: .value("Token", Double(total.tokens))
-                )
-                .opacity(0)
-                .annotation(position: .top, alignment: .center, spacing: 2) {
-                    Text(MetricFormatters.formatTokens(total.tokens))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
+            .foregroundStyle(.secondary)
+        }
+        Chart {
+            ForEach(buckets) { bucket in
+                ForEach(CompanionModelFamily.allCases, id: \.self) { family in
+                    if let tokens = bucket.families[family], tokens > 0 {
+                        BarMark(
+                            x: .value("日期", bucket.date, unit: unit, calendar: CompanionActivity.calendar),
+                            y: .value("Token", Double(tokens))
+                        )
+                        .foregroundStyle(by: .value("模型", family.displayName))
+                    }
+                }
+                if let average = bucket.average {
+                    LineMark(
+                        x: .value("日期", bucket.date, unit: unit, calendar: CompanionActivity.calendar),
+                        y: .value("均值", average),
+                        series: .value("趋势", "均值")
+                    )
+                    .foregroundStyle(Color.primary.opacity(0.78))
+                    .lineStyle(StrokeStyle(lineWidth: 1.7, lineJoin: .round))
+                }
+                if bucket.total > 0 && (buckets.count <= 7 || bucket.date == labelPeak) {
+                    PointMark(
+                        x: .value("日期", bucket.date, unit: unit, calendar: CompanionActivity.calendar),
+                        y: .value("Token", max(Double(bucket.total), bucket.average ?? 0))
+                    )
+                    .opacity(0)
+                    .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit, y: .disabled)) {
+                        Text(MetricFormatters.formatTokens(bucket.total))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                 }
             }
         }
@@ -188,7 +267,10 @@ private struct DailyUsageChart: View {
             domain: CompanionModelFamily.allCases.map(\.displayName),
             range: CompanionModelFamily.allCases.map(\.color)
         )
-        .chartYScale(domain: 0 ... Double(max(peakTokens, 1)) * Self.labelHeadroom)
+        .chartYScale(domain: 0 ... Double(max(peak, 1)) * 1.24)
+        .chartXScale(domain: (buckets.first?.date ?? .distantPast)...(CompanionActivity.calendar.date(
+            byAdding: unit, value: 1, to: buckets.last?.date ?? .distantPast
+        ) ?? .distantFuture))
         .chartLegend(.hidden)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
@@ -207,38 +289,8 @@ private struct DailyUsageChart: View {
             }
         }
         .environment(\.timeZone, .gmt)
-        .environment(\.calendar, UsageDay.calendar)
+        .environment(\.calendar, CompanionActivity.calendar)
         .frame(height: 220)
-    }
-
-    private var segments: [Segment] {
-        points.flatMap { point -> [Segment] in
-            guard let day = UsageDay.parse(point.date) else {
-                return []
-            }
-            return CompanionModelFamily.allCases.compactMap { family in
-                let tokens = point.tokens(for: family)
-                return tokens > 0 ? Segment(day: day, family: family, tokens: Double(tokens)) : nil
-            }
-        }
-    }
-
-    private var dayTotals: [DayTotal] {
-        points.compactMap { point in
-            guard let day = UsageDay.parse(point.date) else {
-                return nil
-            }
-            let tokens = CompanionModelFamily.allCases.reduce(Int64(0)) { SaturatingMath.add($0, point.tokens(for: $1)) }
-            return DayTotal(day: day, tokens: tokens)
-        }
-    }
-
-    private func labeledTotals(_ totals: [DayTotal]) -> [DayTotal] {
-        let nonZeroTotals = totals.filter { $0.tokens > 0 }
-        guard nonZeroTotals.count > Self.labelEveryBarLimit, let peakTokens = nonZeroTotals.map(\.tokens).max() else {
-            return nonZeroTotals
-        }
-        return Array(nonZeroTotals.filter { $0.tokens == peakTokens }.suffix(1))
     }
 }
 

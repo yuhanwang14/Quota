@@ -24,3 +24,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0020](0020-in-app-updates.md) | In-app automatic updates and release automation |
 | [0021](0021-optional-data-sources.md) | Optional data sources, missing tool handling, and per-source toggles |
 | [0022](0022-iphone-companion-cloudkit.md) | iPhone companion through the CloudKit private database |
+| [0023](0023-iphone-cache-and-history.md) | iPhone account isolation, snapshot selection and chart dates |

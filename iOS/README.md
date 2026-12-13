@@ -18,19 +18,23 @@ Both targets link the `QuotaShared` product of the Swift package at the reposito
 
 1. Quota for Mac writes `MacSnapshot` records into the `QuotaCompanion` zone of `iCloud.com.yuhanwang.quota`. The LZFSE payload sits in `encryptedValues`.
 2. The app fetches the zone with record zone changes. It uses no `CKQuery`, so the schema needs no queryable indexes. Records are collected by record ID across pages, and each page's deletions are applied before the newest snapshot is chosen. Any record-level error aborts the fetch.
-3. The app decodes every payload with `CompanionSnapshotCodec` and keeps the one with the newest `generatedAt`. It writes that payload to `CompanionSnapshot.lzfse` in the `group.com.yuhanwang.quota` container and reloads all widget timelines.
+3. The app chooses the newest readable snapshot by `generatedAt`, breaking ties by CloudKit record name. It compares the entire snapshot before replacing the App Group cache and reloading widget timelines. The protected cache stores the compressed payload and a hash of the verified account. See [ADR 0023](../docs/adr/0023-iphone-cache-and-history.md).
 4. The app saves the `CKDatabaseSubscription` `quota-companion-zone-changes` once per iCloud user. It stores a SHA-256 hash of the CloudKit user record ID and saves the subscription again when the hash changes, when `CKAccountChanged` arrives or after the account signs out. Each silent push runs the same fetch and then calls the completion handler.
 5. The app also fetches on launch, whenever the scene becomes active, and on pull to refresh.
 6. Widgets add an entry every 10 minutes plus one at the moment the snapshot turns stale, and ask for a new timeline after 30 minutes. The app reloads them whenever the cache changes.
 
 | Situation | Behaviour |
 | --- | --- |
-| No iCloud account | The app shows the cached snapshot if one exists. Otherwise it shows the 未登录 iCloud empty state. |
+| Signed out, restricted or switched accounts | The app cancels the old refresh, drops its local snapshot, resets the subscription marker and requests new widget timelines. |
 | Zone not found, or a complete fetch finds no `MacSnapshot` records | The app clears the cache and shows the empty state with a button that turns on 示例数据. |
 | Newer schema version from the Mac | The app keeps the last readable snapshot and shows 请更新 Quota. |
 | Newest record has no readable payload | The app keeps the last readable snapshot and shows 数据无法读取. |
-| Network, service or record-level errors | The app leaves the cache untouched and shows the error next to the snapshot's age. |
+| Network, service or record-level errors | A previously verified, same-account snapshot stays available. A cold start hides the cache until the app verifies its owner. |
 | Snapshot older than 30 minutes | The freshness banner and the Home Screen widgets switch to an orange warning. Lock Screen widgets dim their values and show a small clock. |
+
+## Usage charts
+
+All time opens a daily heatmap. Tap a square to inspect a date or switch to weekly bars with a four-week average. A 30-day chart overlays a seven-day average. Daily detail covers up to 400 calendar days, while the all-time headline includes the full history. The chart follows the Mac's time zone.
 
 ## Build in the simulator
 
@@ -69,6 +73,8 @@ In Xcode, open `iOS/QuotaPhone.xcodeproj` and run the `QuotaPhone` scheme. The p
 The app entitlements set `aps-environment` to `production` to match the App Store profiles. `ITSAppUsesNonExemptEncryption` is `NO`, so uploads skip the export compliance question.
 
 ## Release workflow
+
+Merge the workflow into the default branch before the first manual run. GitHub Actions cannot dispatch a new workflow that only exists on a feature branch. A merge alone does not upload a build.
 
 `.github/workflows/release-ios.yml` runs only when started by hand from the Actions tab. It signs manually because the App Store Connect API key has the Developer role, which cannot create certificates or profiles. The project itself stays on automatic signing for local development.
 

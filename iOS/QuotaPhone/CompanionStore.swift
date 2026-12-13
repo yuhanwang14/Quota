@@ -15,16 +15,19 @@ final class CompanionStore {
     @ObservationIgnored private var accountObserver: (any NSObjectProtocol)?
 
     init() {
-        cachedSnapshot = CompanionSnapshotCache.load()
         showsDemoSnapshot = LaunchArguments.showsDemoSnapshot || CompanionPreferences.showsDemoSnapshot
         accountObserver = NotificationCenter.default.addObserver(
             forName: CompanionCloudSync.accountChangedNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            CompanionCloudSync.forgetSubscription()
             Task { @MainActor in
-                await self?.refresh()
+                guard let self else { return }
+                self.refreshTask?.cancel()
+                self.refreshTask = nil
+                self.clearAccount()
+                self.status = .idle
+                await self.refresh()
             }
         }
     }
@@ -45,24 +48,67 @@ final class CompanionStore {
         if let refreshTask {
             return await refreshTask.value
         }
-        let task = Task { await performRefresh() }
+        let task = Task { () -> UIBackgroundFetchResult in
+            isSyncing = true
+            let result = await performRefresh()
+            if !Task.isCancelled {
+                isSyncing = false
+                refreshTask = nil
+            }
+            return result
+        }
         refreshTask = task
-        let result = await task.value
-        refreshTask = nil
-        return result
+        return await task.value
+    }
+
+    private func clearAccount() {
+        CompanionPreferences.subscribedUserHash = nil
+        clearSnapshot()
+    }
+
+    private func clearSnapshot() {
+        cachedSnapshot = nil
+        CompanionSnapshotCache.remove()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func restoreVerifiedSnapshot(for userHash: String) {
+        guard !Task.isCancelled else { return }
+        if let previous = CompanionPreferences.cachedUserHash, previous != userHash {
+            clearAccount()
+        }
+        cachedSnapshot = CompanionSnapshotCache.load(for: userHash)
     }
 
     private func performRefresh() async -> UIBackgroundFetchResult {
-        isSyncing = true
-        defer { isSyncing = false }
+        let previous = cachedSnapshot
         demoSnapshot = CompanionSnapshot.demo()
-        status = await CompanionCloudSync.sync()
-        let latest = CompanionSnapshotCache.load()
-        let changed = latest != cachedSnapshot
-        cachedSnapshot = latest
-        if status.isFailure {
-            return .failed
+        let result = await CompanionCloudSync.sync { [weak self] userHash in
+            self?.restoreVerifiedSnapshot(for: userHash)
         }
-        return changed ? .newData : .noData
+        guard !Task.isCancelled else { return .noData }
+        status = result.status
+        if result.subscribed {
+            CompanionPreferences.subscribedUserHash = result.userHash
+        }
+        switch status {
+        case .noAccount, .restricted:
+            clearAccount()
+        case .nothingSynced:
+            clearSnapshot()
+        default:
+            if let userHash = result.userHash, let snapshot = result.selection.snapshot,
+               let payload = result.selection.payload, snapshot != cachedSnapshot {
+                do {
+                    try CompanionSnapshotCache.save(payload, for: userHash)
+                    cachedSnapshot = snapshot
+                    WidgetCenter.shared.reloadAllTimelines()
+                } catch {
+                    status = .unavailable
+                }
+            }
+        }
+        if status.isFailure { return .failed }
+        return previous != cachedSnapshot ? .newData : .noData
     }
 }

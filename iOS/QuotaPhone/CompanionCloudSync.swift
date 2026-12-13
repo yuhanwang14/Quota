@@ -2,7 +2,6 @@ import CloudKit
 import CryptoKit
 import Foundation
 import QuotaShared
-import WidgetKit
 
 enum CompanionSyncStatus: Equatable, Sendable {
     case idle
@@ -26,30 +25,48 @@ enum CompanionSyncStatus: Equatable, Sendable {
 enum CompanionCloudSync {
     static let accountChangedNotification = Notification.Name.CKAccountChanged
 
-    static func sync() async -> CompanionSyncStatus {
+    struct Result: Sendable {
+        let status: CompanionSyncStatus
+        var userHash: String?
+        var selection = CompanionSnapshotSelection()
+        var subscribed = false
+    }
+
+    static func sync(verified: @MainActor @Sendable (String) -> Void) async -> Result {
         let container = CKContainer(identifier: CompanionCloudSchema.containerIdentifier)
         do {
             switch try await container.accountStatus() {
-            case .available:
-                break
-            case .noAccount:
-                forgetSubscription()
-                return .noAccount
-            case .restricted:
-                return .restricted
-            default:
-                return .unavailable
+            case .available: break
+            case .noAccount: return Result(status: .noAccount)
+            case .restricted: return Result(status: .restricted)
+            default: return Result(status: .unavailable)
             }
-            let database = container.privateCloudDatabase
-            await saveSubscriptionIfNeeded(in: container)
-            let records = try await fetchSnapshotRecords(from: database)
-            return storeNewestPayload(from: records)
+            let userHash = try await identity(in: container)
+            try Task.checkCancellation()
+            await verified(userHash)
+            let subscribed = await saveSubscriptionIfNeeded(in: container, userHash: userHash)
+            try Task.checkCancellation()
+            let records = try await fetchSnapshotRecords(from: container.privateCloudDatabase)
+            guard try await identity(in: container) == userHash else {
+                return Result(status: .noAccount)
+            }
+            var selection = CompanionSnapshotSelection()
+            for record in records {
+                selection.consider(
+                    recordName: record.recordID.recordName,
+                    generatedAt: record[CompanionCloudSchema.generatedAtKey] as? Date ?? record.modificationDate ?? .distantPast,
+                    payload: record.encryptedValues[CompanionCloudSchema.payloadKey] as? Data
+                )
+            }
+            let status: CompanionSyncStatus = switch selection.state {
+            case .ready: .synced
+            case .empty: .nothingSynced
+            case .unsupported: .needsAppUpdate
+            case .unreadable: .unreadable
+            }
+            return Result(status: status, userHash: userHash, selection: selection, subscribed: subscribed)
         } catch {
-            let status = status(for: error)
-            if status == .nothingSynced {
-                clearCache()
-            }
-            return status
+            return Result(status: status(for: error))
         }
     }
 
@@ -57,19 +74,14 @@ enum CompanionCloudSync {
         CKNotification(fromRemoteNotificationDictionary: userInfo)?.subscriptionID == CompanionCloudSchema.subscriptionIdentifier
     }
 
-    static func forgetSubscription() {
-        CompanionPreferences.subscribedUserHash = nil
+    private static func identity(in container: CKContainer) async throws -> String {
+        let userRecordID = try await container.userRecordID()
+        let digest = SHA256.hash(data: Data(userRecordID.recordName.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func saveSubscriptionIfNeeded(in container: CKContainer) async {
-        guard let userRecordID = try? await container.userRecordID() else {
-            return
-        }
-        let digest = SHA256.hash(data: Data(userRecordID.recordName.utf8))
-        let userHash = digest.map { String(format: "%02x", $0) }.joined()
-        guard CompanionPreferences.subscribedUserHash != userHash else {
-            return
-        }
+    private static func saveSubscriptionIfNeeded(in container: CKContainer, userHash: String) async -> Bool {
+        guard CompanionPreferences.subscribedUserHash != userHash else { return true }
         let notificationInfo = CKSubscription.NotificationInfo()
         notificationInfo.shouldSendContentAvailable = true
         let subscription = CKDatabaseSubscription(subscriptionID: CompanionCloudSchema.subscriptionIdentifier)
@@ -77,8 +89,9 @@ enum CompanionCloudSync {
         subscription.notificationInfo = notificationInfo
         let results = try? await container.privateCloudDatabase.modifySubscriptions(saving: [subscription], deleting: [])
         if case .success? = results?.saveResults[CompanionCloudSchema.subscriptionIdentifier] {
-            CompanionPreferences.subscribedUserHash = userHash
+            return true
         }
+        return false
     }
 
     private static func fetchSnapshotRecords(from database: CKDatabase) async throws -> [CKRecord] {
@@ -87,6 +100,7 @@ enum CompanionCloudSync {
         var changeToken: CKServerChangeToken?
         var moreComing = true
         while moreComing {
+            try Task.checkCancellation()
             let changes = try await database.recordZoneChanges(inZoneWith: zoneID, since: changeToken)
             for (recordID, result) in changes.modificationResultsByID {
                 let record = try result.get().record
@@ -101,59 +115,6 @@ enum CompanionCloudSync {
             moreComing = changes.moreComing
         }
         return Array(recordsByID.values)
-    }
-
-    private static func storeNewestPayload(from records: [CKRecord]) -> CompanionSyncStatus {
-        guard !records.isEmpty else {
-            clearCache()
-            return .nothingSynced
-        }
-        var newest: (payload: Data, snapshot: CompanionSnapshot)?
-        var newestUnsupportedAt: Date?
-        var newestUnreadableAt: Date?
-        for record in records {
-            let recordGeneratedAt = record[CompanionCloudSchema.generatedAtKey] as? Date ?? record.modificationDate ?? .distantPast
-            guard let payload = record.encryptedValues[CompanionCloudSchema.payloadKey] as? Data else {
-                newestUnreadableAt = max(newestUnreadableAt ?? .distantPast, recordGeneratedAt)
-                continue
-            }
-            do {
-                let snapshot = try CompanionSnapshotCodec.decode(payload)
-                if snapshot.generatedAt > newest?.snapshot.generatedAt ?? .distantPast {
-                    newest = (payload, snapshot)
-                }
-            } catch CompanionSnapshotError.unsupportedSchema {
-                newestUnsupportedAt = max(newestUnsupportedAt ?? .distantPast, recordGeneratedAt)
-            } catch {
-                newestUnreadableAt = max(newestUnreadableAt ?? .distantPast, recordGeneratedAt)
-            }
-        }
-        guard let newest else {
-            return newestUnsupportedAt == nil ? .unreadable : .needsAppUpdate
-        }
-        if CompanionSnapshotCache.load()?.generatedAt != newest.snapshot.generatedAt {
-            do {
-                try CompanionSnapshotCache.save(newest.payload)
-            } catch {
-                return .unavailable
-            }
-            WidgetCenter.shared.reloadAllTimelines()
-        }
-        if let newestUnsupportedAt, newestUnsupportedAt > newest.snapshot.generatedAt {
-            return .needsAppUpdate
-        }
-        if let newestUnreadableAt, newestUnreadableAt > newest.snapshot.generatedAt {
-            return .unreadable
-        }
-        return .synced
-    }
-
-    private static func clearCache() {
-        guard CompanionSnapshotCache.load() != nil else {
-            return
-        }
-        CompanionSnapshotCache.remove()
-        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private static func status(for error: any Error) -> CompanionSyncStatus {

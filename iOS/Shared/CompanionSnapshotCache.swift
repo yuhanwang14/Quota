@@ -10,21 +10,25 @@ enum CompanionSnapshotCache {
             .appending(path: fileName, directoryHint: .notDirectory)
     }
 
-    static func load() -> CompanionSnapshot? {
-        guard let fileURL, let payload = try? Data(contentsOf: fileURL) else {
+    static func load(for verifiedUser: String?) -> CompanionSnapshot? {
+        guard let fileURL, let data = try? Data(contentsOf: fileURL),
+              let entry = try? PropertyListDecoder().decode(CompanionCacheEntry.self, from: data) else {
             return nil
         }
-        return try? CompanionSnapshotCodec.decode(payload)
+        return entry.snapshot(for: verifiedUser)
     }
 
-    static func save(_ payload: Data) throws {
+    static func save(_ payload: Data, for userHash: String) throws {
         guard let fileURL else {
             throw CocoaError(.fileNoSuchFile)
         }
-        try payload.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        let data = try PropertyListEncoder().encode(CompanionCacheEntry(userHash: userHash, payload: payload))
+        try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        CompanionPreferences.cachedUserHash = userHash
     }
 
     static func remove() {
+        CompanionPreferences.cachedUserHash = nil
         guard let fileURL else {
             return
         }

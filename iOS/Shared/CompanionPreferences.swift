@@ -14,6 +14,11 @@ enum CompanionPreferences {
         set { defaults?.set(newValue, forKey: demoSnapshotKey) }
     }
 
+    static var cachedUserHash: String? {
+        get { defaults?.string(forKey: "cachedUserHash") }
+        set { defaults?.set(newValue, forKey: "cachedUserHash") }
+    }
+
     static var subscribedUserHash: String? {
         get { defaults?.string(forKey: subscribedUserKey) }
         set { defaults?.set(newValue, forKey: subscribedUserKey) }

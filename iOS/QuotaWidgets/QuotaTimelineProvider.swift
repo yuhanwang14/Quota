@@ -36,6 +36,6 @@ struct QuotaTimelineProvider: TimelineProvider {
     }
 
     private static func currentSnapshot(now: Date) -> CompanionSnapshot? {
-        CompanionPreferences.showsDemoSnapshot ? .demo(now: now) : CompanionSnapshotCache.load()
+        CompanionPreferences.showsDemoSnapshot ? .demo(now: now) : CompanionSnapshotCache.load(for: CompanionPreferences.cachedUserHash)
     }
 }
