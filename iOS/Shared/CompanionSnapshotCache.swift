@@ -1,3 +1,4 @@
+#if os(iOS)
 import Foundation
 import QuotaShared
 
@@ -35,3 +36,4 @@ enum CompanionSnapshotCache {
         try? FileManager.default.removeItem(at: fileURL)
     }
 }
+#endif

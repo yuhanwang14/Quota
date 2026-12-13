@@ -6,6 +6,7 @@ import WidgetKit
 @MainActor
 @Observable
 final class CompanionStore {
+    let live = LiveSession()
     let watch = WatchRelay()
     private(set) var cachedSnapshot: CompanionSnapshot?
     private(set) var demoSnapshot = CompanionSnapshot.demo()
@@ -17,7 +18,7 @@ final class CompanionStore {
 
     init() {
         showsDemoSnapshot = LaunchArguments.showsDemoSnapshot || CompanionPreferences.showsDemoSnapshot
-        if showsDemoSnapshot { updateWatch() }
+        if showsDemoSnapshot { updateSurfaces() }
         accountObserver = NotificationCenter.default.addObserver(
             forName: CompanionCloudSync.accountChangedNotification,
             object: nil,
@@ -28,7 +29,7 @@ final class CompanionStore {
                 self.refreshTask?.cancel()
                 self.refreshTask = nil
                 self.clearAccount()
-                self.updateWatch()
+                self.updateSurfaces()
                 self.status = .idle
                 await self.refresh()
             }
@@ -41,9 +42,10 @@ final class CompanionStore {
 
     func setShowsDemoSnapshot(_ isOn: Bool) {
         demoSnapshot = CompanionSnapshot.demo()
+        if isOn != showsDemoSnapshot { live.finish() }
         showsDemoSnapshot = isOn
         CompanionPreferences.showsDemoSnapshot = isOn
-        updateWatch()
+        updateSurfaces()
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -65,7 +67,8 @@ final class CompanionStore {
         return await task.value
     }
 
-    private func updateWatch() {
+    private func updateSurfaces() {
+        live.update(snapshot: snapshot, example: showsDemoSnapshot)
         watch.update(snapshot: snapshot, isExample: showsDemoSnapshot)
     }
 
@@ -75,6 +78,7 @@ final class CompanionStore {
     }
 
     private func clearSnapshot() {
+        if !showsDemoSnapshot { live.finish() }
         cachedSnapshot = nil
         CompanionSnapshotCache.remove()
         WidgetCenter.shared.reloadAllTimelines()
@@ -116,7 +120,7 @@ final class CompanionStore {
                 }
             }
         }
-        updateWatch()
+        updateSurfaces()
         if status.isFailure { return .failed }
         return previous != cachedSnapshot ? .newData : .noData
     }

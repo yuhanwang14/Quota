@@ -10,14 +10,22 @@ struct QuotaWidgetView: View {
     var body: some View {
         if let snapshot = entry.snapshot {
             switch family {
+            case .systemLarge:
+                DashboardWidget(snapshot: snapshot, now: entry.date)
             case .systemMedium:
-                MediumQuotaView(snapshot: snapshot, now: entry.date)
+                if snapshot.groups.isEmpty {
+                    FamilyDashboard(snapshot: snapshot, now: entry.date)
+                } else {
+                    MediumQuotaView(snapshot: snapshot, now: entry.date)
+                }
+            #if os(iOS)
             case .accessoryCircular:
                 CircularQuotaView(snapshot: snapshot, isStale: snapshot.isStale(now: entry.date))
             case .accessoryRectangular:
                 RectangularQuotaView(snapshot: snapshot, isStale: snapshot.isStale(now: entry.date))
             case .accessoryInline:
                 InlineQuotaView(snapshot: snapshot, isStale: snapshot.isStale(now: entry.date))
+            #endif
             default:
                 SmallQuotaView(snapshot: snapshot, now: entry.date)
             }
@@ -157,6 +165,7 @@ struct LowWindowRow: View {
     }
 }
 
+#if os(iOS)
 struct CircularQuotaView: View {
     let snapshot: CompanionSnapshot
     let isStale: Bool
@@ -238,11 +247,14 @@ struct InlineQuotaView: View {
     }
 }
 
+#endif
+
 struct NotSyncedView: View {
     let family: WidgetFamily
 
     var body: some View {
         switch family {
+        #if os(iOS)
         case .accessoryInline:
             Text("Quota 未同步")
         case .accessoryCircular:
@@ -250,6 +262,7 @@ struct NotSyncedView: View {
                 .font(.title2)
         case .accessoryRectangular:
             Label("Quota 未同步", systemImage: "icloud.slash")
+        #endif
         default:
             VStack(spacing: 6) {
                 Image(systemName: "icloud.slash")

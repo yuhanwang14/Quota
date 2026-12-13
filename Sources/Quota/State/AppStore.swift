@@ -91,6 +91,7 @@ final class AppStore {
     @ObservationIgnored
     var isDetailWindowVisibleProvider: (() -> Bool)?
     private var updateController: AppUpdateController!
+    private let desktopWidgets = DesktopWidgetPublisher()
     private var companionSync: CompanionSyncController!
     private let overviewReportCache = OverviewReportCache()
     private let panelOverviewCache = PanelOverviewCache()
@@ -321,6 +322,11 @@ final class AppStore {
         ensurePanelOverviewCurrent(for: .today)
         updateController.start()
         companionSync.start()
+        desktopWidgets.start { [weak self] in
+            guard let self else { return }
+            await coordinator.onUsageRangeSelected(.today)
+            await coordinator.onUsageRangeSelected(.sevenDays)
+        }
 
         snapshotTask = Task { [weak self] in
             guard let self else { return }
@@ -336,6 +342,7 @@ final class AppStore {
 
     func stop() {
         updateController.stop()
+        desktopWidgets.stop()
         companionSync.stop()
         snapshotTask?.cancel()
         snapshotTask = nil
@@ -1153,6 +1160,7 @@ final class AppStore {
         if panelOverviewCache.hasAnyCachedEntry(for: .today) {
             ensurePanelOverviewCurrent(for: .today)
         }
+        desktopWidgets.schedule(snapshot: incoming, preferences: preferences, timeZone: currentTimeZone())
         companionSync.stateDidChange()
     }
 }

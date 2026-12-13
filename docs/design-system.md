@@ -23,3 +23,9 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 ## Verification
 
 Check the small iPhone and a modern iPhone in light and dark appearance, then check an accessibility text size. Verify unknown, low, stale and example readings. On paired simulators, enable and disable example data on the phone and verify that the watch replaces its reading. Check the Mac panel at 360 pt and both display directions. Use synthetic data for screenshots.
+
+## Widgets and Live Activities
+
+The compact widget gives one number visual priority. Medium layouts place the seven-day chart beside the daily figure, or pair account windows with the gauges. The large dashboard uses two separate tap targets for quota and usage. Each stacked bar follows the same Claude, GPT, Gemini and other color order as the main report. Use the Mac calendar for daily labels. A missing reading stays a dash.
+
+The Dynamic Island keeps family order stable around the camera cutout. The expanded and Lock Screen views use the same three compact instruments. The stop control ends the session. Stale content switches from a daily figure to a clock and timestamp. [ADR 0025](adr/0025-widget-and-live-activity.md) covers the data boundary and refresh policy.

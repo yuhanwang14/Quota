@@ -1,0 +1,70 @@
+import Foundation
+
+public enum GlanceDestination: String, Sendable {
+    case quota
+    case usage
+    case week
+
+    public var url: URL {
+        URL(string: "yuhan-quota://\(rawValue)")!
+    }
+
+    public init?(url: URL) {
+        guard let match = [Self.quota, .usage, .week].first(where: { $0.url == url }) else { return nil }
+        self = match
+    }
+}
+
+public extension CompanionSnapshot {
+    func currentDay(at date: Date) -> CompanionUsageSummary? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
+        guard calendar.isDate(usageUpdatedAt ?? generatedAt, inSameDayAs: date),
+              calendar.isDate(generatedAt, inSameDayAs: date) else { return nil }
+        return usage(for: .today)
+    }
+
+    func desktopProjection() -> Self {
+        let reports = usage.filter { $0.range == .today || $0.range == .sevenDays }.map {
+            CompanionUsageSummary(
+                range: $0.range, requests: $0.requests, totalTokens: $0.totalTokens,
+                inputTokens: $0.inputTokens, outputTokens: $0.outputTokens, cacheReadTokens: 0, cacheHitRate: $0.cacheHitRate,
+                estimatedCostUsd: nil, unpricedTokens: 0,
+                daily: $0.daily.suffix(7).map { point in
+                    CompanionDailyPoint(
+                        date: point.date, totalTokens: point.totalTokens, estimatedCostUsd: nil,
+                        claudeTokens: point.claudeTokens, gptTokens: point.gptTokens,
+                        geminiTokens: point.geminiTokens, otherTokens: point.otherTokens
+                    )
+                },
+                models: []
+            )
+        }
+        return Self(
+            generatedAt: generatedAt, timeZoneIdentifier: timeZoneIdentifier,
+            quotaUpdatedAt: quotaUpdatedAt, usageUpdatedAt: usageUpdatedAt,
+            rings: rings, overallAlertLevel: overallAlertLevel, groups: [], usage: reports
+        )
+    }
+}
+
+#if os(macOS)
+public enum DesktopWidgetCache {
+    public static let group = "H757XFW8A9.com.yuhanwang.quota.widgets"
+
+    private static var location: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
+            .appending(path: "Glance-v1.lzfse")
+    }
+
+    public static func read() -> CompanionSnapshot? {
+        guard let location, let data = try? Data(contentsOf: location) else { return nil }
+        return try? CompanionSnapshotCodec.decode(data)
+    }
+
+    public static func write(_ snapshot: CompanionSnapshot) throws {
+        guard let location else { throw CocoaError(.fileNoSuchFile) }
+        try CompanionSnapshotCodec.encode(snapshot.desktopProjection()).write(to: location, options: .atomic)
+    }
+}
+#endif

@@ -4,6 +4,7 @@ import QuotaCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var pendingDestination: GlanceDestination?
     private let store = AppStore()
     private var panelController: PanelController?
     private var statusBarController: StatusBarController?
@@ -38,6 +39,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         registerSystemObservers()
         store.start()
+        if let pendingDestination { navigate(to: pendingDestination) }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let destination = urls.compactMap(GlanceDestination.init(url:)).first {
+            navigate(to: destination)
+        }
+    }
+
+    private func navigate(to destination: GlanceDestination) {
+        guard let panelController else {
+            pendingDestination = destination
+            return
+        }
+        pendingDestination = nil
+        if !store.isPanelVisible { panelController.present() }
+        if destination == .quota {
+            store.selectTab(.quota)
+        } else {
+            store.selectUsageRange(destination == .week ? .sevenDays : .today)
+            store.selectTab(.usage)
+        }
     }
 
     @objc private func openDetailWindow(_ sender: Any?) {

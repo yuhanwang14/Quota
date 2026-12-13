@@ -1,3 +1,4 @@
+#if os(iOS)
 import Foundation
 import QuotaShared
 
@@ -24,3 +25,4 @@ enum CompanionPreferences {
         set { defaults?.set(newValue, forKey: subscribedUserKey) }
     }
 }
+#endif

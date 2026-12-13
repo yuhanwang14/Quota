@@ -49,6 +49,14 @@ Download `Quota-<version>.dmg` from the [latest release](https://github.com/yuha
 
 Launch at login requires the app to be in /Applications and is turned on in settings. ⌘, opens the settings page of the detail window.
 
+## Widgets and controls
+
+On a Mac with the signed widget build or an iPhone, edit widgets and search for **Quota**. Choose **剩余额度** for the three gauges or **用量趋势** for tokens, requests, cache hit rate and the seven-day chart. The large quota widget links to both screens. iPhone also supports circular, rectangular and inline Lock Screen widgets.
+
+Add **用量周期** and **隐藏小组件数据** in Control Center on either device. They switch the usage widget between today and seven days and hide widget readings on this device. On iPhone, **查看用量** opens today's report directly.
+
+For a Live Activity, open **设置 → 实时活动 → 开启** on iPhone after the first sync. Touch and hold the Dynamic Island to expand it, or view it on the Lock Screen. Tap the stop button to end the session. Readings update when the phone syncs. A clock indicates stale data. The widget privacy switch is separate from the Live Activity. See [ADR 0025](docs/adr/0025-widget-and-live-activity.md).
+
 ## iPhone
 
 The Quota iPhone app and its widgets read a summary that the Mac publishes. It covers the menu bar's Claude, GPT and Gemini rings and alert level, each account's windows with reset times, plan badges and stars, and usage for today, 7 days, 30 days and all time with daily totals by model family and the top models.

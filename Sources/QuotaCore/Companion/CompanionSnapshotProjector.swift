@@ -54,13 +54,14 @@ public enum CompanionSnapshotProjector {
         for snapshot: CoordinatorSnapshot,
         preferences: UserPreferences,
         now: Date,
-        timeZone: TimeZone
+        timeZone: TimeZone,
+        ranges: [UsageRange] = UsageRange.allCases
     ) -> [UsageRange: OverviewReport] {
         let ocxActive = isUsageSourceActive(.ocx, in: snapshot, preferences: preferences)
         let codex = isUsageSourceActive(.codex, in: snapshot, preferences: preferences) ? snapshot.codexTokenHistory.value : nil
         let claude = isUsageSourceActive(.claude, in: snapshot, preferences: preferences) ? snapshot.claudeHistory.value : nil
         let agy = isUsageSourceActive(.agy, in: snapshot, preferences: preferences) ? snapshot.agyTokenHistory.value : nil
-        let reports = UsageRange.allCases.map { range in
+        let reports = ranges.map { range in
             let report = OverviewReport.build(
                 ocx: ocxActive ? snapshot.usageState(for: range).value : nil,
                 codex: codex,

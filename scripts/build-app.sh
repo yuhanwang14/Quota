@@ -98,6 +98,17 @@ cp "$ROOT_DIR/Assets/AppIcon.icns" "$RESOURCES_DIR/"
 cp "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$RESOURCES_DIR/"
 if [[ -n "$PROVISIONING_PROFILE" ]]; then
     cp "$PROVISIONING_PROFILE" "$CONTENTS_DIR/embedded.provisionprofile"
+    WIDGET_DIR="$CONTENTS_DIR/PlugIns/QuotaMacWidgets.appex"
+    WIDGET_BUILD="$ROOT_DIR/build/MacWidgets"
+    WIDGET_CONFIG="Release"
+    if [[ "$CONFIG" == "debug" ]]; then WIDGET_CONFIG="Debug"; fi
+    xcodebuild -quiet -project iOS/QuotaPhone.xcodeproj -scheme QuotaMacWidgets \
+        -configuration "$WIDGET_CONFIG" -destination 'generic/platform=macOS' \
+        -derivedDataPath "$WIDGET_BUILD" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+        MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$VERSION" build
+    ditto "$WIDGET_BUILD/Build/Products/$WIDGET_CONFIG/QuotaMacWidgets.appex" "$WIDGET_DIR"
+    codesign --force --options runtime --timestamp --entitlements iOS/Config/QuotaMacWidgets.entitlements \
+        --sign "$SIGN_IDENTITY" "$WIDGET_DIR"
 fi
 
 cat > "$CONTENTS_DIR/Info.plist" << PLIST
@@ -105,6 +116,15 @@ cat > "$CONTENTS_DIR/Info.plist" << PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.yuhanwang.quota.navigation</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>yuhan-quota</string></array>
+        </dict>
+    </array>
     <key>CFBundleDevelopmentRegion</key>
     <string>zh_CN</string>
     <key>CFBundleDisplayName</key>

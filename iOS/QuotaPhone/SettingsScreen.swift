@@ -17,6 +17,8 @@ struct SettingsScreen: View {
                         .padding(.top, QuotaStyle.small)
                     SyncCard(store: store)
                     VStack(spacing: 0) {
+                        LiveSessionRow(store: store)
+                        Divider()
                         if store.watch.state != .absent {
                             LabeledContent {
                                 Text(store.watch.state.title)

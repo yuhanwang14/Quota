@@ -5,6 +5,8 @@ import WidgetKit
 struct QuotaEntry: TimelineEntry {
     let date: Date
     let snapshot: CompanionSnapshot?
+    var hidden = false
+    var weekly = false
 }
 
 struct QuotaTimelineProvider: TimelineProvider {
@@ -19,7 +21,7 @@ struct QuotaTimelineProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (QuotaEntry) -> Void) {
         let now = Date()
         let snapshot = context.isPreview ? CompanionSnapshot.demo(now: now) : Self.currentSnapshot(now: now)
-        completion(QuotaEntry(date: now, snapshot: snapshot))
+        completion(QuotaEntry(date: now, snapshot: snapshot, hidden: !context.isPreview && WidgetOptions.hidden, weekly: !context.isPreview && WidgetOptions.weekly))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<QuotaEntry>) -> Void) {
@@ -31,11 +33,24 @@ struct QuotaTimelineProvider: TimelineProvider {
         if let staleAt = snapshot?.staleAt, staleAt > now {
             entryDates.append(staleAt)
         }
-        let entries = entryDates.sorted().map { QuotaEntry(date: $0, snapshot: snapshot) }
+        if let snapshot {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
+            if let midnight = calendar.dateInterval(of: .day, for: now)?.end,
+               midnight < now.addingTimeInterval(Self.refreshInterval) {
+                entryDates.append(midnight)
+            }
+        }
+        let hidden = WidgetOptions.hidden
+        let entries = Set(entryDates).sorted().map { QuotaEntry(date: $0, snapshot: hidden ? nil : snapshot, hidden: hidden, weekly: WidgetOptions.weekly) }
         completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(Self.refreshInterval))))
     }
 
     private static func currentSnapshot(now: Date) -> CompanionSnapshot? {
+        #if os(macOS)
+        DesktopWidgetCache.read()
+        #else
         CompanionPreferences.showsDemoSnapshot ? .demo(now: now) : CompanionSnapshotCache.load(for: CompanionPreferences.cachedUserHash)
+        #endif
     }
 }

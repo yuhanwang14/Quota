@@ -5,7 +5,7 @@ import SwiftUI
 
 struct UsageScreen: View {
     let store: CompanionStore
-    @State private var range: CompanionUsageRange = .sevenDays
+    @Binding var range: CompanionUsageRange
 
     var body: some View {
         SnapshotScreen(title: "用量", store: store) { snapshot, _ in
