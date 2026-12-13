@@ -74,14 +74,14 @@ The app entitlements set `aps-environment` to `production` to match the App Stor
 
 ## Release workflow
 
-Merge the workflow into the default branch before the first manual run. GitHub Actions cannot dispatch a new workflow that only exists on a feature branch. A merge alone does not upload a build.
+Run **Release iOS** from the default branch in GitHub Actions. Merging a change does not upload a build. Keep **Restrict this build to internal TestFlight testing** selected for team builds. Apple will not accept these builds for external testing or App Store distribution. For a future store submission, make a new build with the restriction cleared.
 
 `.github/workflows/release-ios.yml` runs only when started by hand from the Actions tab. It signs manually because the App Store Connect API key has the Developer role, which cannot create certificates or profiles. The project itself stays on automatic signing for local development.
 
 1. It imports the distribution certificate into a temporary keychain and installs both provisioning profiles. It reads each profile's name from the decoded profile and checks its bundle ID.
 2. It archives the `QuotaPhone` scheme with `CODE_SIGN_STYLE=Manual`. `PROVISIONING_PROFILE_SPECIFIER=$(QUOTA_PROFILE_$(TARGET_NAME))` gives each target its own profile and gives the `QuotaShared` package target none.
 3. It sets the build number to `github.run_number`. The version comes from `MARKETING_VERSION` in the project, currently 1.0.0.
-4. It exports an IPA with `iOS/Config/ExportOptions.plist` after it fills in the profile names.
+4. It exports an IPA with `iOS/Config/ExportOptions.plist` after it fills in the profile names. The export step puts Apple’s system tools first in `PATH` so Xcode uses the same version of `rsync` for both sides of its local copy. A Homebrew build can reject Apple’s `--extended-attributes` flag and stop the export with `Copy failed`.
 5. It uploads the IPA to App Store Connect with `xcrun altool --upload-app`. The build appears in TestFlight once processing finishes.
 
 | Secret | Contents |

@@ -2,6 +2,12 @@ name: Release iOS
 
 on:
   workflow_dispatch:
+    inputs:
+      internal_only:
+        description: Restrict this build to internal TestFlight testing
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: read
@@ -49,7 +55,7 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 
-          if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q '"Apple Distribution'; then
+          if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep '"Apple Distribution' >/dev/null; then
             echo "Error: Apple Distribution identity not found in temporary keychain" >&2
             exit 1
           fi
@@ -100,7 +106,7 @@ jobs:
             DEVELOPMENT_TEAM=H757XFW8A9 \
             CODE_SIGN_IDENTITY="Apple Distribution" \
             OTHER_CODE_SIGN_FLAGS="--keychain ${RUNNER_TEMP}/quota-ios-signing.keychain-db" \
-            'PROVISIONING_PROFILE_SPECIFIER=$(QUOTA_PROFILE_$(TARGET_NAME))' \
+            "PROVISIONING_PROFILE_SPECIFIER=\$(QUOTA_PROFILE_\$(TARGET_NAME))" \
             "QUOTA_PROFILE_QuotaPhone=${APP_PROFILE}" \
             "QUOTA_PROFILE_QuotaWidgets=${WIDGET_PROFILE}" \
             CURRENT_PROJECT_VERSION="${BUILD_NUMBER}"
@@ -109,17 +115,21 @@ jobs:
         env:
           APP_PROFILE: ${{ steps.signing.outputs.app_profile }}
           WIDGET_PROFILE: ${{ steps.signing.outputs.widget_profile }}
+          INTERNAL_ONLY: ${{ inputs.internal_only }}
         run: |
           set -euo pipefail
           EXPORT_OPTIONS="${RUNNER_TEMP}/ExportOptions.plist"
           cp iOS/Config/ExportOptions.plist "$EXPORT_OPTIONS"
-          python3 - "$EXPORT_OPTIONS" "$APP_PROFILE" "$WIDGET_PROFILE" <<'PY'
+          python3 - "$EXPORT_OPTIONS" "$APP_PROFILE" "$WIDGET_PROFILE" "$INTERNAL_ONLY" <<'PY'
           import plistlib
           import sys
 
-          path, app_profile, widget_profile = sys.argv[1:4]
+          path, app_profile, widget_profile, internal_only = sys.argv[1:]
+          if internal_only not in ("true", "false"):
+              raise SystemExit("Expected an explicit TestFlight distribution mode")
           with open(path, "rb") as handle:
               options = plistlib.load(handle)
+          options["testFlightInternalTestingOnly"] = internal_only == "true"
           options["provisioningProfiles"] = {
               "com.yuhanwang.quota.ios": app_profile,
               "com.yuhanwang.quota.ios.widgets": widget_profile,
@@ -127,7 +137,7 @@ jobs:
           with open(path, "wb") as handle:
               plistlib.dump(options, handle)
           PY
-          xcodebuild -exportArchive \
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild -exportArchive \
             -archivePath "${RUNNER_TEMP}/QuotaPhone.xcarchive" \
             -exportOptionsPlist "$EXPORT_OPTIONS" \
             -exportPath "${RUNNER_TEMP}/export"
@@ -140,9 +150,9 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          KEYS_DIR="$HOME/.appstoreconnect/private_keys"
-          mkdir -p "$KEYS_DIR"
-          printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 --decode > "${KEYS_DIR}/AuthKey_${NOTARY_API_KEY_ID}.p8"
+          export API_PRIVATE_KEYS_DIR="${RUNNER_TEMP}/quota-asc-keys"
+          mkdir -p "$API_PRIVATE_KEYS_DIR"
+          printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 --decode > "${API_PRIVATE_KEYS_DIR}/AuthKey_${NOTARY_API_KEY_ID}.p8"
           IPA_PATH="$(find "${RUNNER_TEMP}/export" -maxdepth 1 -name '*.ipa' -print -quit)"
           if [[ -z "$IPA_PATH" ]]; then
             echo "Error: no IPA was exported" >&2
@@ -160,4 +170,4 @@ jobs:
                 "${RUNNER_TEMP}/widget_profile.mobileprovision" \
                 "${RUNNER_TEMP}/app_profile.plist" \
                 "${RUNNER_TEMP}/widget_profile.plist"
-          rm -rf "$HOME/.appstoreconnect/private_keys"
+          rm -f "${RUNNER_TEMP}"/quota-asc-keys/AuthKey_*.p8

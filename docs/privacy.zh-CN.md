@@ -30,4 +30,3 @@ Quota 是面向开发者的工具，不以儿童为对象。
 ## 变更与联系
 
 本政策的变更会发布在这个文件里，并更新生效日期。有问题请到 [GitHub Issues](https://github.com/yuhanwang14/Quota/issues)。
-

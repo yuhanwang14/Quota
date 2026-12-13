@@ -30,4 +30,3 @@ Quota is a developer tool and is not directed at children.
 ## Changes and contact
 
 Changes to this policy are published in this file with a new effective date. Questions go to [GitHub Issues](https://github.com/yuhanwang14/Quota/issues).
-
