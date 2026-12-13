@@ -24,7 +24,7 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Build the iPhone app and widgets for the simulator with zero warnings
+      - name: Build the iPhone app, Apple Watch app and widgets for the simulator with zero warnings
         run: |
           set -o pipefail
           xcodebuild -version

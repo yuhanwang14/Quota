@@ -61,6 +61,10 @@ Accounts appear under the masked email names the panel shows, such as o***e. Whe
 
 To stop syncing, open settings (⌘,) and turn off 自动同步 under 同步到 iPhone. 删除云端数据 turns sync off and deletes this Mac's record from iCloud. Builds from source show 本地构建，无法同步 and never sync. [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md) lists every field that leaves the Mac.
 
+## Apple Watch
+
+Install Quota on a paired Apple Watch running watchOS 26 or later, then open Quota on the iPhone. The watch shows remaining Claude, GPT and Gemini quotas, today's tokens and the age of the reading. Scroll for requests and cache hit rate. The phone sends a compact summary without account names or history. Watch updates can arrive later than phone updates. See the [design system](docs/design-system.md) and [watch sync](docs/adr/0024-apple-watch-summary.md).
+
 ## Data sources
 
 | Source | Quota | Usage |

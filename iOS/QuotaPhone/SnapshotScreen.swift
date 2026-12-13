@@ -1,3 +1,4 @@
+import QuotaDesign
 import QuotaShared
 import SwiftUI
 
@@ -12,10 +13,17 @@ struct SnapshotScreen<Content: View>: View {
                 if let snapshot = store.snapshot {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         VStack(alignment: .leading, spacing: 16) {
-                            FreshnessBanner(store: store, snapshot: snapshot, now: context.date)
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                                Spacer(minLength: 6)
+                                FreshnessBanner(store: store, snapshot: snapshot, now: context.date)
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.top, QuotaStyle.small)
                             content(snapshot, context.date)
                         }
-                        .padding(.horizontal, 16)
+                        .frame(maxWidth: 680)
+                        .padding(.horizontal, QuotaStyle.inset)
                         .padding(.bottom, 24)
                     }
                 } else {
@@ -30,6 +38,7 @@ struct SnapshotScreen<Content: View>: View {
                 ScreenBackground()
             }
             .navigationTitle(title)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 }
@@ -40,24 +49,29 @@ struct ScreenBackground: View {
             Color(.systemGroupedBackground)
             LinearGradient(
                 colors: [
-                    CompanionModelFamily.gpt.color.opacity(0.16),
-                    CompanionModelFamily.gemini.color.opacity(0.08),
+                    Color.blue.opacity(0.105),
+                    Color.indigo.opacity(0.025),
                     .clear
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 420)
+            .frame(height: 380)
         }
         .ignoresSafeArea()
     }
 }
 
 extension View {
-    func cardSurface() -> some View {
-        padding(16)
+    func cardSurface(vertical: CGFloat = QuotaStyle.inset) -> some View {
+        padding(.horizontal, QuotaStyle.inset)
+            .padding(.vertical, vertical)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: QuotaStyle.cardRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: QuotaStyle.cardRadius)
+                    .strokeBorder(Color.primary.opacity(0.045), lineWidth: 0.5)
+            }
     }
 }
 
@@ -92,7 +106,7 @@ struct FreshnessBanner: View {
     var body: some View {
         let message = message
         HStack(spacing: 8) {
-            if store.isSyncing {
+            if store.isSyncing && !store.showsDemoSnapshot {
                 ProgressView()
                     .controlSize(.small)
             } else {
@@ -103,9 +117,8 @@ struct FreshnessBanner: View {
                 .foregroundStyle(message.isWarning ? Color.primary : Color.secondary)
         }
         .font(.subheadline.weight(.medium))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: .capsule)
+        .multilineTextAlignment(.trailing)
+        .accessibilityElement(children: .combine)
     }
 
     private var message: (symbol: String, text: String, isWarning: Bool) {
@@ -140,10 +153,15 @@ struct EmptySnapshotView: View {
             } description: {
                 Text(content.description)
             } actions: {
+                Button("立即同步", systemImage: "arrow.clockwise") {
+                    Task { await store.refresh() }
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(store.isSyncing)
                 Button("查看示例数据") {
                     store.setShowsDemoSnapshot(true)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glass)
             }
         }
     }

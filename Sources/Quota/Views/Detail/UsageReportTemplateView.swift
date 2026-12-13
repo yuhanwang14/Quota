@@ -1,6 +1,7 @@
 import AppKit
 import Charts
 import QuotaCore
+import QuotaDesign
 import SwiftUI
 
 private enum OverviewActivityMode: String, CaseIterable, Identifiable {
@@ -143,7 +144,8 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                 Button(action: onRefresh) {
                     Image(systemName: "arrow.clockwise")
                 }
-                .controlSize(.small)
+                .buttonStyle(.glass)
+                .controlSize(.regular)
                 .hoverCard(refreshHelp)
                 .accessibilityLabel("刷新")
             }
@@ -482,8 +484,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
 
                 HStack(alignment: .bottom, spacing: 4) {
                     Text(value)
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
+                        .font(QuotaStyle.number(.title2))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .layoutPriority(1)
@@ -493,8 +494,8 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                     if points.count >= 2 {
                         SparklineShape(points: points)
                             .stroke(
-                                Color.accentColor.opacity(0.85),
-                                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+                                Color.accentColor.gradient,
+                                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
                             )
                             .frame(width: 44, height: 26)
                     } else {
@@ -532,8 +533,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(valueText)
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
+                        .font(QuotaStyle.number(.title2))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
 

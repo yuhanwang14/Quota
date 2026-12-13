@@ -6,6 +6,7 @@ import WidgetKit
 @MainActor
 @Observable
 final class CompanionStore {
+    let watch = WatchRelay()
     private(set) var cachedSnapshot: CompanionSnapshot?
     private(set) var demoSnapshot = CompanionSnapshot.demo()
     private(set) var showsDemoSnapshot: Bool
@@ -16,6 +17,7 @@ final class CompanionStore {
 
     init() {
         showsDemoSnapshot = LaunchArguments.showsDemoSnapshot || CompanionPreferences.showsDemoSnapshot
+        if showsDemoSnapshot { updateWatch() }
         accountObserver = NotificationCenter.default.addObserver(
             forName: CompanionCloudSync.accountChangedNotification,
             object: nil,
@@ -26,6 +28,7 @@ final class CompanionStore {
                 self.refreshTask?.cancel()
                 self.refreshTask = nil
                 self.clearAccount()
+                self.updateWatch()
                 self.status = .idle
                 await self.refresh()
             }
@@ -40,6 +43,7 @@ final class CompanionStore {
         demoSnapshot = CompanionSnapshot.demo()
         showsDemoSnapshot = isOn
         CompanionPreferences.showsDemoSnapshot = isOn
+        updateWatch()
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -59,6 +63,10 @@ final class CompanionStore {
         }
         refreshTask = task
         return await task.value
+    }
+
+    private func updateWatch() {
+        watch.update(snapshot: snapshot, isExample: showsDemoSnapshot)
     }
 
     private func clearAccount() {
@@ -108,6 +116,7 @@ final class CompanionStore {
                 }
             }
         }
+        updateWatch()
         if status.isFailure { return .failed }
         return previous != cachedSnapshot ? .newData : .noData
     }

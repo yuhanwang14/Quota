@@ -61,6 +61,10 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 
 要停止同步，打开设置（⌘,），在「同步到 iPhone」里关闭「自动同步」。「删除云端数据」会关闭同步，并从 iCloud 删除这台 Mac 的记录。从源码构建的版本显示「本地构建，无法同步」，不会同步。离开 Mac 的全部字段见 [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md)（英文）。
 
+## Apple Watch
+
+在配对的 Apple Watch 上安装 Quota（watchOS 26 或更新版本），再打开 iPhone 上的 Quota。抬腕可看 Claude、GPT 和 Gemini 的剩余额度、今日 Token 和更新时间。向下滚动可看请求数和缓存命中率。手机只传送摘要，不包含账号名或历史明细。手表收到更新可能稍有延迟。详见[设计系统](docs/design-system.md)与[手表同步](docs/adr/0024-apple-watch-summary.md)（英文）。
+
 ## 数据来源
 
 | 来源 | 额度 | 用量 |

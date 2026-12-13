@@ -1,5 +1,6 @@
 import Charts
 import QuotaCore
+import QuotaDesign
 import SwiftUI
 
 private enum AllTrendMode: String, CaseIterable, Identifiable {
@@ -247,16 +248,6 @@ struct UsageTabView: View {
 
         let isPureActual = CostDisplayHelper.isPureActualOverviewSpend(s)
         let costValueText = CostDisplayHelper.panelSummaryCostText(s)
-        let dailyAvgSubtitle: String? = {
-            guard range != .today else { return nil }
-            guard let cost = s.estimatedCostUsd, cost.isFinite, s.activeDays > 0 else {
-                return "日均 —"
-            }
-            let avg = cost / Double(s.activeDays)
-            let formatted = MetricFormatters.formatCostUsd(avg)
-            return isPureActual ? "日均 \(formatted)" : "日均 ~\(formatted)"
-        }()
-
         var costTooltip = CostDisplayHelper.overviewSummaryTooltip(
             summary: s,
             includesOcx: hasOcx,
@@ -268,58 +259,47 @@ struct UsageTabView: View {
             costTooltip += "\n活跃日均（\(s.activeDays) 天）：\(prefix)\(MetricFormatters.formatCostUsd(avg))"
         }
 
-        return HStack(spacing: 8) {
-            metricCard(
-                title: "请求",
-                value: MetricFormatters.formatTokens(Int64(s.requests)),
-                subtitle: range == .today ? nil : "\(s.activeDays) 天活跃",
-                tooltip: reqTooltip
-            )
-
-            metricCard(
-                title: "Token",
-                value: MetricFormatters.formatTokens(s.totalTokens),
-                subtitle: range == .today ? nil : "缓存 \(MetricFormatters.formatPercent(cacheHitRate))",
-                tooltip: tokenTooltip
-            )
-
-            metricCard(
-                title: "API 估算",
-                value: costValueText,
-                subtitle: dailyAvgSubtitle,
-                tooltip: costTooltip
-            )
+        return TonalCard(reduceTransparency: store.reduceTransparency) {
+            VStack(alignment: .leading, spacing: QuotaStyle.small) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(MetricFormatters.formatTokens(s.totalTokens))
+                        .font(QuotaStyle.number(.largeTitle))
+                    Text("Token").font(.headline).foregroundStyle(.secondary)
+                    Spacer()
+                    if range != .today {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("\(s.activeDays) 天活跃")
+                            if s.activeDays > 0, let cost = s.estimatedCostUsd, cost.isFinite {
+                                let value = MetricFormatters.formatCostUsd(cost / Double(s.activeDays))
+                                Text(isPureActual ? "日均 \(value)" : "日均 ~\(value)")
+                            }
+                        }
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .hoverCard(tokenTooltip)
+                HairlineDivider()
+                HStack(spacing: QuotaStyle.small) {
+                    metricCard(title: "请求", value: MetricFormatters.formatTokens(Int64(s.requests)), tooltip: reqTooltip)
+                    metricCard(title: isPureActual ? "实付" : "API 估算", value: costValueText, tooltip: costTooltip)
+                    metricCard(title: "缓存命中", value: MetricFormatters.formatPercent(cacheHitRate), tooltip: tokenTooltip)
+                }
+            }
         }
     }
 
-    private func metricCard(title: String, value: String, subtitle: String?, tooltip: String) -> some View {
-        TonalCard(
-            reduceTransparency: store.reduceTransparency,
-            padding: EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10)
-        ) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-
-                Text(value)
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private func metricCard(title: String, value: String, tooltip: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            Text(value)
+                .font(QuotaStyle.number(.title3))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
         .hoverCard(tooltip)
     }
 

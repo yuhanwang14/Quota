@@ -379,7 +379,7 @@ extension CompanionPlanLevel {
 }
 
 extension CompanionModelFamily {
-    init(_ family: ModelFamily) {
+    public init(_ family: ModelFamily) {
         switch family {
         case .claude: self = .claude
         case .gpt: self = .gpt

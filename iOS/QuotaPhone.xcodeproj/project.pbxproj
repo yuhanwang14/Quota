@@ -5,6 +5,82 @@
 	};
 	objectVersion = 77;
 	objects = {
+		A10000000000000000000043 = {isa = PBXBuildFile; productRef = A10000000000000000000063; };
+		A10000000000000000000063 = {isa = XCSwiftPackageProductDependency; package = A10000000000000000000060; productName = QuotaDesign; };
+		A10000000000000000000044 = {isa = PBXBuildFile; productRef = A10000000000000000000064; };
+		A10000000000000000000064 = {isa = XCSwiftPackageProductDependency; package = A10000000000000000000060; productName = QuotaDesign; };
+		A10000000000000000000045 = {isa = PBXBuildFile; productRef = A10000000000000000000065; };
+		A10000000000000000000065 = {isa = XCSwiftPackageProductDependency; package = A10000000000000000000060; productName = QuotaDesign; };
+		A10000000000000000000046 = {isa = PBXBuildFile; productRef = A10000000000000000000066; };
+		A10000000000000000000066 = {isa = XCSwiftPackageProductDependency; package = A10000000000000000000060; productName = QuotaShared; };
+		A10000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuotaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000014 = {isa = PBXFileSystemSynchronizedRootGroup; path = QuotaWatch; sourceTree = "<group>"; };
+		A10000000000000000000047 = {isa = PBXBuildFile; fileRef = A10000000000000000000006; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000052 = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001; proxyType = 1; remoteGlobalIDString = A10000000000000000000022; remoteInfo = QuotaWatch; };
+		A10000000000000000000053 = {isa = PBXTargetDependency; target = A10000000000000000000022; targetProxy = A10000000000000000000052; };
+		A10000000000000000000048 = {isa = PBXCopyFilesBuildPhase;
+            buildActionMask = 2147483647;
+            dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+            dstSubfolderSpec = 16;
+            files = (A10000000000000000000047, );
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000037 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000038 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000045, A10000000000000000000046, ); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000039 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000022 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000073;
+			buildPhases = (A10000000000000000000037, A10000000000000000000038, A10000000000000000000039, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (A10000000000000000000014, );
+			name = QuotaWatch;
+			packageProductDependencies = (A10000000000000000000065, A10000000000000000000066, );
+			productName = QuotaWatch;
+			productReference = A10000000000000000000006;
+			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000000073 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000086, A10000000000000000000087, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000086 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Quota;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.yuhanwang.quota.ios;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yuhanwang.quota.ios.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000000087 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Quota;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.yuhanwang.quota.ios;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yuhanwang.quota.ios.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 		A10000000000000000000040 = {isa = PBXBuildFile; fileRef = A10000000000000000000005; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A10000000000000000000041 = {isa = PBXBuildFile; productRef = A10000000000000000000061; };
 		A10000000000000000000042 = {isa = PBXBuildFile; productRef = A10000000000000000000062; };
@@ -53,6 +129,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000041,
+				A10000000000000000000043,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -61,6 +138,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000042,
+				A10000000000000000000044,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -71,6 +149,7 @@
 				A10000000000000000000011,
 				A10000000000000000000012,
 				A10000000000000000000013,
+				A10000000000000000000014,
 				A10000000000000000000003,
 			);
 			sourceTree = "<group>";
@@ -80,6 +159,7 @@
 			children = (
 				A10000000000000000000004,
 				A10000000000000000000005,
+				A10000000000000000000006,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -92,11 +172,13 @@
 				A10000000000000000000031,
 				A10000000000000000000032,
 				A10000000000000000000033,
+				A10000000000000000000048,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				A10000000000000000000051,
+				A10000000000000000000053,
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000010,
@@ -105,6 +187,7 @@
 			name = QuotaPhone;
 			packageProductDependencies = (
 				A10000000000000000000061,
+				A10000000000000000000063,
 			);
 			productName = QuotaPhone;
 			productReference = A10000000000000000000004;
@@ -129,6 +212,7 @@
 			name = QuotaWidgets;
 			packageProductDependencies = (
 				A10000000000000000000062,
+				A10000000000000000000064,
 			);
 			productName = QuotaWidgets;
 			productReference = A10000000000000000000005;
@@ -168,6 +252,7 @@
 			targets = (
 				A10000000000000000000020,
 				A10000000000000000000021,
+				A10000000000000000000022,
 			);
 		};
 		A10000000000000000000032 = {

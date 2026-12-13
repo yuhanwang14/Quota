@@ -1,0 +1,25 @@
+# Quota design system
+
+The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric formatters in QuotaShared. The layout adapts to the device. Keep native navigation, selection and accessibility behaviour.
+
+## Visual language
+
+| Role | SwiftUI source | Application |
+| --- | --- | --- |
+| Family | CompanionModelFamily | Claude orange, GPT blue, Gemini purple. Pair hue with a name. Keep this order across devices. |
+| Availability | CompanionAlertLevel | Use the source alert level, a symbol and a visible number. A missing reading is an em dash. |
+| Instrument | QuotaDial, QuotaInstrument | A 270° arc echoes the app icon. Use 32 ticks at 76 pt or above, 20 ticks at 50–75 pt, and a continuous arc below 50 pt. |
+| Figures | QuotaStyle.number | Rounded monospaced digits. Token totals take priority over request counts, prices and cache hit rates. |
+| Spacing | QuotaStyle | 8 pt between related items, 12 pt within groups, 16 pt content inset. Continuous 16 pt compact and 24 pt regular corners. |
+| Surfaces | TonalCard, cardSurface | Use tonal surfaces for data. Reserve glass for navigation and controls. Retain the system appearance in both colour schemes. |
+| Motion | QuotaStyle.transition | Smooth 240 ms value and disclosure transitions. Honour Reduce Motion. Give selection feedback on explicit changes. |
+
+## Platform behaviour
+
+- Mac uses the menu bar's weighted fractions and selected direction. Keep provider groups, reset times, threshold ticks and hover details in the panel. The wider report uses the same surfaces and numeric hierarchy.
+- iPhone shows three equal instruments. At XXL and above use labelled rows. Keep provider accounts expanded on entry. Use native segmented filters for time ranges and keep sync state adjacent to its action.
+- Apple Watch uses a dark canvas, three aligned readings, today's token count and freshness. Scrolling reveals request and cache metrics. See [ADR 0024](adr/0024-apple-watch-summary.md).
+
+## Verification
+
+Check the small iPhone and a modern iPhone in light and dark appearance, then check an accessibility text size. Verify unknown, low, stale and example readings. On paired simulators, enable and disable example data on the phone and verify that the watch replaces its reading. Check the Mac panel at 360 pt and both display directions. Use synthetic data for screenshots.

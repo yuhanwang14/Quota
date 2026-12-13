@@ -1,5 +1,6 @@
 import Charts
 import QuotaCore
+import QuotaDesign
 import SwiftUI
 
 struct DetailPageScaffold<HeaderAccessory: View, Content: View>: View {
@@ -22,11 +23,11 @@ struct DetailPageScaffold<HeaderAccessory: View, Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: QuotaStyle.inset) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 22, weight: .bold))
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(.system(size: 12))
@@ -52,17 +53,9 @@ struct DetailCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        content
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(PanelMetrics.cardFillOpacity(reduceTransparency: reduceTransparency)))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-            )
+        TonalCard(reduceTransparency: reduceTransparency, padding: EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14)) {
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

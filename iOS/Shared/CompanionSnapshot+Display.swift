@@ -1,4 +1,5 @@
 import Foundation
+import QuotaDesign
 import QuotaShared
 
 struct RankedWindow: Identifiable {

@@ -5,9 +5,11 @@ let package = Package(
     name: "Quota",
     platforms: [
         .macOS(.v26),
-        .iOS(.v26)
+        .iOS(.v26),
+        .watchOS(.v26)
     ],
     products: [
+        .library(name: "QuotaDesign", targets: ["QuotaDesign"]),
         .library(
             name: "QuotaShared",
             targets: ["QuotaShared"]
@@ -22,6 +24,7 @@ let package = Package(
         )
     ],
     targets: [
+        .target(name: "QuotaDesign", dependencies: ["QuotaShared"]),
         .target(
             name: "QuotaShared",
             path: "Sources/QuotaShared"
@@ -36,7 +39,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Quota",
-            dependencies: ["QuotaCore"],
+            dependencies: ["QuotaCore", "QuotaDesign"],
             path: "Sources/Quota"
         ),
         .testTarget(

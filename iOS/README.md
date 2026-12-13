@@ -1,4 +1,4 @@
-# Quota for iPhone
+# Quota for iPhone and Apple Watch
 
 The iPhone app and its widgets show the snapshot that Quota for Mac publishes to the user's CloudKit private database. They never read local data sources, and they never write CloudKit records. The only CloudKit write is the database subscription for silent pushes.
 
@@ -6,13 +6,14 @@ The iPhone app and its widgets show the snapshot that Quota for Mac publishes to
 
 | Path | Contents |
 | --- | --- |
-| `iOS/QuotaPhone.xcodeproj` | Hand-written project in format 77. Source folders are synchronized groups, so a new file joins its target without project edits. The shared schemes are `QuotaPhone` and `QuotaWidgets`. |
+| `iOS/QuotaPhone.xcodeproj` | Hand-written project in format 77. Source folders are synchronized groups, so a new file joins its target without project edits. Shared schemes cover the app, widgets and watch. |
 | `iOS/QuotaPhone/` | App target `com.yuhanwang.quota.ios`. `CompanionCloudSync.swift` is the only file that imports CloudKit. |
 | `iOS/QuotaWidgets/` | WidgetKit extension `com.yuhanwang.quota.ios.widgets`. It reads only the App Group cache. |
 | `iOS/Shared/` | Code compiled into both targets. It holds the App Group cache, preferences, family colours, rings and bars. |
+| `iOS/QuotaWatch/` | Paired watchOS 26 app embedded by QuotaPhone. Open the QuotaWatch scheme to run it on a paired simulator. See [ADR 0024](../docs/adr/0024-apple-watch-summary.md). |
 | `iOS/Config/` | Info.plist files, entitlements and `ExportOptions.plist`. This folder belongs to no target. |
 
-Both targets link the `QuotaShared` product of the Swift package at the repository root. The project targets iOS 26.0 in Swift 6 language mode.
+All three targets link the QuotaShared and [QuotaDesign](../docs/design-system.md) products of the Swift package at the repository root. The project targets iOS 26.0 in Swift 6 language mode.
 
 ## Data flow
 
@@ -67,7 +68,8 @@ In Xcode, open `iOS/QuotaPhone.xcodeproj` and run the `QuotaPhone` scheme. The p
 - App Group `group.com.yuhanwang.quota` assigned to both App IDs.
 - Push Notifications enabled on the app ID. CloudKit sends the silent pushes, so no APNs key or certificate is needed.
 - The `MacSnapshot` record type deployed from the Development to the Production CloudKit environment. TestFlight and App Store builds read Production.
-- An Apple Distribution certificate and an App Store provisioning profile for each of the two App IDs.
+- Watch App ID `com.yuhanwang.quota.ios.watchkitapp` with no App Group or CloudKit entitlement.
+- An Apple Distribution certificate and an App Store provisioning profile for each of the three App IDs.
 - An App Store Connect app record for `com.yuhanwang.quota.ios` with Simplified Chinese as the primary language. Exclude China mainland from availability.
 
 The app entitlements set `aps-environment` to `production` to match the App Store profiles. `ITSAppUsesNonExemptEncryption` is `NO`, so uploads skip the export compliance question.
@@ -78,7 +80,7 @@ Run **Release iOS** from the default branch in GitHub Actions. Merging a change 
 
 `.github/workflows/release-ios.yml` runs only when started by hand from the Actions tab. It signs manually because the App Store Connect API key has the Developer role, which cannot create certificates or profiles. The project itself stays on automatic signing for local development.
 
-1. It imports the distribution certificate into a temporary keychain and installs both provisioning profiles. It reads each profile's name from the decoded profile and checks its bundle ID.
+1. It imports the distribution certificate into a temporary keychain and installs all three provisioning profiles. It reads each profile's name from the decoded profile and checks its bundle ID.
 2. It archives the `QuotaPhone` scheme with `CODE_SIGN_STYLE=Manual`. `PROVISIONING_PROFILE_SPECIFIER=$(QUOTA_PROFILE_$(TARGET_NAME))` gives each target its own profile and gives the `QuotaShared` package target none.
 3. It sets the build number to `github.run_number`. The version comes from `MARKETING_VERSION` in the project, currently 1.0.0.
 4. It exports an IPA with `iOS/Config/ExportOptions.plist` after it fills in the profile names. The export step puts Apple’s system tools first in `PATH` so Xcode uses the same version of `rsync` for both sides of its local copy. A Homebrew build can reject Apple’s `--extended-attributes` flag and stop the export with `Copy failed`.
@@ -89,6 +91,7 @@ Run **Release iOS** from the default branch in GitHub Actions. Merging a change 
 | `IOS_DISTRIBUTION_P12_BASE64` | Base64 of the Apple Distribution certificate and private key exported as .p12 |
 | `IOS_DISTRIBUTION_P12_PASSWORD` | Password of that .p12 |
 | `IOS_APP_PROFILE_BASE64` | Base64 of the App Store profile for `com.yuhanwang.quota.ios` |
+| `IOS_WATCH_PROFILE_BASE64` | App Store profile for the paired watch target, encoded as Base64 |
 | `IOS_WIDGET_PROFILE_BASE64` | Base64 of the App Store profile for `com.yuhanwang.quota.ios.widgets` |
 | `NOTARY_API_KEY_P8_BASE64` | Existing secret. Base64 of the App Store Connect API key (.p8) |
 | `NOTARY_API_KEY_ID` | Existing secret. Key ID of that API key |
@@ -98,4 +101,4 @@ Encode a file for a secret with `base64 -i <file> | pbcopy`.
 
 ## Privacy
 
-Both privacy manifests declare UserDefaults access with reason `1C8F.1` for the App Group defaults. They declare no tracking and no collected data. The snapshot stays in the user's own private database and the App Group container.
+The iPhone and widget privacy manifests declare UserDefaults access with reason `1C8F.1` for the App Group defaults. They declare no tracking and no collected data. The phone forwards only the fields listed in [ADR 0024](../docs/adr/0024-apple-watch-summary.md) to the paired watch. The watch declares no collected data or tracking.

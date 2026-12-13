@@ -1,3 +1,4 @@
+import QuotaDesign
 import QuotaShared
 import SwiftUI
 
@@ -6,7 +7,7 @@ struct QuotaScreen: View {
 
     var body: some View {
         SnapshotScreen(title: "额度", store: store) { snapshot, now in
-            FamilyRingsCard(snapshot: snapshot)
+            FamilyRingsCard(snapshot: snapshot, now: now)
             ForEach(snapshot.groups.filter { !$0.accounts.isEmpty }, id: \.group) { group in
                 AccountGroupSection(group: group, now: now)
             }
@@ -16,81 +17,104 @@ struct QuotaScreen: View {
 
 private struct FamilyRingsCard: View {
     let snapshot: CompanionSnapshot
-    @ScaledMetric(relativeTo: .title3) private var ringDiameter: CGFloat = 88
+    let now: Date
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
-                FamilyRingView(family: family, ring: snapshot.ring(for: family), diameter: min(ringDiameter, 108))
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
-    }
-}
-
-private struct FamilyRingView: View {
-    let family: CompanionModelFamily
-    let ring: CompanionRing?
-    let diameter: CGFloat
-
-    var body: some View {
-        let percent = MetricFormatters.formatPercent(ring?.remainingFraction)
-        let alertColor = ring?.alertLevel.color
-        VStack(spacing: 10) {
-            ZStack {
-                QuotaRing(fraction: ring?.remainingFraction, tint: family.color, lineWidth: diameter * 0.11)
-                Text(percent)
-                    .font(.title3.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(alertColor ?? .primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .padding(diameter * 0.18)
-            }
-            .frame(width: diameter, height: diameter)
-            HStack(spacing: 4) {
-                if let symbol = ring?.alertLevel.symbolName {
-                    Image(systemName: symbol)
-                        .foregroundStyle(alertColor ?? .secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("剩余额度").font(.headline)
+                Spacer()
+                if let date = snapshot.quotaUpdatedAt {
+                    let stale = now.timeIntervalSince(date) >= CompanionSnapshot.staleAge
+                    Label {
+                        if stale {
+                            Text(MetricFormatters.formatRelativeAge(since: date, now: now))
+                        } else {
+                            Text(date, format: .dateTime.hour().minute())
+                        }
+                    } icon: {
+                        Image(systemName: stale ? "clock.badge.exclamationmark" : "clock")
+                    }
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(stale ? Color.orange : .secondary)
                 }
-                Text(family.displayName)
-                    .foregroundStyle(.secondary)
             }
-            .font(.subheadline.weight(.medium))
-            .lineLimit(1)
+            if size >= .xxLarge {
+                ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
+                    let ring = snapshot.ring(for: family)
+                    HStack {
+                        QuotaDial(fraction: ring?.remainingFraction, tint: family.color)
+                            .frame(width: 36, height: 36)
+                        Text(family.displayName)
+                        Spacer(minLength: 2)
+                        if let symbol = ring?.alertLevel.symbolName {
+                            Image(systemName: symbol).foregroundStyle(ring?.alertLevel.color ?? .secondary)
+                        }
+                        Text(MetricFormatters.formatPercent(ring?.remainingFraction))
+                            .font(QuotaStyle.number(.headline))
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } else {
+                HStack(spacing: 12) {
+                    ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
+                        let ring = snapshot.ring(for: family)
+                        QuotaInstrument(family: family, fraction: ring?.remainingFraction, alert: ring?.alertLevel ?? .none)
+                            .frame(maxWidth: 120)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(family.displayName) 剩余 \(percent)")
+        .cardSurface(vertical: 20)
     }
 }
 
 private struct AccountGroupSection: View {
     let group: CompanionAccountGroup
     let now: Date
+    @State private var expanded = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(group.group.displayName, systemImage: group.group.symbolName)
-                .font(.headline)
-                .padding(.horizontal, 4)
-                .padding(.top, 8)
-            VStack(spacing: 0) {
-                ForEach(Array(group.accounts.enumerated()), id: \.element.id) { index, account in
-                    if index > 0 {
-                        Divider()
+        VStack(spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : QuotaStyle.transition) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: group.group.symbolName)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 30, height: 30)
+                        .foregroundStyle(group.group.family.color)
+                        .background(group.group.family.color.opacity(0.12), in: .circle)
+                    Text(group.group.displayName).font(.headline)
+                    Text(group.accounts.count.formatted())
+                        .font(QuotaStyle.number(.subheadline))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    if !expanded, let symbol = group.accounts.flatMap(\.windows).map(\.alertLevel).max()?.symbolName {
+                        Image(systemName: symbol).foregroundStyle(.orange)
                     }
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 0 : -90))
+                }
+                .padding(.vertical, 13)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "已展开" : "已收起")
+            .sensoryFeedback(.selection, trigger: expanded)
+            if expanded {
+                ForEach(group.accounts) { account in
+                    Divider()
                     AccountRow(account: account, tint: group.group.family.color, now: now)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
         }
+        .cardSurface(vertical: 2)
     }
 }
 
@@ -112,31 +136,16 @@ private struct AccountRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                if account.isStarred {
-                    Image(systemName: "star.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel("已关注")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    identity
+                    Spacer(minLength: 2)
+                    tags
                 }
-                Text(account.name)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                if let planTitle = account.planTitle {
-                    PlanBadge(title: planTitle, level: account.planLevel)
+                VStack(alignment: .leading, spacing: 6) {
+                    identity
+                    tags
                 }
-                ForEach([account.slotTag, account.poolLabel].compactMap { $0 }, id: \.self) { tag in
-                    Text(tag)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.primary.opacity(0.06)))
-                }
-                Spacer(minLength: 4)
-                StatusTag(status: account.status)
             }
             if account.windows.isEmpty {
                 Text("暂无额度数据")
@@ -148,6 +157,27 @@ private struct AccountRow: View {
             }
         }
         .padding(.vertical, 14)
+    }
+
+    private var identity: some View {
+        HStack(spacing: 6) {
+            if account.isStarred {
+                Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange).accessibilityLabel("已关注")
+            }
+            Text(account.name).font(.body.weight(.semibold))
+            StatusTag(status: account.status)
+        }
+    }
+
+    private var tags: some View {
+        HStack(spacing: 6) {
+            ForEach(Array([account.slotTag, account.poolLabel].compactMap { $0 }.enumerated()), id: \.offset) { _, tag in
+                Text(tag).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
+            if let title = account.planTitle {
+                PlanBadge(title: title, level: account.planLevel)
+            }
+        }
     }
 }
 
@@ -217,11 +247,12 @@ private struct WindowRow: View {
     let window: CompanionWindow
     let tint: Color
     let now: Date
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         let alertColor = window.alertLevel.color
-        HStack(spacing: 10) {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
             Text(window.label)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -235,15 +266,14 @@ private struct WindowRow: View {
                     .background(Capsule().fill(Color.primary.opacity(0.08)))
                 Spacer(minLength: 0)
             } else {
-                QuotaBar(fraction: window.remainingFraction, tint: alertColor ?? tint)
-                if differentiateWithoutColor, let symbol = window.alertLevel.symbolName {
+                QuotaBar(fraction: window.remainingFraction, tint: tint, height: 7)
+                if let symbol = window.alertLevel.symbolName {
                     Image(systemName: symbol)
                         .font(.caption)
                         .foregroundStyle(alertColor ?? .secondary)
                 }
                 Text(MetricFormatters.formatPercent(window.remainingFraction))
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
+                    .font(QuotaStyle.number(.subheadline))
                     .foregroundStyle(alertColor ?? .primary)
                     .frame(minWidth: 44, alignment: .trailing)
             }

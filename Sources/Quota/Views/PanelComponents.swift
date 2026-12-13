@@ -1,14 +1,15 @@
 import AppKit
 import QuotaCore
+import QuotaDesign
 import SwiftUI
 
 enum PanelMetrics {
     static let panelWidth: CGFloat = 360
     static let outerCornerRadius: CGFloat = 20
-    static let cardCornerRadius: CGFloat = 12
+    static let cardCornerRadius = QuotaStyle.compactRadius
     static let outerPadding: CGFloat = 14
     static let groupSpacing: CGFloat = 14
-    static let rowSpacing: CGFloat = 8
+    static let rowSpacing = QuotaStyle.small
     static let labelBarSpacing: CGFloat = 6
     static let footerHeight: CGFloat = 36
     static let thresholdEpsilon: Double = 1e-9
@@ -88,6 +89,7 @@ struct QuotaProgressBar: View {
     let reduceTransparency: Bool
     let differentiateWithoutColor: Bool
     var height: CGFloat = 6
+    var brand: Color = .accentColor
 
     var body: some View {
         let displayFrac = min(max(metric.displayFraction(for: direction) ?? 0, 0), 1)
@@ -126,7 +128,7 @@ struct QuotaProgressBar: View {
 
     private func resolvedBarColor() -> Color {
         guard let remaining = metric.remainingFraction else {
-            return .accentColor
+            return brand
         }
         if remaining <= 0.05 + PanelMetrics.thresholdEpsilon {
             return .red
@@ -134,7 +136,7 @@ struct QuotaProgressBar: View {
         if remaining <= 0.20 + PanelMetrics.thresholdEpsilon {
             return .orange
         }
-        return .accentColor
+        return brand
     }
 }
 
@@ -207,12 +209,7 @@ struct SourceInlineBanner: View {
 
 enum ModelFamilyStyle {
     static func color(for family: ModelFamily) -> Color {
-        switch family {
-        case .claude: return .orange
-        case .gpt: return .blue
-        case .gemini: return .purple
-        case .other: return .secondary
-        }
+        CompanionModelFamily(family).color
     }
 }
 

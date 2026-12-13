@@ -1,3 +1,4 @@
+import QuotaDesign
 import QuotaShared
 import SwiftUI
 import WidgetKit

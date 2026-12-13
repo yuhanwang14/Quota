@@ -1,4 +1,5 @@
 import QuotaCore
+import QuotaDesign
 import SwiftUI
 
 struct QuotaTabView: View {
@@ -40,7 +41,13 @@ struct QuotaTabView: View {
             if bothEmpty {
                 emptyOrLoadingCard(ocxState: ocxState, agyState: mergedAgyState)
             } else {
-                todaySummaryStrip(now: now)
+                VStack(spacing: QuotaStyle.small) {
+                    let fractions = store.menuBarContent().providerFractions
+                    if !fractions.isEmpty {
+                        PanelDials(fractions: fractions, direction: store.preferences.displayDirection)
+                    }
+                    todaySummaryStrip(now: now)
+                }
                 providerGroups(ocxState: ocxState, agyState: agyState, now: now)
             }
         }
@@ -225,9 +232,12 @@ struct QuotaTabView: View {
                                 let reqText = MetricFormatters.formatTokens(Int64(report.summary.requests))
                                 let tokText = MetricFormatters.formatTokens(report.summary.totalTokens)
                                 let costText = CostDisplayHelper.panelSummaryCostText(report.summary)
-                                Text("\(reqText) 次 · \(tokText) · API 估算 \(costText)")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .monospacedDigit()
+                                Text("\(tokText) Token")
+                                    .font(QuotaStyle.number(.headline))
+                                Spacer(minLength: 0)
+                                Text("\(reqText) 次 · \(costText)")
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                             } else if isComputing || ocxState.isRefreshing || agyState.isRefreshing {
@@ -1032,7 +1042,8 @@ private struct QuotaWindowRowView: View {
                 direction: direction,
                 autoSwitchUsedThreshold: account.autoSwitchUsedThreshold,
                 reduceTransparency: reduceTransparency,
-                differentiateWithoutColor: differentiateWithoutColor
+                differentiateWithoutColor: differentiateWithoutColor,
+                brand: CompanionSnapshotProjector.ringGroups.first { $0.group == account.provider.visualGroup }?.family.color ?? .accentColor
             )
 
             StatusAlertSymbol(

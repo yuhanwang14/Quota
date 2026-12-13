@@ -1,4 +1,5 @@
 import Charts
+import QuotaDesign
 import QuotaShared
 import SwiftUI
 
@@ -14,9 +15,10 @@ struct UsageScreen: View {
                 }
             }
             .pickerStyle(.segmented)
+            .sensoryFeedback(.selection, trigger: range)
             if let summary = snapshot.usage(for: range) {
-                UsageMetricsGrid(summary: summary)
-                FamilyUsageCard(
+                UsageSummaryCard(
+                    summary: summary,
                     range: range,
                     activity: CompanionActivity(
                         points: summary.daily,
@@ -55,38 +57,46 @@ private enum UsageText {
     }
 }
 
-private struct UsageMetricsGrid: View {
+private struct UsageSummaryCard: View {
     let summary: CompanionUsageSummary
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let range: CompanionUsageRange
+    let activity: CompanionActivity
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let columnCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columnCount), spacing: 12) {
-            MetricCard(title: "请求", symbol: "arrow.up.arrow.down", value: MetricFormatters.formatTokensExact(Int64(summary.requests)))
-            MetricCard(title: "Token", symbol: "square.stack.3d.up", value: MetricFormatters.formatTokens(summary.totalTokens))
-            MetricCard(title: "API 估算", symbol: "dollarsign.circle", value: UsageText.estimatedCost(summary.estimatedCostUsd))
-            MetricCard(title: "缓存命中", symbol: "bolt.circle", value: MetricFormatters.formatPercent(summary.cacheHitRate))
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(MetricFormatters.formatTokens(summary.totalTokens))
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : QuotaStyle.transition, value: summary.totalTokens)
+                Text("Token").font(.headline).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .accessibilityElement(children: .combine)
+            FamilyUsageCard(range: range, activity: activity)
+            Divider()
+            let layout = size >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 6))
+            layout {
+                metric("请求", MetricFormatters.formatTokensExact(Int64(summary.requests)))
+                metric("API 估算", UsageText.estimatedCost(summary.estimatedCostUsd))
+                metric("缓存命中", MetricFormatters.formatPercent(summary.cacheHitRate))
+            }
         }
+        .cardSurface(vertical: 20)
     }
-}
 
-private struct MetricCard: View {
-    let title: String
-    let symbol: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.title2.weight(.semibold))
-                .monospacedDigit()
+    private func metric(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            Text(text)
+                .font(QuotaStyle.number(.headline))
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.65)
         }
-        .cardSurface()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -134,7 +144,6 @@ private struct FamilyUsageCard: View {
                 }
                 FamilyLegend(totals: totals)
             }
-            .cardSurface()
         }
     }
 }
@@ -235,6 +244,7 @@ private struct DailyUsageChart: View {
                             y: .value("Token", Double(tokens))
                         )
                         .foregroundStyle(by: .value("模型", family.displayName))
+                        .cornerRadius(3)
                     }
                 }
                 if let average = bucket.average {
@@ -290,7 +300,7 @@ private struct DailyUsageChart: View {
         }
         .environment(\.timeZone, .gmt)
         .environment(\.calendar, CompanionActivity.calendar)
-        .frame(height: 220)
+        .frame(height: 178)
     }
 }
 
@@ -315,7 +325,7 @@ private struct FamilyLegend: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 items
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -330,14 +340,17 @@ private struct FamilyLegend: View {
                 Circle()
                     .fill(total.family.color)
                     .frame(width: 8, height: 8)
-                Text(total.family.displayName)
-                    .foregroundStyle(.secondary)
-                Text(MetricFormatters.formatTokens(total.tokens))
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(total.family.displayName)
+                        .foregroundStyle(.secondary)
+                    Text(MetricFormatters.formatTokens(total.tokens))
+                        .font(QuotaStyle.number(.subheadline))
+                }
             }
-            .font(.subheadline)
+            .font(.caption)
             .fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -352,49 +365,47 @@ private struct ModelUsageSection: View {
                 .padding(.horizontal, 4)
                 .padding(.top, 8)
             VStack(spacing: 0) {
-                ForEach(Array(models.sorted { $0.totalTokens > $1.totalTokens }.enumerated()), id: \.offset) { index, model in
+                let sorted = models.sorted { $0.totalTokens > $1.totalTokens }
+                ForEach(Array(sorted.enumerated()), id: \.offset) { index, model in
                     if index > 0 {
                         Divider()
                     }
-                    ModelUsageRow(model: model)
+                    ModelUsageRow(model: model, maximum: sorted.first?.totalTokens ?? 0)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+            .cardSurface(vertical: 4)
         }
     }
 }
 
 private struct ModelUsageRow: View {
     let model: CompanionModelRow
+    let maximum: Int64
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(model.family.color)
-                .frame(width: 10, height: 10)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.displayName)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
-                Text("\(MetricFormatters.formatTokensExact(Int64(model.requests))) 次请求")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        VStack(spacing: 10) {
+            layout {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.displayName).font(.body.weight(.medium))
+                    Text("\(MetricFormatters.formatTokensExact(Int64(model.requests))) 次请求")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if !size.isAccessibilitySize { Spacer(minLength: 4) }
+                VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
+                    Text(MetricFormatters.formatTokens(model.totalTokens))
+                        .font(QuotaStyle.number(.body))
+                    Text(UsageText.estimatedCost(model.estimatedCostUsd))
+                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                }
             }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(MetricFormatters.formatTokens(model.totalTokens))
-                    .font(.body.weight(.semibold))
-                    .monospacedDigit()
-                Text(UsageText.estimatedCost(model.estimatedCostUsd))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if maximum > 0 {
+                QuotaBar(fraction: Double(model.totalTokens) / Double(maximum), tint: model.family.color, height: 4)
             }
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 14)
         .accessibilityElement(children: .combine)
     }
 }

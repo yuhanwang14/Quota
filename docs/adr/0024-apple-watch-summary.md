@@ -1,0 +1,19 @@
+# ADR-0024: Paired Apple Watch summary
+
+## Status
+
+Accepted (2026-12-13)
+
+## Context
+
+A watch needs a quick reading even when the paired iPhone is in a pocket. Syncing the full Mac record would copy account labels and history onto another device.
+
+## Decision
+
+The iPhone projects its displayed snapshot into a versioned WatchConnectivity application context. It contains family gauges with alert levels, today's token and request counts, cache hit rate, the Mac time zone, freshness dates and the example flag. A missing snapshot produces an explicit empty payload. Example readings always carry a separate label. The watch uses the last received context and keeps no separate local database.
+
+An active session publishes on refresh, account change, example toggle and watch installation. The watch rereads its context on activation, delivery and foregrounding. It uses the Mac's time zone to retire the Today label after midnight. An expired reading keeps its numeric contrast and shows a clock warning.
+
+## Consequences
+
+The watch depends on the paired iPhone. Delivery and removal are asynchronous. The paired watch can show its last reading until the system delivers a replacement. Sending a context does not confirm receipt. There are no new CloudKit permissions or additional service credentials on the watch.
