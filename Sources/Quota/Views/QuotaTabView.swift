@@ -64,7 +64,10 @@ struct QuotaTabView: View {
         agyState: SourceFetchState<[QuotaAccount]>,
         now: Date
     ) -> some View {
-        if let err = ocxState.lastError, let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
+        if let err = ocxState.lastError,
+           let fetchedAt = ocxState.fetchedAt,
+           ocxState.value != nil,
+           ocxState.isPastStaleLimit(now: now) {
             let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
             SourceInlineBanner(
                 message: "ocx \(err.shortChineseDescription) · \(age)",
@@ -82,7 +85,10 @@ struct QuotaTabView: View {
             )
         }
 
-        if let agyStateError = agyState.lastError, let fetchedAt = agyState.fetchedAt, agyState.value != nil {
+        if let agyStateError = agyState.lastError,
+           let fetchedAt = agyState.fetchedAt,
+           agyState.value != nil,
+           agyState.isPastStaleLimit(now: now) {
             let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
             SourceInlineBanner(
                 message: "Antigravity \(agyStateError.shortChineseDescription) · \(age)",
@@ -101,7 +107,10 @@ struct QuotaTabView: View {
         }
 
         ForEach(sortedAgyExtraAccounts, id: \.key) { entry in
-            if let error = entry.value.lastError, let fetchedAt = entry.value.fetchedAt, entry.value.value != nil {
+            if let error = entry.value.lastError,
+               let fetchedAt = entry.value.fetchedAt,
+               entry.value.value != nil,
+               entry.value.isPastStaleLimit(now: now) {
                 let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
                 SourceInlineBanner(
                     message: "\(AgyExtraAccount.label(forName: entry.key)) \(error.shortChineseDescription) · \(age)",

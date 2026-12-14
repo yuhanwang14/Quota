@@ -1073,10 +1073,14 @@ public actor RefreshCoordinator {
         }
     }
 
+    private var backgroundPollMultiplier: Double {
+        (isLowPower || isScreenAsleep) ? 2.0 : 1.0
+    }
+
     @discardableResult
     func launchDueBackgroundRefreshes() -> [Task<Void, Never>] {
         let now = nowProvider()
-        let multiplier: Double = (isLowPower || isScreenAsleep) ? 2.0 : 1.0
+        let multiplier = backgroundPollMultiplier
         let ocxInterval = preferences.ocxPollIntervalSeconds * multiplier
         let agyInterval = preferences.agyPollIntervalSeconds * multiplier
 
@@ -1612,7 +1616,7 @@ public actor RefreshCoordinator {
             markAgyQuotaBinaryNotInstalled()
             broadcast()
         } else {
-            recordFailure(for: .agyAccounts)
+            recordFailure(for: .agyAccounts, baseDelay: preferences.agyPollIntervalSeconds * backgroundPollMultiplier)
         }
         persistSnapshot()
     }
@@ -2605,11 +2609,11 @@ public actor RefreshCoordinator {
         retryRecords[key] = BackoffRecord(consecutiveFailures: 0, nextAllowedAttemptAt: nil)
     }
 
-    private func recordFailure(for key: RefreshSourceKey) {
+    private func recordFailure(for key: RefreshSourceKey, baseDelay: TimeInterval = 60) {
         let previous = retryRecords[key]?.consecutiveFailures ?? 0
         let count = previous + 1
         let exponent = min(count - 1, 10)
-        let delay = min(Self.maxBackoffSeconds, 60.0 * pow(2.0, Double(exponent)))
+        let delay = min(Self.maxBackoffSeconds, baseDelay * pow(2.0, Double(exponent)))
         retryRecords[key] = BackoffRecord(
             consecutiveFailures: count,
             nextAllowedAttemptAt: nowProvider().addingTimeInterval(delay)

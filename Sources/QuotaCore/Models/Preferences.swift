@@ -31,6 +31,7 @@ public enum PanelTabKind: String, CaseIterable, Codable, Sendable {
 public enum SourceError: Error, Equatable, Codable, Sendable {
     case binaryNotFound(tool: String)
     case daemonOffline(tool: String)
+    case networkUnavailable
     case timeout(seconds: Int)
     case nonZeroExit(code: Int32, summary: String)
     case decodeFailed(summary: String)
@@ -50,6 +51,8 @@ public enum SourceError: Error, Equatable, Codable, Sendable {
             return "未找到 \(tool)"
         case .daemonOffline(let tool):
             return "\(tool) 未运行"
+        case .networkUnavailable:
+            return "网络不可用"
         case .timeout(let seconds):
             return "请求超时（\(seconds)s）"
         case .nonZeroExit(let code, _):
@@ -82,6 +85,8 @@ public enum SourceError: Error, Equatable, Codable, Sendable {
             return .binaryNotFound(tool: TextSanitizer.sanitize(tool))
         case .daemonOffline(let tool):
             return .daemonOffline(tool: TextSanitizer.sanitize(tool))
+        case .networkUnavailable:
+            return .networkUnavailable
         case .timeout(let seconds):
             return .timeout(seconds: seconds)
         case .nonZeroExit(let code, let summary):
@@ -218,6 +223,11 @@ public struct SourceFetchState<Value: Equatable & Codable & Sendable>: Equatable
             return .stale(age: age)
         }
         return .fresh
+    }
+
+    public func isPastStaleLimit(now: Date) -> Bool {
+        guard let fetchedAt else { return false }
+        return now.timeIntervalSince(fetchedAt) > staleAfterSeconds
     }
 
     public func mapValue(_ transform: (Value) -> Value) -> SourceFetchState<Value> {
