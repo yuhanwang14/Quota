@@ -40,7 +40,7 @@ struct DashboardWidget: View {
             Link(destination: GlanceDestination.usage.url) {
                 HStack(spacing: 16) {
                     UsageNumbers(report: snapshot.currentDay(at: now))
-                    WeekBars(snapshot: snapshot)
+                    WeekBars(snapshot: snapshot, now: now)
                 }
             }
         }
@@ -56,7 +56,7 @@ struct UsageWidgetView: View {
     var weekly = false
 
     var body: some View {
-        let report = weekly ? snapshot.usage(for: .sevenDays) : snapshot.currentDay(at: now)
+        let report = weekly ? snapshot.sevenDaySummary(at: now) : snapshot.currentDay(at: now)
         let period = weekly ? "近 7 天" : "今日"
         let tokens = MetricFormatters.formatOptionalTokens(report?.totalTokens)
         switch family {
@@ -75,14 +75,16 @@ struct UsageWidgetView: View {
                 Text("\(period) \(tokens)").font(QuotaStyle.number(.headline))
                 Text("\(report?.requests.formatted() ?? "—") 次 · 命中 \(MetricFormatters.formatPercent(report?.cacheHitRate))")
                     .font(.caption)
-                WidgetFreshness(snapshot: snapshot, now: now)
+                if snapshot.isStale(now: now) {
+                    StaleAgeLabel(since: snapshot.generatedAt, now: now)
+                }
             }
             .lineLimit(1).minimumScaleFactor(0.7)
         #endif
         case .systemMedium:
             HStack(spacing: 16) {
                 UsageNumbers(report: report, period: period)
-                WeekBars(snapshot: snapshot)
+                WeekBars(snapshot: snapshot, now: now, weekly: weekly)
             }
         case .systemLarge:
             VStack(alignment: .leading, spacing: 12) {
@@ -90,18 +92,120 @@ struct UsageWidgetView: View {
                     UsageNumbers(report: report, period: period)
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 10) {
-                        WidgetFreshness(snapshot: snapshot, now: now)
+                        if snapshot.isStale(now: now) {
+                            StaleAgeLabel(since: snapshot.generatedAt, now: now)
+                        }
                         Text("输入 \(MetricFormatters.formatOptionalTokens(report?.inputTokens))")
                         Text("输出 \(MetricFormatters.formatOptionalTokens(report?.outputTokens))")
                     }
                     .font(QuotaStyle.number(.subheadline)).foregroundStyle(.secondary)
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 Divider()
-                WeekBars(snapshot: snapshot, expanded: true)
+                WeekBars(snapshot: snapshot, now: now, weekly: weekly, expanded: true)
             }
         default:
-            UsageNumbers(report: report, period: period)
+            SmallUsageView(snapshot: snapshot, report: report, period: period, now: now, weekly: weekly)
         }
+    }
+}
+
+private struct SmallUsageView: View {
+    let snapshot: CompanionSnapshot
+    let report: CompanionUsageSummary?
+    let period: String
+    let now: Date
+    let weekly: Bool
+
+    var body: some View {
+        let isStale = snapshot.isStale(now: now)
+        let summary = snapshot.sevenDaySummary(at: now)
+        let days = CompanionActivity.sevenDayBuckets(for: snapshot, now: now)
+        let peak = max(1, days.map(\.total).max() ?? 0)
+        VStack(alignment: .leading, spacing: QuotaStyle.small) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text("\(period) Token")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 4)
+                    if isStale {
+                        StaleAgeLabel(since: snapshot.generatedAt, now: now)
+                    }
+                }
+                Text(MetricFormatters.formatOptionalTokens(report?.totalTokens))
+                    .font(QuotaStyle.number(.title))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                    .opacity(isStale ? 0.6 : 1)
+            }
+            HStack(alignment: .bottom, spacing: 4) {
+                ForEach(days, id: \.date) { day in
+                    StackedDayBar(
+                        day: day,
+                        peak: peak,
+                        isToday: day.date == days.last?.date,
+                        weekly: weekly,
+                        cornerRadius: 3
+                    )
+                }
+            }
+            .frame(minHeight: 40, maxHeight: .infinity)
+            .opacity(isStale ? 0.6 : 1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("近 7 天 \(MetricFormatters.formatOptionalTokens(summary?.totalTokens)) Token")
+            UsageFooter(report: report)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct StaleAgeLabel: View {
+    let since: Date
+    let now: Date
+
+    var body: some View {
+        let age = MetricFormatters.formatRelativeAge(since: since, now: now)
+        HStack(spacing: 3) {
+            Image(systemName: "clock.fill")
+            Text(age)
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("数据已过期，\(age)")
+    }
+}
+
+private struct UsageFooter: View {
+    let report: CompanionUsageSummary?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            metric(label: "请求", value: report?.requests.formatted() ?? "—")
+            Spacer(minLength: 4)
+            metric(label: "命中", value: MetricFormatters.formatPercent(report?.cacheHitRate))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+
+    private func metric(label: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(QuotaStyle.number(.caption))
+                .foregroundStyle(.primary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -111,16 +215,15 @@ private struct UsageNumbers: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Label("\(period) Token", systemImage: "chart.bar.fill")
-                .labelStyle(.titleAndIcon).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            Text("\(period) Token")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
             Text(MetricFormatters.formatOptionalTokens(report?.totalTokens))
                 .font(QuotaStyle.number(.largeTitle))
                 .contentTransition(.numericText())
             Spacer(minLength: 2)
-            LabeledContent("请求", value: report?.requests.formatted() ?? "—")
-            LabeledContent("命中", value: MetricFormatters.formatPercent(report?.cacheHitRate))
+            UsageFooter(report: report)
         }
-        .font(QuotaStyle.number(.caption))
         .lineLimit(1)
         .minimumScaleFactor(0.65)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,14 +232,13 @@ private struct UsageNumbers: View {
 
 private struct WeekBars: View {
     let snapshot: CompanionSnapshot
+    let now: Date
+    var weekly = false
     var expanded = false
 
     var body: some View {
-        let summary = snapshot.usage(for: .sevenDays)
-        let days = CompanionActivity(
-            points: summary?.daily ?? [], range: .sevenDays, asOf: snapshot.generatedAt,
-            timeZone: TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
-        ).days
+        let summary = snapshot.sevenDaySummary(at: now)
+        let days = CompanionActivity.sevenDayBuckets(for: snapshot, now: now)
         let peak = max(1, days.map(\.total).max() ?? 0)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
@@ -148,36 +250,30 @@ private struct WeekBars: View {
             .font(.caption)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            if summary?.daily.isEmpty != false {
-                Text("暂无趋势").font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HStack(alignment: .bottom, spacing: expanded ? 7 : 4) {
-                    ForEach(days, id: \.date) { day in
-                        VStack(spacing: 4) {
-                            if expanded {
-                                Text(MetricFormatters.formatTokens(day.total))
-                                    .font(QuotaStyle.number(.caption2))
-                                    .minimumScaleFactor(0.55).lineLimit(1)
-                            }
-                            GeometryReader { proxy in
-                                let height = proxy.size.height / CGFloat(peak)
-                                VStack(spacing: 0) {
-                                    Spacer(minLength: 0)
-                                    Color.secondary.frame(height: CGFloat(day.families[.other, default: 0]) * height)
-                                    CompanionModelFamily.gemini.color.frame(height: CGFloat(day.families[.gemini, default: 0]) * height)
-                                    CompanionModelFamily.gpt.color.frame(height: CGFloat(day.families[.gpt, default: 0]) * height)
-                                    CompanionModelFamily.claude.color.frame(height: CGFloat(day.families[.claude, default: 0]) * height)
-                                }
-                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 4))
-                            }
-                            Text(String(CompanionActivity.calendar.component(.day, from: day.date)))
-                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
+            HStack(alignment: .bottom, spacing: expanded ? 7 : 4) {
+                ForEach(days, id: \.date) { day in
+                    VStack(spacing: 4) {
+                        if expanded {
+                            Text(MetricFormatters.formatTokens(day.total))
+                                .font(QuotaStyle.number(.caption2))
+                                .minimumScaleFactor(0.55)
+                                .lineLimit(1)
                         }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(day.date.formatted(.iso8601.year().month().day()))，\(MetricFormatters.formatTokens(day.total)) Token")
+                        StackedDayBar(
+                            day: day,
+                            peak: peak,
+                            isToday: day.date == days.last?.date,
+                            weekly: weekly,
+                            cornerRadius: expanded ? 4 : 3
+                        )
+                        Text(String(CompanionActivity.calendar.component(.day, from: day.date)))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(day.date.formatted(.iso8601.year().month().day()))，\(MetricFormatters.formatTokens(day.total)) Token")
                 }
             }
             if expanded {
@@ -192,5 +288,83 @@ private struct WeekBars: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+private struct StackedDayBar: View {
+    private static let stackOrder: [CompanionModelFamily] = [.other, .gemini, .gpt, .claude]
+
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let day: CompanionActivity.Bucket
+    let peak: Int64
+    let isToday: Bool
+    let weekly: Bool
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        let isEmphasized = weekly || isToday
+        let trackOpacity = renderingMode == .vibrant ? 0.15 : 0.08
+        let trackShape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        VStack(spacing: 3) {
+            GeometryReader { proxy in
+                let unit = max(0, proxy.size.height) / CGFloat(peak)
+                ZStack(alignment: .bottom) {
+                    trackShape
+                        .fill(Color.primary.opacity(trackOpacity))
+                    if renderingMode == .fullColor {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            ForEach(Self.stackOrder, id: \.self) { family in
+                                let count = day.families[family, default: 0]
+                                if count > 0 {
+                                    family.color.frame(height: CGFloat(count) * unit)
+                                }
+                            }
+                        }
+                        .compositingGroup()
+                    } else {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            if day.total > 0 {
+                                Color.primary.frame(height: CGFloat(day.total) * unit)
+                            }
+                        }
+                        .widgetAccentable(isEmphasized)
+                    }
+                }
+                .clipShape(trackShape)
+                .opacity(isEmphasized ? 1 : 0.55)
+            }
+            Circle()
+                .fill(.primary)
+                .frame(width: 3, height: 3)
+                .opacity(isToday ? 1 : 0)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private extension CompanionSnapshot {
+    func isSameDay(as date: Date) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
+        return calendar.isDate(usageUpdatedAt ?? generatedAt, inSameDayAs: date)
+            && calendar.isDate(generatedAt, inSameDayAs: date)
+    }
+
+    func sevenDaySummary(at date: Date) -> CompanionUsageSummary? {
+        isSameDay(as: date) ? usage(for: .sevenDays) : nil
+    }
+}
+
+private extension CompanionActivity {
+    static func sevenDayBuckets(for snapshot: CompanionSnapshot, now: Date) -> [Bucket] {
+        let summary = snapshot.usage(for: .sevenDays)
+        return CompanionActivity(
+            points: summary?.daily ?? [],
+            range: .sevenDays,
+            asOf: now,
+            timeZone: TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
+        ).days
     }
 }

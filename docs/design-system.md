@@ -26,6 +26,8 @@ Check the small iPhone and a modern iPhone in light and dark appearance, then ch
 
 ## Widgets and Live Activities
 
-The compact widget gives one number visual priority. Medium layouts place the seven-day chart beside the daily figure, or pair account windows with the gauges. The large dashboard uses two separate tap targets for quota and usage. Each stacked bar follows the same Claude, GPT, Gemini and other color order as the main report. Use the Mac calendar for daily labels. A missing reading stays a dash.
+The compact usage widget stacks four bands. A plain period title, the token figure, a seven-day stacked chart and a two-column row for requests and cache hit rate. Earlier days render at reduced opacity. A 3 pt dot marks today's bar. Bars align to the current day in the Mac time zone, so after midnight the last bar stays an empty track and every figure for the period shows a dash until the next sync. Missing days and zero-usage days both render as empty tracks. A clock and the reading age appear only when data is stale, and the figure and chart dim at the same time. In accented and vibrant rendering, bars show daily totals in a single tone.
+
+Medium layouts place the seven-day chart beside the daily figure, or pair account windows with the gauges. The large dashboard uses two separate tap targets for quota and usage. Each stacked bar follows the same Claude, GPT, Gemini and other color order as the main report. Use the Mac calendar for daily labels. A missing reading stays a dash.
 
 The Dynamic Island keeps family order stable around the camera cutout. The expanded and Lock Screen views use the same three compact instruments. The stop control ends the session. Stale content switches from a daily figure to a clock and timestamp. [ADR 0025](adr/0025-widget-and-live-activity.md) covers the data boundary and refresh policy.
