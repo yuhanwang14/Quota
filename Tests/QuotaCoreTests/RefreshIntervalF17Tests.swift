@@ -196,18 +196,22 @@ struct RefreshIntervalF17Tests {
         await coordinator.performBackgroundPollTick()
         #expect(await mockOcx.callCount == 7)
 
-        clock.advance(by: 5.0)
+        clock.advance(by: 4.9)
         await coordinator.performBackgroundPollTick()
         #expect(await mockOcx.callCount == 7)
 
-        clock.advance(by: 54.0)
-        await coordinator.performBackgroundPollTick()
-        #expect(await mockOcx.callCount == 7)
-
-        await mockOcx.setShouldFail(false)
-        clock.advance(by: 1.0)
+        clock.advance(by: 0.1)
         await coordinator.performBackgroundPollTick()
         #expect(await mockOcx.callCount == 8)
+
+        clock.advance(by: 9.9)
+        await coordinator.performBackgroundPollTick()
+        #expect(await mockOcx.callCount == 8)
+
+        await mockOcx.setShouldFail(false)
+        clock.advance(by: 0.1)
+        await coordinator.performBackgroundPollTick()
+        #expect(await mockOcx.callCount == 9)
     }
 
     @Test("Slow agy never blocks ocx and each source allows at most one in-flight request")

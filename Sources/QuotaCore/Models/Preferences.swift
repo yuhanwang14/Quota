@@ -40,6 +40,24 @@ public enum SourceError: Error, Equatable, Codable, Sendable {
     case databaseOpenFailed(summary: String)
     case partialRead(failedDatabases: Int, failedDirectories: Int, summary: String)
 
+    private static let networkUnavailableMarkers: [String] = [
+        "no route to host",
+        "network is unreachable",
+        "network is down",
+        "i/o timeout",
+        "context deadline exceeded",
+        "no such host",
+        "connection reset by peer",
+        "tls handshake timeout",
+        "temporary failure in name resolution",
+        "could not resolve host"
+    ]
+
+    public static func isNetworkFailure(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return networkUnavailableMarkers.contains { lower.contains($0) }
+    }
+
     public var isPartialRead: Bool {
         if case .partialRead = self { return true }
         return false

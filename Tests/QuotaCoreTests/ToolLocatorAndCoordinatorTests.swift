@@ -535,7 +535,7 @@ struct ToolLocatorAndCoordinatorTests {
 
         await mockOcx.setDelay(milliseconds: 0)
         await mockOcx.setShouldFailAccounts(true)
-        let expectedBackoffs: [TimeInterval] = [60, 120, 240, 480, 900, 900]
+        let expectedBackoffs: [TimeInterval] = [10, 20, 40, 80, 160, 320, 640, 900, 900]
         for (idx, expectedDelay) in expectedBackoffs.enumerated() {
             clock.advance(by: expectedDelay + 130)
             let callsBefore = await mockOcx.accountCallCount

@@ -7,15 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-14
+
 ### Added
 
 - **iPhone sync.** Official builds signed with the iCloud entitlement publish an allow-listed summary (rings, alert level, masked accounts with plan badges and windows, and usage for today, 7 days, 30 days and all time) to the user's own CloudKit private database for the Quota iPhone app and widgets. The payload is stored in an encrypted field, one record per Mac. Publishing waits 60 seconds after a change, goes out at once when the alert level rises, sends a heartbeat every 15 minutes, skips unchanged payloads and honours CloudKit retry-after. While sync is on, usage for the four ranges refreshes every 5 minutes, pausing during sleep and Low Power Mode. Settings adds `同步到 iPhone` with the `自动同步` switch (on by default), a status line and `删除云端数据`. Local ad-hoc builds show `本地构建，无法同步` and never touch CloudKit.
 - **Optional CloudKit signing.** `scripts/build-app.sh`, `scripts/release.sh` and the release workflow embed a Developer ID provisioning profile and sign with `Assets/QuotaCloudKit.entitlements` when `QUOTA_PROVISIONING_PROFILE` or the `MAC_PROVISIONING_PROFILE_BASE64` secret is set, and sign as before otherwise. `build-app.sh` refuses a profile together with the ad-hoc identity.
+- **Desktop widgets.** Profile-signed builds embed a WidgetKit extension with `剩余额度` and `用量趋势` widgets in small, medium and large sizes. The usage widget shows the token total, a seven-day stacked chart by model family with today marked, requests and cache hit rate. The app writes the widget summary to a team app group at most once a minute. The summary holds the three family gauges, today and 7-day totals and seven days of family totals, and leaves out account names, model rows and costs. Control Center adds `用量周期` to switch the usage widget between today and 7 days and `隐藏小组件数据` to hide widget readings. Tapping a widget opens the matching panel tab.
+- **Companion apps.** The iPhone app, its Home Screen and Lock Screen widgets, a Live Activity and a paired Apple Watch app read the summary that the Mac publishes. They are available through internal TestFlight only.
 
 ### Changed
 
+- **Panel instruments.** The quota tab opens with Claude, GPT and Gemini dials that follow the display direction, and today's summary leads with the token count. Account bars use the family colours. The usage tab shows the token total first, followed by requests, cost and cache hit rate.
 - **Network boundary.** `Sources/Quota/Sync/CompanionCloudSync.swift` is the only file that may import CloudKit, enforced by `scripts/audit-readonly.sh`. The updater keeps its read-only HTTPS GET boundary.
 - **Shared alert thresholds.** The 5 % and 20 % remaining thresholds behind the menu bar alert dot now live in `MenuBarAlertLevel(remainingFraction:)`, which the iPhone summary also uses.
+
+### Fixed
+
+- **Transient quota failures.** A failed ocx or agy quota poll no longer shows a warning while the cached reading is still within its stale limit. Failed quota polls retry after the poll interval and double up to 15 minutes, instead of starting at 60 seconds. Intervals double in Low Power Mode or while the screen sleeps. Network outages show `网络不可用` instead of `命令异常`.
 
 ## [1.1.2] - 2026-12-12
 
@@ -65,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.1.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.3
 [1.1.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.2
 [1.1.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.1
 [1.1.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.0

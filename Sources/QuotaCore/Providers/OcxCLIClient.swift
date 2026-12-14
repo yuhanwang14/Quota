@@ -48,6 +48,9 @@ public struct OcxCLIClient: OcxDataClient {
                 || lower.contains("unable to connect") {
                 throw SourceError.daemonOffline(tool: tool)
             }
+            if SourceError.isNetworkFailure(stderrText) {
+                throw SourceError.networkUnavailable
+            }
             let summary = stderrText.isEmpty ? "exit \(output.exitCode)" : TextSanitizer.sanitizeErrorSummary(stderrText)
             throw SourceError.nonZeroExit(code: output.exitCode, summary: summary)
         }

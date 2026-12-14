@@ -1520,12 +1520,12 @@ public actor RefreshCoordinator {
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.ocxAccounts.lastError = err
             snapshot.ocxAccounts.lastDurationMs = durationMs
-            recordFailure(for: .ocxAccounts)
+            recordFailure(for: .ocxAccounts, baseDelay: preferences.ocxPollIntervalSeconds * backgroundPollMultiplier)
         } catch {
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.ocxAccounts.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
             snapshot.ocxAccounts.lastDurationMs = durationMs
-            recordFailure(for: .ocxAccounts)
+            recordFailure(for: .ocxAccounts, baseDelay: preferences.ocxPollIntervalSeconds * backgroundPollMultiplier)
         }
         snapshot.ocxAccounts.isRefreshing = false
         broadcast()
