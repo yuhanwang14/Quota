@@ -25,7 +25,7 @@ Quota previously required downloading each new DMG manually from GitHub Releases
 3. Eligibility and schedule (`UpdateEligibility`, `UpdateSchedulePolicy`, `AppUpdateController`)
    - Installation is enabled only when the running bundle satisfies the same signing requirement, has a writable parent directory, and does not run from `/Volumes` or an App Translocation path. Local ad-hoc builds can check for updates (`本地构建`) but never download or install.
    - `UserPreferences` adds `automaticallyChecksForUpdates` and `automaticallyInstallsUpdates`, both defaulting to `true` and decoded leniently.
-   - Automatic checks run 60 seconds after launch and then every 6 hours, enforcing a 30-minute floor across launches and manual checks. When `automaticallyChecksForUpdates` is false, nothing happens over the network unless the user clicks `检查更新` or `检查更新…`.
+   - Automatic checks run 60 seconds after launch and then every 6 hours, enforcing a 30-minute floor across launches and manual checks. Failed checks retry after the 30-minute floor, and only successful checks start the 6-hour interval. When `automaticallyChecksForUpdates` is false, nothing happens over the network unless the user clicks `检查更新` or `检查更新…`.
    - When `automaticallyInstallsUpdates` is true on an eligible build, updates download and verify in the background and wait to install until both the panel and the detail window are not visible (re-checking every minute).
 4. Automated releases (`release.yml`, `scripts/release.sh`)
    - `scripts/release.sh` accepts App Store Connect notary API key credentials (`QUOTA_NOTARY_KEY_PATH`, `QUOTA_NOTARY_KEY_ID`, `QUOTA_NOTARY_ISSUER`) alongside the existing keychain profile.

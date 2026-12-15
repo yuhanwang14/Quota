@@ -428,6 +428,82 @@ struct UpdaterTests {
         )
     }
 
+    @Test("Failed check attempts retry after 30 minute floor while 6 hour interval waits for a succeeded check")
+    func failedCheckRetrySchedule() {
+        let launch = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let initialFailedAttempt = launch.addingTimeInterval(60)
+        let afterLaunchDelay = initialFailedAttempt.addingTimeInterval(10)
+        #expect(
+            UpdateSchedulePolicy.nextAutomaticCheckDate(
+                automaticallyChecksForUpdates: true,
+                launchedAt: launch,
+                lastInSessionCheckAt: nil,
+                lastPersistedCheckAt: initialFailedAttempt,
+                now: afterLaunchDelay
+            ) == initialFailedAttempt.addingTimeInterval(30 * 60)
+        )
+        #expect(
+            !UpdateSchedulePolicy.shouldCheckAutomatically(
+                automaticallyChecksForUpdates: true,
+                launchedAt: launch,
+                lastInSessionCheckAt: nil,
+                lastPersistedCheckAt: initialFailedAttempt,
+                now: initialFailedAttempt.addingTimeInterval(30 * 60 - 1)
+            )
+        )
+        #expect(
+            UpdateSchedulePolicy.shouldCheckAutomatically(
+                automaticallyChecksForUpdates: true,
+                launchedAt: launch,
+                lastInSessionCheckAt: nil,
+                lastPersistedCheckAt: initialFailedAttempt,
+                now: initialFailedAttempt.addingTimeInterval(30 * 60)
+            )
+        )
+
+        let succeededAt = launch.addingTimeInterval(60)
+        let earlyFailedAttempt = succeededAt.addingTimeInterval(10 * 60)
+        #expect(
+            UpdateSchedulePolicy.nextAutomaticCheckDate(
+                automaticallyChecksForUpdates: true,
+                launchedAt: launch,
+                lastInSessionCheckAt: succeededAt,
+                lastPersistedCheckAt: earlyFailedAttempt,
+                now: earlyFailedAttempt.addingTimeInterval(10)
+            ) == succeededAt.addingTimeInterval(6 * 3600)
+        )
+
+        let laterFailedAttempt = succeededAt.addingTimeInterval(6 * 3600)
+        #expect(
+            UpdateSchedulePolicy.nextAutomaticCheckDate(
+                automaticallyChecksForUpdates: true,
+                launchedAt: launch,
+                lastInSessionCheckAt: succeededAt,
+                lastPersistedCheckAt: laterFailedAttempt,
+                now: laterFailedAttempt.addingTimeInterval(10)
+            ) == laterFailedAttempt.addingTimeInterval(30 * 60)
+        )
+        #expect(
+            !UpdateSchedulePolicy.shouldCheckAutomatically(
+                automaticallyChecksForUpdates: true,
+                launchedAt: launch,
+                lastInSessionCheckAt: succeededAt,
+                lastPersistedCheckAt: laterFailedAttempt,
+                now: laterFailedAttempt.addingTimeInterval(30 * 60 - 1)
+            )
+        )
+        #expect(
+            UpdateSchedulePolicy.shouldCheckAutomatically(
+                automaticallyChecksForUpdates: true,
+                launchedAt: launch,
+                lastInSessionCheckAt: succeededAt,
+                lastPersistedCheckAt: laterFailedAttempt,
+                now: laterFailedAttempt.addingTimeInterval(30 * 60)
+            )
+        )
+    }
+
     @Test("Update preferences decode leniently with true defaults")
     func preferencesDecoding() throws {
         let defaultPrefs = UserPreferences()

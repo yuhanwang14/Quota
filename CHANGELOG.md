@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-15
+
+### Fixed
+
+- **Update checks after a failure.** A failed update check, for example right after the Mac wakes before the network is back, now retries after the 30-minute floor. Only a successful check starts the 6-hour interval, so a new release no longer waits half a day after one failed attempt. A failed download or verification also retries after 30 minutes.
+
 ## [1.1.3] - 2026-12-14
 
 ### Added
@@ -74,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.1.4]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.4
 [1.1.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.3
 [1.1.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.2
 [1.1.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.1

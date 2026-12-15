@@ -132,7 +132,7 @@ final class AppUpdateController {
            case .available = status,
            activeOperationTask == nil {
             launchOperation { [weak self] in
-                await self?.downloadAndMaybeAutoInstall(release: release, allowAutoInstallNow: false)
+                _ = await self?.performDownload(release: release)
             }
         }
     }
@@ -255,7 +255,7 @@ final class AppUpdateController {
 
     private func performCheck(isAutomatic: Bool) async {
         let checkTime = nowProvider()
-        recordCheckTimestamp(checkTime)
+        recordCheckAttempt(checkTime)
         status = .checking
 
         do {
@@ -267,27 +267,22 @@ final class AppUpdateController {
                 clearStagedDownload()
                 latestRelease = nil
                 status = .upToDate
+                markCheckSucceeded(checkTime)
             case .release(let release):
                 guard release.version > currentVersion else {
                     clearStagedDownload()
                     latestRelease = nil
                     status = .upToDate
+                    markCheckSucceeded(checkTime)
                     return
                 }
 
                 latestRelease = release
                 if let existing = stagedDownload, existing.release == release {
                     status = .readyToInstall(release.version)
-                    if isAutomatic,
-                       UpdateSchedulePolicy.shouldInstallAutomatically(
-                           automaticallyChecksForUpdates: automaticallyChecksProvider(),
-                           automaticallyInstallsUpdates: automaticallyInstallsProvider(),
-                           eligibility: eligibility,
-                           hasVerifiedUpdate: true,
-                           isPanelVisible: isPanelVisibleProvider(),
-                           isDetailWindowVisible: isDetailWindowVisibleProvider()
-                       ) {
-                        await performInstall(from: existing)
+                    markCheckSucceeded(checkTime)
+                    if isAutomatic {
+                        await autoInstallIfAllowed(from: existing)
                     }
                     return
                 }
@@ -295,9 +290,14 @@ final class AppUpdateController {
                 clearStagedDownload()
                 refreshEligibility()
                 if eligibility.isEligible && automaticallyChecksProvider() && automaticallyInstallsProvider() {
-                    await downloadAndMaybeAutoInstall(release: release, allowAutoInstallNow: isAutomatic)
+                    guard let downloaded = await performDownload(release: release) else { return }
+                    markCheckSucceeded(checkTime)
+                    if isAutomatic {
+                        await autoInstallIfAllowed(from: downloaded)
+                    }
                 } else {
                     status = .available(release.version)
+                    markCheckSucceeded(checkTime)
                 }
             }
         } catch is CancellationError {
@@ -309,20 +309,18 @@ final class AppUpdateController {
         }
     }
 
-    private func downloadAndMaybeAutoInstall(release: RemoteRelease, allowAutoInstallNow: Bool) async {
-        guard let downloaded = await performDownload(release: release) else { return }
-
-        if allowAutoInstallNow,
-           UpdateSchedulePolicy.shouldInstallAutomatically(
-               automaticallyChecksForUpdates: automaticallyChecksProvider(),
-               automaticallyInstallsUpdates: automaticallyInstallsProvider(),
-               eligibility: eligibility,
-               hasVerifiedUpdate: true,
-               isPanelVisible: isPanelVisibleProvider(),
-               isDetailWindowVisible: isDetailWindowVisibleProvider()
-           ) {
-            await performInstall(from: downloaded)
+    private func autoInstallIfAllowed(from staged: StagedUpdateDownload) async {
+        guard UpdateSchedulePolicy.shouldInstallAutomatically(
+            automaticallyChecksForUpdates: automaticallyChecksProvider(),
+            automaticallyInstallsUpdates: automaticallyInstallsProvider(),
+            eligibility: eligibility,
+            hasVerifiedUpdate: true,
+            isPanelVisible: isPanelVisibleProvider(),
+            isDetailWindowVisible: isDetailWindowVisibleProvider()
+        ) else {
+            return
         }
+        await performInstall(from: staged)
     }
 
     private func performDownload(release: RemoteRelease) async -> StagedUpdateDownload? {
@@ -387,9 +385,12 @@ final class AppUpdateController {
         }
     }
 
-    private func recordCheckTimestamp(_ date: Date) {
-        lastInSessionCheckAt = date
+    private func recordCheckAttempt(_ date: Date) {
         defaults.set(date.timeIntervalSince1970, forKey: DefaultsKey.lastUpdateCheckAt)
+    }
+
+    private func markCheckSucceeded(_ date: Date) {
+        lastInSessionCheckAt = date
     }
 
     private func loadLastPersistedCheckAt() -> Date? {
