@@ -15,15 +15,29 @@ struct QuotaActivityWidget: Widget {
                 .activitySystemActionForegroundColor(.white)
                 .foregroundStyle(.white)
                 .widgetURL(GlanceDestination.quota.url)
+                .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label(context.attributes.example ? "示例" : "剩余额度", systemImage: "gauge.with.dots.needle.67percent")
-                        .font(.subheadline.bold())
-                        .padding(.leading, 4)
+                    Group {
+                        if context.attributes.example {
+                            Label("widget.activity.sample", systemImage: "gauge.with.dots.needle.67percent")
+                        } else {
+                            ViewThatFits(in: .horizontal) {
+                                Label("widget.quota.remaining_title", systemImage: "gauge.with.dots.needle.67percent")
+                                Label("widget.quota.title", systemImage: "gauge.with.dots.needle.67percent")
+                            }
+                        }
+                    }
+                    .font(.subheadline.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.leading, 4)
+                    .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     StopActivityButton()
+                        .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 10) {
@@ -32,34 +46,57 @@ struct QuotaActivityWidget: Widget {
                     }
                     .padding(.horizontal, 6)
                     .padding(.bottom, 4)
+                    .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
                 }
             } compactLeading: {
-                if context.attributes.example {
-                    Image(systemName: "sparkles").foregroundStyle(.mint)
-                } else {
-                    HStack(spacing: 2) {
-                        ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
-                            QuotaRing(fraction: context.state.remaining(family), tint: family.color, lineWidth: 2.5)
-                                .frame(width: 12, height: 12)
-                                .accessibilityLabel("\(family.displayName) 剩余 \(MetricFormatters.formatPercent(context.state.remaining(family)))")
-                        }
-                    }
-                    .privacySensitive()
-                }
+                CompactIslandLeading(context: context)
+                    .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
             } compactTrailing: {
-                if context.isStale {
-                    Image(systemName: "clock").accessibilityLabel("等待更新")
-                } else {
-                    Text(MetricFormatters.formatOptionalTokens(context.state.tokens))
-                        .font(QuotaStyle.number(.caption))
-                        .lineLimit(1).minimumScaleFactor(0.65).privacySensitive()
+                Group {
+                    if context.isStale {
+                        Image(systemName: "clock").accessibilityLabel(Text("widget.activity.awaiting_update"))
+                    } else {
+                        Text(MetricFormatters.formatOptionalTokens(context.state.tokens))
+                            .font(QuotaStyle.number(.caption))
+                            .lineLimit(1).minimumScaleFactor(0.65).privacySensitive()
+                    }
                 }
+                .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
             } minimal: {
                 Image(systemName: context.isStale ? "clock" : "gauge.with.dots.needle.67percent")
                     .foregroundStyle(.mint)
+                    .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
             }
             .widgetURL(GlanceDestination.quota.url)
             .keylineTint(.mint)
+        }
+    }
+}
+
+private struct CompactIslandLeading: View {
+    let context: ActivityViewContext<QuotaActivity>
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        if context.attributes.example {
+            Image(systemName: "sparkles").foregroundStyle(.mint)
+        } else {
+            HStack(spacing: 2) {
+                ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
+                    QuotaRing(fraction: context.state.remaining(family), tint: family.color, lineWidth: 2.5)
+                        .frame(width: 12, height: 12)
+                        .accessibilityLabel(
+                            AppLocalization.format(
+                                "widget.quota.ring.accessibility",
+                                bundle: .main,
+                                locale: locale,
+                                family.displayName(locale: locale),
+                                MetricFormatters.formatPercent(context.state.remaining(family))
+                            )
+                        )
+                }
+            }
+            .privacySensitive()
         }
     }
 }
@@ -102,22 +139,42 @@ private struct LiveDials: View {
 
 private struct LiveNumbers: View {
     let context: ActivityViewContext<QuotaActivity>
+    @Environment(\.locale) private var locale
 
     var body: some View {
         Link(destination: GlanceDestination.usage.url) {
             HStack(spacing: 6) {
-                if context.attributes.example { Text("示例").foregroundStyle(.mint) }
+                if context.attributes.example { Text("widget.activity.sample").foregroundStyle(.mint) }
                 if context.isStale {
-                    Label("等待更新", systemImage: "clock")
+                    Label("widget.activity.awaiting_update", systemImage: "clock")
                     Spacer(minLength: 0)
                     Text(context.state.updatedAt ?? context.state.generatedAt, style: .time)
                 } else {
-                    Text("今日").foregroundStyle(.secondary)
+                    Text("widget.usage.period.today_short").foregroundStyle(.secondary)
                     Text(MetricFormatters.formatOptionalTokens(context.state.tokens))
                         .font(QuotaStyle.number(.headline))
-                    Text("Token").foregroundStyle(.secondary)
+                    Text("widget.usage.tokens_unit").foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    Text("\(context.state.requests?.formatted() ?? "—") 次")
+                    if let requests = context.state.requests {
+                        ViewThatFits(in: .horizontal) {
+                            Text(
+                                AppLocalization.string(
+                                    LocalizedStringResource("widget.activity.requests", defaultValue: "\(requests) requests"),
+                                    locale: locale
+                                )
+                            )
+                            Text(
+                                AppLocalization.format(
+                                    "widget.activity.requests_compact",
+                                    bundle: .main,
+                                    locale: locale,
+                                    requests.formatted()
+                                )
+                            )
+                        }
+                    } else {
+                        Text("widget.activity.requests_missing")
+                    }
                 }
             }
             .font(.subheadline.monospacedDigit())
@@ -134,7 +191,7 @@ private struct StopActivityButton: View {
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
-        .accessibilityLabel("结束实时活动")
+        .accessibilityLabel(Text("widget.activity.stop"))
     }
 }
 #endif

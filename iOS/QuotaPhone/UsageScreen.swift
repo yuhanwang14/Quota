@@ -8,8 +8,8 @@ struct UsageScreen: View {
     @Binding var range: CompanionUsageRange
 
     var body: some View {
-        SnapshotScreen(title: "用量", store: store, freshnessMetric: .usage) { snapshot, now in
-            Picker("范围", selection: $range) {
+        SnapshotScreen(title: "phone.usage.title", store: store, freshnessMetric: .usage) { snapshot, now in
+            Picker("phone.usage.range.label", selection: $range) {
                 ForEach(CompanionUsageRange.allCases, id: \.self) { range in
                     Text(range.title).tag(range)
                 }
@@ -31,19 +31,19 @@ struct UsageScreen: View {
                     ModelUsageSection(models: summary.models)
                 }
             } else {
-                ContentUnavailableView("暂无用量数据", systemImage: "chart.bar")
+                ContentUnavailableView("phone.usage.empty", systemImage: "chart.bar")
             }
         }
     }
 }
 
 private extension CompanionUsageRange {
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
-        case .today: "今日"
-        case .sevenDays: "7 天"
-        case .thirtyDays: "30 天"
-        case .all: "全部"
+        case .today: "phone.usage.range.today"
+        case .sevenDays: "phone.usage.range.seven_days"
+        case .thirtyDays: "phone.usage.range.thirty_days"
+        case .all: "phone.usage.range.all"
         }
     }
 }
@@ -71,7 +71,7 @@ private struct UsageSummaryCard: View {
                     .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : QuotaStyle.transition, value: summary.totalTokens)
-                Text("Token").font(.headline).foregroundStyle(.secondary)
+                Text("phone.usage.tokens_unit").font(.headline).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.65)
@@ -80,17 +80,21 @@ private struct UsageSummaryCard: View {
             Divider()
             let layout = size >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 6))
             layout {
-                metric("请求", MetricFormatters.formatTokensExact(Int64(summary.requests)))
-                metric("API 估算", UsageText.estimatedCost(summary.estimatedCostUsd))
-                metric("缓存命中", MetricFormatters.formatPercent(summary.cacheHitRate))
+                metric("phone.usage.metric.requests", MetricFormatters.formatTokensExact(Int64(summary.requests)))
+                metric("phone.usage.metric.api_estimate", UsageText.estimatedCost(summary.estimatedCostUsd))
+                metric("phone.usage.metric.cache_hit", MetricFormatters.formatPercent(summary.cacheHitRate))
             }
         }
         .cardSurface(vertical: 20)
     }
 
-    private func metric(_ title: String, _ text: String) -> some View {
+    private func metric(_ title: LocalizedStringKey, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Text(text)
                 .font(QuotaStyle.number(.headline))
                 .lineLimit(1)
@@ -125,11 +129,11 @@ private struct FamilyUsageCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 if range == .all {
                     HStack {
-                        Text(showsCalendar ? "每日活动" : "每周趋势").font(.headline)
+                        Text(showsCalendar ? LocalizedStringKey("phone.usage.chart.daily_activity") : LocalizedStringKey("phone.usage.chart.weekly_trend")).font(.headline)
                         Spacer()
-                        Picker("图表", selection: $showsCalendar) {
-                            Text("日历").tag(true)
-                            Text("柱状").tag(false)
+                        Picker("phone.usage.chart.mode", selection: $showsCalendar) {
+                            Text("phone.usage.chart.calendar").tag(true)
+                            Text("phone.usage.chart.bar").tag(false)
                         }
                         .pickerStyle(.segmented)
                         .frame(maxWidth: 148)
@@ -151,6 +155,7 @@ private struct FamilyUsageCard: View {
 private struct ActivityCalendar: View {
     let activity: CompanionActivity
     @State private var selected: Date?
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let columns = activity.weeks
@@ -176,8 +181,9 @@ private struct ActivityCalendar: View {
                         VStack(spacing: gap) {
                             Color.clear.frame(width: cell, height: 18)
                                 .overlay(alignment: .leading) {
-                                    if let day = components.day, day <= 7, let month = components.month {
-                                        Text("\(month)月").font(.caption2).foregroundStyle(.secondary).fixedSize()
+                                    if let day = components.day, day <= 7 {
+                                        Text(week.date, format: .dateTime.month(.abbreviated))
+                                            .font(.caption2).foregroundStyle(.secondary).fixedSize()
                                     }
                                 }
                             ForEach(0..<7, id: \.self) { offset in
@@ -198,7 +204,14 @@ private struct ActivityCalendar: View {
                         }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(Text(week.date, format: .dateTime.month().day()))
-                        .accessibilityValue("本周 \(MetricFormatters.formatTokens(week.total)) Token")
+                        .accessibilityValue(
+                            AppLocalization.format(
+                                "phone.usage.calendar.week_accessibility",
+                                bundle: .main,
+                                locale: locale,
+                                MetricFormatters.formatTokens(week.total)
+                            )
+                        )
                     }
                 }
                 .padding(.trailing, 16)
@@ -223,15 +236,22 @@ private struct ActivityCalendar: View {
 private struct DailyUsageChart: View {
     let buckets: [CompanionActivity.Bucket]
     let weekly: Bool
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let peak = buckets.max { $0.total < $1.total }?.total ?? 1
         let unit: Calendar.Component = weekly ? .weekOfYear : .day
         let labelPeak = buckets.last { $0.total == peak }?.date
+        let dateAxis = AppLocalization.string("phone.usage.chart.axis_date", bundle: .main, locale: locale)
+        let tokensAxis = AppLocalization.string("phone.usage.chart.axis_tokens", bundle: .main, locale: locale)
+        let modelAxis = AppLocalization.string("phone.usage.chart.axis_model", bundle: .main, locale: locale)
+        let averageAxis = AppLocalization.string("phone.usage.chart.axis_average", bundle: .main, locale: locale)
+        let trendAxis = AppLocalization.string("phone.usage.chart.axis_trend", bundle: .main, locale: locale)
+        let averageSeries = AppLocalization.string("phone.usage.chart.series_average", bundle: .main, locale: locale)
         if buckets.last?.average != nil {
             HStack(spacing: 6) {
                 Capsule().fill(.primary).frame(width: 16, height: 2)
-                Text(weekly ? "4 周均值" : "7 日均值").font(.caption.weight(.medium))
+                Text(weekly ? "phone.usage.chart.four_week_avg" : "phone.usage.chart.seven_day_avg").font(.caption.weight(.medium))
             }
             .foregroundStyle(.secondary)
         }
@@ -240,26 +260,26 @@ private struct DailyUsageChart: View {
                 ForEach(CompanionModelFamily.allCases, id: \.self) { family in
                     if let tokens = bucket.families[family], tokens > 0 {
                         BarMark(
-                            x: .value("日期", bucket.date, unit: unit, calendar: CompanionActivity.calendar),
-                            y: .value("Token", Double(tokens))
+                            x: .value(dateAxis, bucket.date, unit: unit, calendar: CompanionActivity.calendar),
+                            y: .value(tokensAxis, Double(tokens))
                         )
-                        .foregroundStyle(by: .value("模型", family.displayName))
+                        .foregroundStyle(by: .value(modelAxis, family.displayName(locale: locale)))
                         .cornerRadius(3)
                     }
                 }
                 if let average = bucket.average {
                     LineMark(
-                        x: .value("日期", bucket.date, unit: unit, calendar: CompanionActivity.calendar),
-                        y: .value("均值", average),
-                        series: .value("趋势", "均值")
+                        x: .value(dateAxis, bucket.date, unit: unit, calendar: CompanionActivity.calendar),
+                        y: .value(averageAxis, average),
+                        series: .value(trendAxis, averageSeries)
                     )
                     .foregroundStyle(Color.primary.opacity(0.78))
                     .lineStyle(StrokeStyle(lineWidth: 1.7, lineJoin: .round))
                 }
                 if bucket.total > 0 && (buckets.count <= 7 || bucket.date == labelPeak) {
                     PointMark(
-                        x: .value("日期", bucket.date, unit: unit, calendar: CompanionActivity.calendar),
-                        y: .value("Token", max(Double(bucket.total), bucket.average ?? 0))
+                        x: .value(dateAxis, bucket.date, unit: unit, calendar: CompanionActivity.calendar),
+                        y: .value(tokensAxis, max(Double(bucket.total), bucket.average ?? 0))
                     )
                     .opacity(0)
                     .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit, y: .disabled)) {
@@ -274,7 +294,7 @@ private struct DailyUsageChart: View {
             }
         }
         .chartForegroundStyleScale(
-            domain: CompanionModelFamily.allCases.map(\.displayName),
+            domain: CompanionModelFamily.allCases.map { $0.displayName(locale: locale) },
             range: CompanionModelFamily.allCases.map(\.color)
         )
         .chartYScale(domain: 0 ... Double(max(peak, 1)) * 1.24)
@@ -306,10 +326,12 @@ private struct DailyUsageChart: View {
 
 private struct FamilyShareBar: View {
     let totals: [FamilyTotal]
+    @Environment(\.locale) private var locale
 
     var body: some View {
+        let tokensAxis = AppLocalization.string("phone.usage.chart.axis_tokens", bundle: .main, locale: locale)
         Chart(totals) { total in
-            BarMark(x: .value("Token", Double(total.tokens)), stacking: .normalized)
+            BarMark(x: .value(tokensAxis, Double(total.tokens)), stacking: .normalized)
                 .foregroundStyle(total.family.color)
         }
         .chartXAxis(.hidden)
@@ -322,6 +344,7 @@ private struct FamilyShareBar: View {
 
 private struct FamilyLegend: View {
     let totals: [FamilyTotal]
+    @Environment(\.locale) private var locale
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -341,7 +364,7 @@ private struct FamilyLegend: View {
                     .fill(total.family.color)
                     .frame(width: 8, height: 8)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(total.family.displayName)
+                    Text(total.family.displayName(locale: locale))
                         .foregroundStyle(.secondary)
                     Text(MetricFormatters.formatTokens(total.tokens))
                         .font(QuotaStyle.number(.subheadline))
@@ -360,7 +383,7 @@ private struct ModelUsageSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("模型", systemImage: "cpu")
+            Label("phone.usage.models.title", systemImage: "cpu")
                 .font(.headline)
                 .padding(.horizontal, 4)
                 .padding(.top, 8)
@@ -389,7 +412,7 @@ private struct ModelUsageRow: View {
             layout {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.displayName).font(.body.weight(.medium))
-                    Text("\(MetricFormatters.formatTokensExact(Int64(model.requests))) 次请求")
+                    Text(LocalizedStringResource("phone.usage.model.requests", defaultValue: "\(model.requests) requests"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if !size.isAccessibilitySize { Spacer(minLength: 4) }

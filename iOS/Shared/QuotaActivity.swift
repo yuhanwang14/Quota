@@ -82,7 +82,7 @@ struct QuotaActivity: ActivityAttributes, Sendable {
 }
 
 struct StopQuotaActivity: LiveActivityIntent {
-    static let title: LocalizedStringResource = "结束额度实时活动"
+    static let title: LocalizedStringResource = LocalizedStringResource("intent.stop_activity.title", table: "Shared")
 
     func perform() async throws -> some IntentResult {
         for activity in Activity<QuotaActivity>.activities {

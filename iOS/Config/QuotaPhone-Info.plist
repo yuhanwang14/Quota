@@ -26,5 +26,7 @@
     </array>
     <key>NSSupportsLiveActivities</key>
     <true/>
+	<key>UIPrefersShowingLanguageSettings</key>
+	<true/>
 </dict>
 </plist>

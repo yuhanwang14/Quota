@@ -6,7 +6,7 @@ struct QuotaScreen: View {
     let store: CompanionStore
 
     var body: some View {
-        SnapshotScreen(title: "额度", store: store, freshnessMetric: .quota) { snapshot, now in
+        SnapshotScreen(title: "phone.quota.title", store: store, freshnessMetric: .quota) { snapshot, now in
             FamilyRingsCard(snapshot: snapshot, now: now)
             ForEach(snapshot.groups.filter { !$0.accounts.isEmpty }, id: \.group) { group in
                 AccountGroupSection(group: group, now: now)
@@ -19,17 +19,18 @@ private struct FamilyRingsCard: View {
     let snapshot: CompanionSnapshot
     let now: Date
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("剩余额度").font(.headline)
+                Text("phone.quota.remaining_title").font(.headline)
                 Spacer()
                 if let date = snapshot.quotaUpdatedAt {
                     let stale = now.timeIntervalSince(date) >= CompanionSnapshot.staleAge
                     Label {
                         if stale {
-                            Text(MetricFormatters.formatRelativeAge(since: date, now: now))
+                            Text(MetricFormatters.formatRelativeAge(since: date, now: now, locale: locale))
                         } else {
                             Text(date, format: .dateTime.hour().minute())
                         }
@@ -45,16 +46,29 @@ private struct FamilyRingsCard: View {
                     let ring = snapshot.ring(for: family)
                     let dual = ring?.dualLayerRemaining
                     let valueText: String = if let dual {
-                        "5h \(MetricFormatters.formatPercent(dual.fiveHour)) · 周 \(MetricFormatters.formatPercent(dual.weekly))"
+                        "\(CompanionWindowKind.fiveHour.localizedLabel(fallback: "", locale: locale)) \(MetricFormatters.formatPercent(dual.fiveHour)) · \(CompanionWindowKind.weekly.localizedLabel(fallback: "", locale: locale)) \(MetricFormatters.formatPercent(dual.weekly))"
                     } else {
                         MetricFormatters.formatPercent(ring?.remainingFraction)
                     }
                     let accessibilityValueText: String = if let dual {
-                        "5 小时剩余 \(MetricFormatters.formatPercent(dual.fiveHour))，每周剩余 \(MetricFormatters.formatPercent(dual.weekly))"
+                        AppLocalization.format(
+                            "phone.quota.ring.accessibility.dual",
+                            bundle: .main,
+                            locale: locale,
+                            MetricFormatters.formatPercent(dual.fiveHour),
+                            MetricFormatters.formatPercent(dual.weekly)
+                        )
                     } else {
-                        "剩余 \(MetricFormatters.formatPercent(ring?.remainingFraction))"
+                        AppLocalization.format(
+                            "phone.quota.ring.accessibility.single",
+                            bundle: .main,
+                            locale: locale,
+                            MetricFormatters.formatPercent(ring?.remainingFraction)
+                        )
                     }
                     let alert = ring?.alertLevel ?? .none
+                    let familyName = family.displayName(locale: locale)
+                    let lowSuffix = alert == .none ? "" : AppLocalization.string("phone.quota.ring.accessibility.low_suffix", bundle: .main, locale: locale)
                     ViewThatFits(in: .horizontal) {
                         HStack {
                             QuotaDial(
@@ -63,7 +77,7 @@ private struct FamilyRingsCard: View {
                                 tint: family.color
                             )
                             .frame(width: 36, height: 36)
-                            Text(family.displayName)
+                            Text(familyName)
                             Spacer(minLength: 2)
                             if let symbol = ring?.alertLevel.symbolName {
                                 Image(systemName: symbol).foregroundStyle(ring?.alertLevel.color ?? .secondary)
@@ -80,7 +94,7 @@ private struct FamilyRingsCard: View {
                                     tint: family.color
                                 )
                                 .frame(width: 36, height: 36)
-                                Text(family.displayName)
+                                Text(familyName)
                                 Spacer(minLength: 2)
                                 if let symbol = ring?.alertLevel.symbolName {
                                     Image(systemName: symbol).foregroundStyle(ring?.alertLevel.color ?? .secondary)
@@ -92,8 +106,8 @@ private struct FamilyRingsCard: View {
                         }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(family.displayName)
-                    .accessibilityValue("\(accessibilityValueText)\(alert == .none ? "" : "，额度不足")")
+                    .accessibilityLabel(familyName)
+                    .accessibilityValue("\(accessibilityValueText)\(lowSuffix)")
                 }
             } else {
                 HStack(spacing: 12) {
@@ -122,6 +136,7 @@ private struct AccountGroupSection: View {
     let now: Date
     @State private var expanded = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(spacing: 0) {
@@ -134,7 +149,7 @@ private struct AccountGroupSection: View {
                         .frame(width: 30, height: 30)
                         .foregroundStyle(group.group.family.color)
                         .background(group.group.family.color.opacity(0.12), in: .circle)
-                    Text(group.group.displayName).font(.headline)
+                    Text(group.group.displayName(locale: locale)).font(.headline)
                     Text(group.accounts.count.formatted())
                         .font(QuotaStyle.number(.subheadline))
                         .foregroundStyle(.secondary)
@@ -151,7 +166,7 @@ private struct AccountGroupSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityValue(expanded ? "已展开" : "已收起")
+            .accessibilityValue(Text(expanded ? LocalizedStringKey("phone.accessibility.expanded") : LocalizedStringKey("phone.accessibility.collapsed")))
             .sensoryFeedback(.selection, trigger: expanded)
             if expanded {
                 ForEach(group.accounts) { account in
@@ -195,7 +210,7 @@ private struct AccountRow: View {
                 }
             }
             if account.windows.isEmpty {
-                Text("暂无额度数据")
+                Text("phone.quota.account.empty")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -209,7 +224,7 @@ private struct AccountRow: View {
     private var identity: some View {
         HStack(spacing: 6) {
             if account.isStarred {
-                Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange).accessibilityLabel("已关注")
+                Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange).accessibilityLabel(Text("phone.quota.account.starred"))
             }
             Text(account.name).font(.body.weight(.semibold))
             StatusTag(status: account.status)
@@ -232,6 +247,7 @@ private struct PlanBadge: View {
     let title: String
     let level: CompanionPlanLevel?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let gradient = LinearGradient(colors: tints, startPoint: .leading, endPoint: .trailing)
@@ -243,7 +259,7 @@ private struct PlanBadge: View {
             .padding(.vertical, 2)
             .background(Capsule().fill(gradient.opacity(fillOpacity)))
             .overlay(Capsule().strokeBorder(gradient.opacity(isTinted ? 0.3 : 0.15), lineWidth: 0.5))
-            .accessibilityLabel("套餐 \(title)")
+            .accessibilityLabel(AppLocalization.format("phone.quota.plan.accessibility", bundle: .main, locale: locale, title))
     }
 
     private var isTinted: Bool {
@@ -280,12 +296,12 @@ private struct StatusTag: View {
         }
     }
 
-    private var details: (title: String, color: Color)? {
+    private var details: (title: LocalizedStringKey, color: Color)? {
         switch status {
         case .normal: nil
-        case .needsReauth: ("需重登", .red)
-        case .paused: ("已暂停", .orange)
-        case .abnormal: ("异常", .orange)
+        case .needsReauth: ("phone.quota.status.signed_out", .red)
+        case .paused: ("phone.quota.status.paused", .orange)
+        case .abnormal: ("phone.quota.status.issue", .orange)
         }
     }
 }
@@ -304,9 +320,10 @@ private struct WindowRow: View {
             Text(window.localizedLabel(locale: locale))
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
-                .frame(minWidth: 26, alignment: .leading)
+                .lineLimit(1)
+                .frame(minWidth: 42, alignment: .leading)
             if window.isDisabled {
-                Text("已锁定")
+                Text("phone.quota.window.locked")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
@@ -325,10 +342,11 @@ private struct WindowRow: View {
                     .foregroundStyle(alertColor ?? .primary)
                     .frame(minWidth: 44, alignment: .trailing)
             }
-            Text(MetricFormatters.formatCountdown(until: window.resetsAt, now: now))
+            Text(MetricFormatters.formatCountdown(until: window.resetsAt, now: now, locale: locale))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .lineLimit(1)
                 .frame(minWidth: 60, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)

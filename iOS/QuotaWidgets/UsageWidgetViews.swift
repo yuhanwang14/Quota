@@ -10,7 +10,7 @@ struct FamilyDashboard: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("剩余额度").font(.headline)
+                Text("widget.quota.remaining_title").font(.headline)
                 Spacer()
                 WidgetFreshness(snapshot: snapshot, now: now)
             }
@@ -63,33 +63,98 @@ struct DashboardWidget: View {
 
 struct UsageWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.locale) private var locale
     let snapshot: CompanionSnapshot
     let now: Date
 
     var weekly = false
+    var previewFamily: WidgetFamily? = nil
 
     var body: some View {
+        let activeFamily = previewFamily ?? family
         let report = weekly ? snapshot.sevenDaySummary(at: now) : snapshot.currentDay(at: now)
-        let period = weekly ? "近 7 天" : "今日"
         let tokens = MetricFormatters.formatOptionalTokens(report?.totalTokens)
         let isStale = snapshot.isUsageStale(now: now)
         let staleSince = snapshot.usageFreshnessDate
-        switch family {
+        switch activeFamily {
         #if os(iOS)
         case .accessoryInline:
-            Label("\(period) \(tokens) Token", systemImage: isStale ? "clock" : "chart.bar.fill")
+            ViewThatFits {
+                Label(
+                    AppLocalization.format(
+                        weekly ? "widget.usage.inline.weekly" : "widget.usage.inline.today",
+                        bundle: .main,
+                        locale: locale,
+                        tokens
+                    ),
+                    systemImage: isStale ? "clock" : "chart.bar.fill"
+                )
+                Label(
+                    AppLocalization.format(
+                        weekly ? "widget.usage.inline.weekly_compact" : "widget.usage.inline.today_compact",
+                        bundle: .main,
+                        locale: locale,
+                        tokens
+                    ),
+                    systemImage: isStale ? "clock" : "chart.bar.fill"
+                )
+            }
         case .accessoryCircular:
             VStack(spacing: 1) {
                 Image(systemName: isStale ? "clock" : "chart.bar.fill")
                 Text(tokens).font(QuotaStyle.number(.headline)).minimumScaleFactor(0.55).lineLimit(1)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(period) \(tokens) Token")
+            .accessibilityLabel(
+                AppLocalization.format(
+                    weekly ? "widget.usage.accessibility.weekly" : "widget.usage.accessibility.today",
+                    bundle: .main,
+                    locale: locale,
+                    tokens
+                )
+            )
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(period) \(tokens)").font(QuotaStyle.number(.headline))
-                Text("\(report?.requests.formatted() ?? "—") 次 · 命中 \(MetricFormatters.formatPercent(report?.cacheHitRate))")
+                Text(
+                    AppLocalization.format(
+                        weekly ? "widget.usage.rectangular.weekly" : "widget.usage.rectangular.today",
+                        bundle: .main,
+                        locale: locale,
+                        tokens
+                    )
+                )
+                .font(QuotaStyle.number(.headline))
+                let hit = MetricFormatters.formatPercent(report?.cacheHitRate)
+                if let reqs = report?.requests {
+                    let reqText = AppLocalization.string(
+                        LocalizedStringResource("widget.usage.rectangular.requests", defaultValue: "\(reqs) requests"),
+                        locale: locale
+                    )
+                    ViewThatFits(in: .horizontal) {
+                        Text(
+                            AppLocalization.format(
+                                "widget.usage.rectangular.meta_full",
+                                bundle: .main,
+                                locale: locale,
+                                reqText,
+                                hit
+                            )
+                        )
+                        Text(
+                            AppLocalization.format(
+                                "widget.usage.rectangular.meta_compact",
+                                bundle: .main,
+                                locale: locale,
+                                reqs.formatted(),
+                                hit
+                            )
+                        )
+                    }
                     .font(.caption)
+                } else {
+                    Text(AppLocalization.format("widget.usage.rectangular.meta_empty", bundle: .main, locale: locale, hit))
+                        .font(.caption)
+                }
                 if isStale {
                     StaleAgeLabel(since: staleSince, now: now)
                 }
@@ -100,7 +165,7 @@ struct UsageWidgetView: View {
             HStack(spacing: 16) {
                 UsageNumbers(
                     report: report,
-                    period: period,
+                    weekly: weekly,
                     isStale: isStale,
                     staleSince: isStale ? staleSince : nil,
                     now: now
@@ -110,14 +175,14 @@ struct UsageWidgetView: View {
         case .systemLarge:
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
-                    UsageNumbers(report: report, period: period, isStale: isStale)
+                    UsageNumbers(report: report, weekly: weekly, isStale: isStale)
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 10) {
                         if isStale {
                             StaleAgeLabel(since: staleSince, now: now)
                         }
-                        Text("输入 \(MetricFormatters.formatOptionalTokens(report?.inputTokens))")
-                        Text("输出 \(MetricFormatters.formatOptionalTokens(report?.outputTokens))")
+                        Text(AppLocalization.format("widget.usage.input", bundle: .main, locale: locale, MetricFormatters.formatOptionalTokens(report?.inputTokens)))
+                        Text(AppLocalization.format("widget.usage.output", bundle: .main, locale: locale, MetricFormatters.formatOptionalTokens(report?.outputTokens)))
                     }
                     .font(QuotaStyle.number(.subheadline)).foregroundStyle(.secondary)
                 }
@@ -126,7 +191,7 @@ struct UsageWidgetView: View {
                 WeekBars(snapshot: snapshot, now: now, weekly: weekly, expanded: true, isStale: isStale)
             }
         default:
-            SmallUsageView(snapshot: snapshot, report: report, period: period, now: now, weekly: weekly)
+            SmallUsageView(snapshot: snapshot, report: report, now: now, weekly: weekly)
         }
     }
 }
@@ -134,9 +199,9 @@ struct UsageWidgetView: View {
 private struct SmallUsageView: View {
     let snapshot: CompanionSnapshot
     let report: CompanionUsageSummary?
-    let period: String
     let now: Date
     let weekly: Bool
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let isStale = snapshot.isUsageStale(now: now)
@@ -146,11 +211,14 @@ private struct SmallUsageView: View {
         VStack(alignment: .leading, spacing: QuotaStyle.small) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text("\(period) Token")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                    ViewThatFits(in: .horizontal) {
+                        Text(weekly ? LocalizedStringKey("widget.usage.tokens_title.weekly") : LocalizedStringKey("widget.usage.tokens_title.today"))
+                        Text(weekly ? LocalizedStringKey("widget.usage.period.weekly_short") : LocalizedStringKey("widget.usage.period.today_short"))
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     Spacer(minLength: 4)
                     if isStale {
                         StaleAgeLabel(since: snapshot.usageFreshnessDate, now: now)
@@ -178,7 +246,14 @@ private struct SmallUsageView: View {
             .frame(minHeight: 40, maxHeight: .infinity)
             .opacity(isStale ? 0.6 : 1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("近 7 天 \(MetricFormatters.formatOptionalTokens(summary?.totalTokens)) Token")
+            .accessibilityLabel(
+                AppLocalization.format(
+                    "widget.usage.accessibility.weekly",
+                    bundle: .main,
+                    locale: locale,
+                    MetricFormatters.formatOptionalTokens(summary?.totalTokens)
+                )
+            )
             UsageFooter(report: report)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -188,9 +263,10 @@ private struct SmallUsageView: View {
 private struct StaleAgeLabel: View {
     let since: Date
     let now: Date
+    @Environment(\.locale) private var locale
 
     var body: some View {
-        let age = MetricFormatters.formatRelativeAge(since: since, now: now)
+        let age = MetricFormatters.formatRelativeAge(since: since, now: now, locale: locale)
         HStack(spacing: 3) {
             Image(systemName: "clock.fill")
             Text(age)
@@ -200,7 +276,7 @@ private struct StaleAgeLabel: View {
         .lineLimit(1)
         .minimumScaleFactor(0.75)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("数据已过期，\(age)")
+        .accessibilityLabel(AppLocalization.format("widget.usage.accessibility.stale", bundle: .main, locale: locale, age))
     }
 }
 
@@ -208,23 +284,32 @@ private struct UsageFooter: View {
     let report: CompanionUsageSummary?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            metric(label: "请求", value: report?.requests.formatted() ?? "—")
-            Spacer(minLength: 4)
-            metric(label: "命中", value: MetricFormatters.formatPercent(report?.cacheHitRate))
+        ViewThatFits(in: .horizontal) {
+            footerRow(requestsKey: "widget.usage.footer.requests")
+            footerRow(requestsKey: "widget.usage.footer.requests_compact")
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .minimumScaleFactor(0.75)
     }
 
-    private func metric(label: String, value: String) -> some View {
+    private func footerRow(requestsKey: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            metric(label: requestsKey, value: report?.requests.formatted() ?? "—")
+            Spacer(minLength: 4)
+            metric(label: "widget.usage.footer.hit", value: MetricFormatters.formatPercent(report?.cacheHitRate))
+        }
+    }
+
+    private func metric(label: LocalizedStringKey, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: true, vertical: false)
             Text(value)
                 .font(QuotaStyle.number(.caption))
                 .foregroundStyle(.primary)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .accessibilityElement(children: .combine)
     }
@@ -232,7 +317,7 @@ private struct UsageFooter: View {
 
 private struct UsageNumbers: View {
     let report: CompanionUsageSummary?
-    var period = "今日"
+    var weekly = false
     var isStale = false
     var staleSince: Date? = nil
     var now: Date = .now
@@ -240,7 +325,7 @@ private struct UsageNumbers: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 4) {
-                Text("\(period) Token")
+                Text(weekly ? LocalizedStringKey("widget.usage.tokens_title.weekly") : LocalizedStringKey("widget.usage.tokens_title.today"))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                 if let staleSince {
@@ -267,6 +352,7 @@ private struct WeekBars: View {
     var weekly = false
     var expanded = false
     var isStale = false
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let summary = snapshot.sevenDaySummary(at: now)
@@ -274,7 +360,7 @@ private struct WeekBars: View {
         let peak = max(1, days.map(\.total).max() ?? 0)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
-                Text("近 7 天").foregroundStyle(.secondary)
+                Text("widget.usage.period.weekly").foregroundStyle(.secondary)
                 Spacer(minLength: 1)
                 Text(MetricFormatters.formatOptionalTokens(summary?.totalTokens))
                     .fontWeight(.semibold)
@@ -305,7 +391,15 @@ private struct WeekBars: View {
                             .minimumScaleFactor(0.65)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(day.date.formatted(.iso8601.year().month().day()))，\(MetricFormatters.formatTokens(day.total)) Token")
+                    .accessibilityLabel(
+                        AppLocalization.format(
+                            "widget.usage.day_accessibility",
+                            bundle: .main,
+                            locale: locale,
+                            day.date.formatted(.iso8601.year().month().day()),
+                            MetricFormatters.formatTokens(day.total)
+                        )
+                    )
                 }
             }
             .opacity(isStale ? 0.6 : 1)
@@ -313,7 +407,7 @@ private struct WeekBars: View {
                 HStack {
                     ForEach(CompanionModelFamily.ringFamilies + [.other], id: \.self) { family in
                         Circle().fill(family.color).frame(width: 6, height: 6)
-                        Text(family.displayName).font(.caption).foregroundStyle(.secondary)
+                        Text(family.displayName(locale: locale)).font(.caption).foregroundStyle(.secondary)
                         if family != .other { Spacer(minLength: 1) }
                     }
                 }

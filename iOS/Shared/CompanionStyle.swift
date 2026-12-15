@@ -2,13 +2,19 @@ import QuotaShared
 import SwiftUI
 
 extension CompanionProviderGroup {
-    var displayName: String {
+    private static let otherTitle = LocalizedStringResource("shared.provider.other", table: "Shared")
+
+    func displayName(locale: Locale) -> String {
         switch self {
         case .codex: "Codex"
         case .claude: "Claude"
         case .antigravity: "Antigravity"
-        case .other: "其他"
+        case .other: AppLocalization.string(Self.otherTitle, locale: locale)
         }
+    }
+
+    var displayName: String {
+        displayName(locale: .current)
     }
 
     var family: CompanionModelFamily {

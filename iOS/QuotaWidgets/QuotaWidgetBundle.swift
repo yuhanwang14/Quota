@@ -29,8 +29,8 @@ struct QuotaWidget: Widget {
         StaticConfiguration(kind: "QuotaWidget", provider: QuotaTimelineProvider()) { entry in
             GlanceView(entry: entry, destination: .quota)
         }
-        .configurationDisplayName("剩余额度")
-        .description("Claude、GPT 与 Gemini 的剩余额度")
+        .configurationDisplayName("widget.quota.display_name")
+        .description("widget.quota.description")
         .supportedFamilies(supportedSizes)
     }
 }
@@ -40,8 +40,8 @@ struct UsageWidget: Widget {
         StaticConfiguration(kind: "QuotaUsage", provider: QuotaTimelineProvider()) { entry in
             GlanceView(entry: entry, destination: .usage)
         }
-        .configurationDisplayName("用量趋势")
-        .description("Token、请求数、缓存命中率和近七天趋势")
+        .configurationDisplayName("widget.usage.display_name")
+        .description("widget.usage.description")
         .supportedFamilies(supportedSizes)
     }
 }
@@ -54,7 +54,7 @@ struct GlanceView: View {
     var body: some View {
         Group {
             if entry.hidden {
-                Label("已隐藏", systemImage: "eye.slash")
+                Label("widget.state.hidden", systemImage: "eye.slash")
                     .font(.caption)
             } else if let snapshot = entry.snapshot {
                 Group {
@@ -75,7 +75,7 @@ struct GlanceView: View {
     }
 }
 
-private struct WidgetLocaleModifier: ViewModifier {
+struct WidgetLocaleModifier: ViewModifier {
     let languageCode: String?
 
     func body(content: Content) -> some View {

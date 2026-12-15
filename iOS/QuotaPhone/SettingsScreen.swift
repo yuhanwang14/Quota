@@ -5,12 +5,13 @@ import SwiftUI
 struct SettingsScreen: View {
     let store: CompanionStore
     @State private var showingGuide = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: QuotaStyle.inset) {
-                    Text("设置")
+                    Text("phone.settings.title")
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                         .padding(.horizontal, 4)
@@ -31,24 +32,41 @@ struct SettingsScreen: View {
                         }
                         DisclosureGroup(isExpanded: $showingGuide) {
                             VStack(alignment: .leading, spacing: 14) {
-                                Label("在 Mac 上打开 Quota", systemImage: "macbook")
-                                Label("在设置里打开「同步到 iPhone」", systemImage: "icloud")
-                                Label("两台设备使用同一 Apple 账户", systemImage: "person.crop.circle.badge.checkmark")
-                                Label("在配对的手表上安装 Quota", systemImage: "applewatch")
+                                Label("phone.settings.guide.open_mac", systemImage: "macbook")
+                                Label("phone.settings.guide.enable_sync", systemImage: "icloud")
+                                Label("phone.settings.guide.same_account", systemImage: "person.crop.circle.badge.checkmark")
+                                Label("phone.settings.guide.install_watch", systemImage: "applewatch")
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .font(.subheadline).foregroundStyle(.secondary)
                             .padding(.vertical, 15)
                         } label: {
-                            Label("连接设备", systemImage: "macbook.and.iphone")
+                            Label("phone.settings.guide.title", systemImage: "macbook.and.iphone")
                                 .frame(minHeight: 54)
                         }
+                        Divider()
+                        Button {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        } label: {
+                            HStack {
+                                Label("phone.settings.language.title", systemImage: "globe")
+                                Spacer()
+                                Text("phone.settings.language.current")
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: "chevron.forward")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .frame(minHeight: 56)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         Divider()
                         Toggle(isOn: Binding(
                             get: { store.showsDemoSnapshot },
                             set: { store.setShowsDemoSnapshot($0) }
                         )) {
-                            Label("示例数据", systemImage: "sparkles")
+                            Label("phone.settings.sample_data", systemImage: "sparkles")
                         }
                         .frame(minHeight: 56)
                     }
@@ -93,6 +111,7 @@ private struct SettingLabelStyle: LabelStyle {
 private struct SyncCard: View {
     let store: CompanionStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(spacing: 20) {
@@ -118,7 +137,7 @@ private struct SyncCard: View {
                     if store.status.isWarning && !store.isSyncing {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
-                    Text(store.isSyncing ? "正在同步" : store.status.title)
+                    Text(store.isSyncing ? LocalizedStringResource("phone.sync.status.syncing") : store.status.title)
                 }
                 .font(.title2.bold())
                 Text(lastUpdateText)
@@ -133,7 +152,7 @@ private struct SyncCard: View {
                 HStack {
                     if store.isSyncing { ProgressView().controlSize(.small) }
                     else { Image(systemName: "arrow.clockwise") }
-                    Text("立即同步")
+                    Text("phone.sync.action.sync_now")
                 }
                 .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 32)
@@ -157,12 +176,13 @@ private struct SyncCard: View {
 
     private var lastUpdateText: String {
         if let date = store.cachedSnapshot?.generatedAt {
-            return "上次更新 " + date.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh-Hans")))
+            let formatted = date.formatted(.dateTime.month().day().hour().minute().locale(locale))
+            return AppLocalization.format("phone.settings.sync.last_updated", bundle: .main, locale: locale, formatted)
         }
         switch store.status {
-        case .noAccount: return "在 iPhone 设置中登录与 Mac 相同的 Apple 账户"
-        case .nothingSynced: return "在 Mac 的 Quota 设置中打开「同步到 iPhone」"
-        case .needsAppUpdate: return "请更新 iPhone 上的 Quota"
+        case .noAccount: return AppLocalization.string("phone.settings.sync.no_account", bundle: .main, locale: locale)
+        case .nothingSynced: return AppLocalization.string("phone.settings.sync.nothing_synced", bundle: .main, locale: locale)
+        case .needsAppUpdate: return AppLocalization.string("phone.settings.sync.needs_update", bundle: .main, locale: locale)
         default: return "iCloud"
         }
     }

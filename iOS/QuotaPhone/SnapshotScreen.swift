@@ -8,7 +8,7 @@ enum SnapshotFreshnessMetric {
 }
 
 struct SnapshotScreen<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     let store: CompanionStore
     let freshnessMetric: SnapshotFreshnessMetric
     @ViewBuilder let content: (CompanionSnapshot, Date) -> Content
@@ -87,17 +87,17 @@ extension View {
 }
 
 extension CompanionSyncStatus {
-    var title: String {
+    var title: LocalizedStringResource {
         switch self {
-        case .idle: "尚未同步"
-        case .synced: "已同步"
-        case .nothingSynced: "等待 Mac 同步"
-        case .needsAppUpdate: "请更新 Quota"
-        case .unreadable: "数据无法读取"
-        case .noAccount: "未登录 iCloud"
-        case .restricted: "iCloud 受限"
-        case .offline: "网络不可用"
-        case .unavailable: "iCloud 暂不可用"
+        case .idle: "phone.sync.status.idle"
+        case .synced: "phone.sync.status.synced"
+        case .nothingSynced: "phone.sync.status.nothing_synced"
+        case .needsAppUpdate: "phone.sync.status.needs_update"
+        case .unreadable: "phone.sync.status.unreadable"
+        case .noAccount: "phone.sync.status.no_account"
+        case .restricted: "phone.sync.status.restricted"
+        case .offline: "phone.sync.status.offline"
+        case .unavailable: "phone.sync.status.unavailable"
         }
     }
 
@@ -114,6 +114,7 @@ struct FreshnessBanner: View {
     let snapshot: CompanionSnapshot
     let metric: SnapshotFreshnessMetric
     let now: Date
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let message = message
@@ -135,11 +136,11 @@ struct FreshnessBanner: View {
 
     private var message: (symbol: String, text: String, isWarning: Bool) {
         if store.showsDemoSnapshot {
-            return ("sparkles", "示例数据", false)
+            return ("sparkles", AppLocalization.string("phone.freshness.sample_data", bundle: .main, locale: locale), false)
         }
         let freshness = switch metric {
-        case .quota: snapshot.quotaFreshnessText(now: now)
-        case .usage: snapshot.usageFreshnessText(now: now)
+        case .quota: snapshot.quotaFreshnessText(now: now, locale: locale)
+        case .usage: snapshot.usageFreshnessText(now: now, locale: locale)
         }
         let isStale = switch metric {
         case .quota: snapshot.isQuotaStale(now: now)
@@ -147,9 +148,9 @@ struct FreshnessBanner: View {
         }
         switch store.status {
         case .needsAppUpdate:
-            return ("arrow.down.app", "请更新 Quota", true)
+            return ("arrow.down.app", AppLocalization.string("phone.sync.status.needs_update", bundle: .main, locale: locale), true)
         case .unreadable, .noAccount, .restricted, .offline, .unavailable:
-            return ("exclamationmark.icloud", "\(store.status.title) · \(freshness)", true)
+            return ("exclamationmark.icloud", "\(AppLocalization.string(store.status.title, locale: locale)) · \(freshness)", true)
         case .idle, .synced, .nothingSynced:
             if isStale {
                 return ("exclamationmark.triangle.fill", freshness, true)
@@ -164,7 +165,7 @@ struct EmptySnapshotView: View {
 
     var body: some View {
         if store.status == .idle {
-            ProgressView("正在同步")
+            ProgressView("phone.sync.status.syncing")
         } else {
             let content = content
             ContentUnavailableView {
@@ -172,12 +173,12 @@ struct EmptySnapshotView: View {
             } description: {
                 Text(content.description)
             } actions: {
-                Button("立即同步", systemImage: "arrow.clockwise") {
+                Button("phone.sync.action.sync_now", systemImage: "arrow.clockwise") {
                     Task { await store.refresh() }
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(store.isSyncing)
-                Button("查看示例数据") {
+                Button("phone.empty.action.view_sample") {
                     store.setShowsDemoSnapshot(true)
                 }
                 .buttonStyle(.glass)
@@ -185,20 +186,20 @@ struct EmptySnapshotView: View {
         }
     }
 
-    private var content: (title: String, symbol: String, description: String) {
+    private var content: (title: LocalizedStringKey, symbol: String, description: LocalizedStringKey) {
         switch store.status {
         case .needsAppUpdate:
-            ("请更新 Quota", "arrow.down.app", "Mac 上的 Quota 版本较新，请在 App Store 更新")
+            ("phone.sync.status.needs_update", "arrow.down.app", "phone.empty.needs_update.description")
         case .unreadable:
-            ("数据无法读取", "exclamationmark.icloud", "下拉重试")
+            ("phone.sync.status.unreadable", "exclamationmark.icloud", "phone.empty.pull_to_retry")
         case .noAccount:
-            ("未登录 iCloud", "icloud.slash", "在 iPhone 设置里登录与 Mac 相同的 Apple ID")
+            ("phone.sync.status.no_account", "icloud.slash", "phone.empty.no_account.description")
         case .restricted:
-            ("iCloud 受限", "icloud.slash", "这台 iPhone 无法使用 iCloud")
+            ("phone.sync.status.restricted", "icloud.slash", "phone.empty.restricted.description")
         case .offline, .unavailable:
-            ("无法连接 iCloud", "exclamationmark.icloud", "下拉重试")
+            ("phone.empty.offline.title", "exclamationmark.icloud", "phone.empty.pull_to_retry")
         case .idle, .synced, .nothingSynced:
-            ("还没有同步数据", "macbook.and.iphone", "在 Mac 上打开 Quota，设置里打开 同步到 iPhone")
+            ("phone.empty.nothing_synced.title", "macbook.and.iphone", "phone.empty.nothing_synced.description")
         }
     }
 }

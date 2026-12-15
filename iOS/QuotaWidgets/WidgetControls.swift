@@ -38,19 +38,19 @@ struct WidgetPrivacyControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "QuotaWidgetPrivacy", provider: Provider()) { hidden in
-            ControlWidgetToggle("隐藏小组件数据", isOn: hidden, action: HideWidgetMetrics()) { on in
-                Label(on ? "已隐藏" : "可见", systemImage: on ? "eye.slash.fill" : "eye")
+            ControlWidgetToggle(LocalizedStringResource("control.privacy.title"), isOn: hidden, action: HideWidgetMetrics()) { on in
+                Label(on ? LocalizedStringResource("control.privacy.hidden") : LocalizedStringResource("control.privacy.visible"), systemImage: on ? "eye.slash.fill" : "eye")
             }
         }
-        .displayName("隐藏小组件数据")
-        .description("切换这台设备上 Quota 小组件的数字显示。")
+        .displayName(LocalizedStringResource("control.privacy.title"))
+        .description(LocalizedStringResource("control.privacy.description"))
     }
 }
 
 struct HideWidgetMetrics: SetValueIntent {
-    static let title: LocalizedStringResource = "隐藏小组件数据"
+    static let title: LocalizedStringResource = "control.privacy.title"
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
-    @Parameter(title: "隐藏") var value: Bool
+    @Parameter(title: "control.privacy.parameter.hide") var value: Bool
 
     func perform() async throws -> some IntentResult {
         WidgetOptions.hidden = value
@@ -67,18 +67,18 @@ struct PeriodControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "QuotaWidgetPeriod", provider: Provider()) { weekly in
-            ControlWidgetToggle("小组件用量周期", isOn: weekly, action: SetWidgetPeriod()) { enabled in
-                Label(enabled ? "近 7 天" : "今日", systemImage: enabled ? "calendar" : "sun.max")
+            ControlWidgetToggle(LocalizedStringResource("control.period.toggle_title"), isOn: weekly, action: SetWidgetPeriod()) { enabled in
+                Label(enabled ? LocalizedStringResource("control.period.seven_days") : LocalizedStringResource("control.period.today"), systemImage: enabled ? "calendar" : "sun.max")
             }
         }
-        .displayName("用量周期")
-        .description("在今日与近 7 天之间切换用量小组件。")
+        .displayName(LocalizedStringResource("control.period.display_name"))
+        .description(LocalizedStringResource("control.period.description"))
     }
 }
 
 struct SetWidgetPeriod: SetValueIntent {
-    static let title: LocalizedStringResource = "小组件显示近 7 天用量"
-    @Parameter(title: "近 7 天") var value: Bool
+    static let title: LocalizedStringResource = "control.period.intent.title"
+    @Parameter(title: "control.period.seven_days") var value: Bool
 
     func perform() async throws -> some IntentResult {
         WidgetOptions.weekly = value
@@ -92,11 +92,11 @@ struct UsageControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "QuotaShowUsage") {
             ControlWidgetButton(action: ShowUsageIntent()) {
-                Label("今日用量", systemImage: "chart.bar.xaxis")
+                Label(LocalizedStringResource("control.usage.button"), systemImage: "chart.bar.xaxis")
             }
         }
-        .displayName("查看用量")
-        .description("直接打开 Quota 的用量页。")
+        .displayName(LocalizedStringResource("control.usage.display_name"))
+        .description(LocalizedStringResource("control.usage.description"))
     }
 }
 #endif

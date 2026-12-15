@@ -8,12 +8,12 @@ final class WatchRelay: NSObject, WCSessionDelegate {
     enum State {
         case absent, ready, queued, failed
 
-        var title: String {
+        var title: LocalizedStringResource {
             switch self {
-            case .absent: "未配对"
-            case .ready: "等待数据"
-            case .queued: "已送出摘要"
-            case .failed: "等待重试"
+            case .absent: "phone.watch.state.not_paired"
+            case .ready: "phone.watch.state.ready"
+            case .queued: "phone.watch.state.queued"
+            case .failed: "phone.watch.state.failed"
             }
         }
     }
@@ -28,10 +28,10 @@ final class WatchRelay: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
-    func update(snapshot: CompanionSnapshot?, isExample: Bool) {
+    func update(snapshot: CompanionSnapshot?, isExample: Bool, languageCode: String) {
         guard WCSession.isSupported() else { return }
         do {
-            context = try WatchSummary.context(snapshot: snapshot, isExample: isExample)
+            context = try WatchSummary.context(snapshot: snapshot, isExample: isExample, languageCode: languageCode)
             publish()
         } catch {
             context = nil

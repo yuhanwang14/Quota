@@ -13,6 +13,7 @@ struct QuotaPhoneApp: App {
             guard phase == .active else {
                 return
             }
+            appDelegate.store.syncLanguage()
             appDelegate.store.live.reconnect()
             Task {
                 await appDelegate.store.refresh()

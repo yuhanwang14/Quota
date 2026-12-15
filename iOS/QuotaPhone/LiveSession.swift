@@ -8,7 +8,7 @@ import SwiftUI
 final class LiveSession {
     private(set) var running = false
     private(set) var enabled = ActivityAuthorizationInfo().areActivitiesEnabled
-    private(set) var message: String?
+    private(set) var message: LocalizedStringResource?
     @ObservationIgnored private var observation: Task<Void, Never>?
     @ObservationIgnored private var observedID: String?
     @ObservationIgnored private var publishing: Task<Void, Never>?
@@ -49,7 +49,7 @@ final class LiveSession {
             )
             reconnect()
         } catch {
-            message = "未能启动实时活动，请稍后重试"
+            message = LocalizedStringResource("phone.live.error.start_failed")
         }
     }
 
@@ -101,17 +101,17 @@ struct LiveSessionRow: View {
         let live = store.live
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Label("实时活动", systemImage: "livephoto")
+                Label("phone.live.title", systemImage: "livephoto")
                 Spacer()
                 if live.running {
-                    Button("结束", role: .destructive) { live.finish() }
+                    Button("phone.live.action.end", role: .destructive) { live.finish() }
                         .buttonStyle(.glass)
                 } else if !live.enabled {
-                    Button("系统设置") {
+                    Button("phone.live.action.system_settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
                 } else {
-                    Button("开启") {
+                    Button("phone.live.action.start") {
                         if let snapshot = store.snapshot {
                             live.start(snapshot: snapshot, example: store.showsDemoSnapshot)
                         }

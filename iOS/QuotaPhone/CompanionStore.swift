@@ -16,6 +16,11 @@ final class CompanionStore {
     private var refreshTask: Task<UIBackgroundFetchResult, Never>?
     @ObservationIgnored private var accountObserver: (any NSObjectProtocol)?
 
+    private static var currentLanguageCode: String {
+        let preferred = Bundle.main.preferredLocalizations.first
+        return AppLocalization.resolveLanguageCode(preferredLanguages: preferred.map { [$0] } ?? [])
+    }
+
     init() {
         showsDemoSnapshot = LaunchArguments.showsDemoSnapshot || CompanionPreferences.showsDemoSnapshot
         if showsDemoSnapshot { updateSurfaces() }
@@ -34,6 +39,15 @@ final class CompanionStore {
                 await self.refresh()
             }
         }
+    }
+
+    func syncLanguage() {
+        let languageCode = Self.currentLanguageCode
+        if CompanionPreferences.appLanguage != languageCode {
+            CompanionPreferences.appLanguage = languageCode
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        watch.update(snapshot: snapshot, isExample: showsDemoSnapshot, languageCode: languageCode)
     }
 
     var snapshot: CompanionSnapshot? {
@@ -69,7 +83,7 @@ final class CompanionStore {
 
     private func updateSurfaces() {
         live.update(snapshot: snapshot, example: showsDemoSnapshot)
-        watch.update(snapshot: snapshot, isExample: showsDemoSnapshot)
+        watch.update(snapshot: snapshot, isExample: showsDemoSnapshot, languageCode: Self.currentLanguageCode)
     }
 
     private func clearAccount() {

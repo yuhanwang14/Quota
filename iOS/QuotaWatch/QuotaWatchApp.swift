@@ -11,10 +11,22 @@ struct QuotaWatchApp: App {
     var body: some Scene {
         WindowGroup {
             WatchDashboard(summary: receiver.summary)
-                .environment(\.locale, Locale(identifier: "zh-Hans"))
+                .modifier(WatchLocaleModifier(languageCode: receiver.summary?.languageCode))
                 .onChange(of: phase) { _, phase in
                     if phase == .active { receiver.readLatest() }
                 }
+        }
+    }
+}
+
+private struct WatchLocaleModifier: ViewModifier {
+    let languageCode: String?
+
+    func body(content: Content) -> some View {
+        if let languageCode, !languageCode.isEmpty {
+            content.environment(\.locale, Locale(identifier: languageCode))
+        } else {
+            content
         }
     }
 }

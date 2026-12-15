@@ -6,10 +6,12 @@ import WidgetKit
 struct QuotaWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: QuotaEntry
+    var previewFamily: WidgetFamily? = nil
 
     var body: some View {
+        let activeFamily = previewFamily ?? family
         if let snapshot = entry.snapshot {
-            switch family {
+            switch activeFamily {
             case .systemLarge:
                 DashboardWidget(snapshot: snapshot, now: entry.date)
             case .systemMedium:
@@ -30,7 +32,7 @@ struct QuotaWidgetView: View {
                 SmallQuotaView(snapshot: snapshot, now: entry.date)
             }
         } else {
-            NotSyncedView(family: family)
+            NotSyncedView(family: activeFamily)
         }
     }
 }
@@ -42,7 +44,7 @@ struct SmallQuotaView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                Text("额度")
+                Text("widget.quota.title")
                     .font(.headline)
                 Spacer(minLength: 4)
                 if let symbol = snapshot.overallAlertLevel.symbolName {
@@ -66,9 +68,11 @@ struct SmallQuotaView: View {
 struct CompactFamilyRing: View {
     let family: CompanionModelFamily
     let ring: CompanionRing?
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let percent = MetricFormatters.formatPercent(ring?.remainingFraction)
+        let familyName = family.displayName(locale: locale)
         VStack(spacing: 4) {
             ZStack {
                 QuotaRing(fraction: ring?.remainingFraction, tint: family.color, lineWidth: 5)
@@ -81,7 +85,7 @@ struct CompactFamilyRing: View {
                     .padding(.horizontal, 7)
             }
             .aspectRatio(1, contentMode: .fit)
-            Text(family.displayName)
+            Text(familyName)
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -89,13 +93,14 @@ struct CompactFamilyRing: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(family.displayName) 剩余 \(percent)")
+        .accessibilityLabel(AppLocalization.format("widget.quota.ring.accessibility", bundle: .main, locale: locale, familyName, percent))
     }
 }
 
 struct WidgetFreshness: View {
     let snapshot: CompanionSnapshot
     let now: Date
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let isStale = snapshot.isQuotaStale(now: now)
@@ -104,11 +109,12 @@ struct WidgetFreshness: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
-            Text(snapshot.quotaFreshnessText(now: now))
+            Text(snapshot.quotaFreshnessText(now: now, locale: locale))
                 .foregroundStyle(isStale ? .primary : .secondary)
         }
         .font(.caption2)
         .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 }
 
@@ -122,7 +128,7 @@ struct MediumQuotaView: View {
             SmallQuotaView(snapshot: snapshot, now: now)
             VStack(alignment: .leading, spacing: 12) {
                 if windows.isEmpty {
-                    Text("暂无额度窗口")
+                    Text("widget.quota.empty_windows")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -150,6 +156,7 @@ struct LowWindowRow: View {
                 Text(rankedWindow.window.localizedLabel(locale: locale))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer(minLength: 2)
                 Text(MetricFormatters.formatPercent(rankedWindow.remainingFraction))
                     .font(.caption.weight(.semibold))
@@ -157,10 +164,12 @@ struct LowWindowRow: View {
                     .foregroundStyle(alertColor ?? .primary)
             }
             QuotaBar(fraction: rankedWindow.remainingFraction, tint: alertColor ?? rankedWindow.group.family.color, height: 5)
-            Text(MetricFormatters.formatCountdown(until: rankedWindow.window.resetsAt, now: now))
+            Text(MetricFormatters.formatCountdown(until: rankedWindow.window.resetsAt, now: now, locale: locale))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
     }
@@ -170,11 +179,14 @@ struct LowWindowRow: View {
 struct CircularQuotaView: View {
     let snapshot: CompanionSnapshot
     let isStale: Bool
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let ring = snapshot.lowestRing
+        let label = ring?.family.displayName(locale: locale)
+            ?? AppLocalization.string("widget.quota.title", bundle: .main, locale: locale)
         Gauge(value: QuotaFraction.clamped(ring?.remainingFraction)) {
-            Text(ring?.family.displayName ?? "额度")
+            Text(label)
                 .minimumScaleFactor(0.5)
         } currentValueLabel: {
             Text(MetricFormatters.formatPercent(ring?.remainingFraction))
@@ -185,7 +197,7 @@ struct CircularQuotaView: View {
             if isStale {
                 Image(systemName: "clock.fill")
                     .font(.system(size: 10, weight: .semibold))
-                    .accessibilityLabel("数据已过期")
+                    .accessibilityLabel(Text("widget.accessibility.stale"))
             }
         }
     }
@@ -194,18 +206,19 @@ struct CircularQuotaView: View {
 struct RectangularQuotaView: View {
     let snapshot: CompanionSnapshot
     let isStale: Bool
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
                 let ring = snapshot.ring(for: family)
                 HStack(spacing: 4) {
-                    Text(family.displayName)
+                    Text(family.displayName(locale: locale))
                     Spacer(minLength: 4)
                     if isStale, family == CompanionModelFamily.ringFamilies.first {
                         Image(systemName: "clock.fill")
                             .font(.caption2)
-                            .accessibilityLabel("数据已过期")
+                            .accessibilityLabel(Text("widget.accessibility.stale"))
                     }
                     if let symbol = ring?.alertLevel.symbolName {
                         Image(systemName: symbol)
@@ -224,12 +237,25 @@ struct RectangularQuotaView: View {
 struct InlineQuotaView: View {
     let snapshot: CompanionSnapshot
     let isStale: Bool
+    @Environment(\.locale) private var locale
 
     var body: some View {
         ViewThatFits {
-            inlineLabel(CompanionModelFamily.ringFamilies.map { "\($0.displayName) \(percent(for: $0))" }.joined(separator: " · "))
+            inlineLabel(
+                CompanionModelFamily.ringFamilies
+                    .map { "\($0.displayName(locale: locale)) \(percent(for: $0))" }
+                    .joined(separator: " · ")
+            )
             if let lowest = snapshot.lowestRing {
-                inlineLabel("最低 \(lowest.family.displayName) \(MetricFormatters.formatPercent(lowest.remainingFraction))")
+                inlineLabel(
+                    AppLocalization.format(
+                        "widget.quota.inline.lowest",
+                        bundle: .main,
+                        locale: locale,
+                        lowest.family.displayName(locale: locale),
+                        MetricFormatters.formatPercent(lowest.remainingFraction)
+                    )
+                )
             }
         }
     }
@@ -257,21 +283,21 @@ struct NotSyncedView: View {
         switch family {
         #if os(iOS)
         case .accessoryInline:
-            Text("Quota 未同步")
+            Text("widget.not_synced.inline")
         case .accessoryCircular:
             Image(systemName: "icloud.slash")
                 .font(.title2)
         case .accessoryRectangular:
-            Label("Quota 未同步", systemImage: "icloud.slash")
+            Label("widget.not_synced.inline", systemImage: "icloud.slash")
         #endif
         default:
             VStack(spacing: 6) {
                 Image(systemName: "icloud.slash")
                     .font(.title2)
                     .foregroundStyle(.secondary)
-                Text("未同步")
+                Text("widget.not_synced.title")
                     .font(.headline)
-                Text("打开 Quota 查看")
+                Text("widget.not_synced.subtitle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

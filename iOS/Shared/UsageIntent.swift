@@ -11,7 +11,7 @@ final class GlanceRouter {
 }
 
 struct ShowUsageIntent: AppIntent {
-    static let title: LocalizedStringResource = "查看 Quota 用量"
+    static let title: LocalizedStringResource = LocalizedStringResource("intent.show_usage.title", table: "Shared")
     static var supportedModes: IntentModes { .foreground }
 
     @MainActor
