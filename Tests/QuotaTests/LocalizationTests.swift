@@ -205,7 +205,7 @@ struct QuotaAppLocalizationTests {
 
         #expect(QuotaL10n.string("usage.cost_tooltip.unpriced_tokens", languageCode: "en") == "Unpriced Tokens: %@")
         #expect(QuotaL10n.string("quota.window.upstream_updated", languageCode: "en") == "Upstream Updated: %@")
-        #expect(QuotaL10n.string("detail.overview.tooltip.unpriced_excluded", table: "Detail", languageCode: "en") == "Unpriced Models %@ (excluded)")
+        #expect(QuotaL10n.string("detail.overview.tooltip.unpriced_excluded", table: "Detail", languageCode: "en") == "Unpriced Tokens: %@ (excluded from estimate)")
         #expect(QuotaL10n.string("detail.overview.tooltip.unpriced_excluded", table: "Detail", languageCode: "zh-Hans") == "未定价模型 %@（未计入）")
         #expect(QuotaL10n.format("menubar.card.dual_line", locale: en, "Claude", "62%", "41%") == "Claude: 5h 62% · Week 41%")
         #expect(QuotaL10n.format("menubar.card.dual_line", locale: zh, "Claude", "62%", "41%") == "Claude：5h 62% · 周 41%")

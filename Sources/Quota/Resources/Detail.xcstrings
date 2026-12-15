@@ -1911,7 +1911,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpriced Models %@ (excluded)"
+            "value": "Unpriced Tokens: %@ (excluded from estimate)"
           }
         },
         "zh-Hans": {

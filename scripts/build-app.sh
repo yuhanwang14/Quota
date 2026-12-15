@@ -58,8 +58,7 @@ fi
 
 CODESIGN_ENTITLEMENT_ARGS=()
 if [[ -n "$PROVISIONING_PROFILE" ]]; then
-    xattr -cr "$APP_DIR"
-if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    if [[ "$SIGN_IDENTITY" == "-" ]]; then
         echo "Error: QUOTA_PROVISIONING_PROFILE requires --sign with a Developer ID identity. An ad-hoc signature cannot claim the iCloud entitlements." >&2
         exit 1
     fi
