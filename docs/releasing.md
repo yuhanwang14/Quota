@@ -22,6 +22,10 @@ Releases run automatically in GitHub Actions (`.github/workflows/release.yml`) o
 | `NOTARY_API_ISSUER_ID` | App Store Connect API issuer UUID |
 | `MAC_PROVISIONING_PROFILE_BASE64` | Optional. Base64-encoded Developer ID provisioning profile for `com.yuhanwang.quota` with the iCloud container `iCloud.com.yuhanwang.quota`. Without it the release is signed as before and cannot sync to iPhone |
 
+## iOS TestFlight releases
+
+`.github/workflows/release-ios.yml` archives `QuotaPhone` manually via `workflow_dispatch` and uploads the package to TestFlight. The iPhone app, widgets and Apple Watch app read their version from `VERSION` and take their build number from the workflow run number, so updating `VERSION` for a new Mac release keeps the iOS version aligned. See [iOS/README.md](../iOS/README.md) for signing secrets and portal setup.
+
 ## iCloud sync signing
 
 iPhone sync needs the CloudKit entitlements in `Assets/QuotaCloudKit.entitlements`. macOS launches a Developer ID app with these entitlements only when a matching provisioning profile is embedded, so they are applied only when a profile is supplied. See [ADR 0022](adr/0022-iphone-companion-cloudkit.md).

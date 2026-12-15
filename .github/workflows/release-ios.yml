@@ -98,6 +98,15 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
+          if [[ ! -f VERSION ]]; then
+            echo "Error: VERSION file not found" >&2
+            exit 1
+          fi
+          MARKETING_VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [[ ! "$MARKETING_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Error: VERSION must be in x.y.z format, got '${MARKETING_VERSION}'" >&2
+            exit 1
+          fi
           xcodebuild -version
           xcodebuild archive \
             -project iOS/QuotaPhone.xcodeproj \
@@ -113,6 +122,7 @@ jobs:
             "QUOTA_PROFILE_QuotaPhone=${APP_PROFILE}" \
             "QUOTA_PROFILE_QuotaWidgets=${WIDGET_PROFILE}" \
             "QUOTA_PROFILE_QuotaWatch=${WATCH_PROFILE}" \
+            MARKETING_VERSION="${MARKETING_VERSION}" \
             CURRENT_PROJECT_VERSION="${BUILD_NUMBER}"
 
       - name: Export the App Store package
