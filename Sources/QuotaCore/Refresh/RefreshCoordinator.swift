@@ -134,7 +134,8 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     public static func makeSnapshot(
         from cached: AppSnapshotCache?,
         preferences: UserPreferences,
-        currentTimeZone: TimeZone = .current
+        currentTimeZone: TimeZone = .current,
+        codexTimeZone: TimeZone? = nil
     ) -> CoordinatorSnapshot {
         var snapshot = CoordinatorSnapshot()
         snapshot.ocxAccounts.staleAfterSeconds = accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
@@ -153,21 +154,27 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         snapshot.codexHistory = clearingRefreshing(cached.codexHistory)
         let ocxDisabled = preferences.disabledSources.contains(.ocx)
         snapshot.lastKnownCodexCutoff = ocxDisabled ? nil : cached.codexRolloutCutoffDate
+        let resolvedCodexTimeZone = codexTimeZone ?? currentTimeZone
         let resolvedCutoff = OverviewReport.resolveCodexCutoff(
             ocxAll: ocxDisabled ? nil : snapshot.ocxUsageAll.value,
             fallbackWindowStart: ocxDisabled ? nil : snapshot.ocxUsageToday.value?.snapshotWindowStart,
             fallbackCutoff: ocxDisabled ? nil : cached.codexRolloutCutoffDate,
-            timeZone: currentTimeZone
+            timeZone: resolvedCodexTimeZone
         )
         if !preferences.disabledSources.contains(.codex),
-           isCodexRolloutCacheCompatible(cached, timeZone: currentTimeZone) {
+           isCodexRolloutCacheCompatible(cached, timeZone: resolvedCodexTimeZone) {
             var cachedCodexTokens = clearingRefreshing(cached.codexTokenHistory)
             if let summary = cachedCodexTokens.value {
                 if summary.events != nil {
-                    cachedCodexTokens.value = summary.reaggregating(
-                        cutoffDate: resolvedCutoff,
-                        timeZone: currentTimeZone
-                    )
+                    let needsReaggregate = summary.cutoffDate != resolvedCutoff
+                        || cached.codexRolloutTimeZoneIdentifier != resolvedCodexTimeZone.identifier
+                        || cached.codexRolloutPriceCatalogVersion != ModelPriceCatalog.version
+                    cachedCodexTokens.value = needsReaggregate
+                        ? summary.reaggregating(
+                            cutoffDate: resolvedCutoff,
+                            timeZone: resolvedCodexTimeZone
+                        )
+                        : summary
                     snapshot.codexTokenHistory = cachedCodexTokens
                 } else if snapshot.ocxUsageAll.value == nil || summary.cutoffDate == resolvedCutoff {
                     snapshot.codexTokenHistory = cachedCodexTokens
@@ -996,7 +1003,8 @@ public actor RefreshCoordinator {
         snapshot = CoordinatorSnapshot.makeSnapshot(
             from: cached,
             preferences: preferences,
-            currentTimeZone: currentTimeZone
+            currentTimeZone: currentTimeZone,
+            codexTimeZone: codexTimeZone
         )
         snapshot.deepProbeCooldownUntil = deepProbeCooldown
         snapshot.isLowPowerOrAsleep = isLowPower
@@ -1026,7 +1034,9 @@ public actor RefreshCoordinator {
            CoordinatorSnapshot.isCodexRolloutCacheCompatible(cached, timeZone: codexTimeZone) {
             codexRolloutFileCache = cached.codexRolloutFileCache
             codexRolloutTimeZoneIdentifier = cached.codexRolloutTimeZoneIdentifier
-            if let summary = snapshot.codexTokenHistory.value, summary.events != nil {
+            if let summary = snapshot.codexTokenHistory.value,
+               summary.events != nil,
+               summary.cutoffDate != codexRolloutCutoffDate {
                 snapshot.codexTokenHistory.value = summary.reaggregating(
                     cutoffDate: codexRolloutCutoffDate,
                     timeZone: codexTimeZone
@@ -1631,9 +1641,12 @@ public actor RefreshCoordinator {
 
         let client = agyClient
         let targets = [AgyQuotaTarget.primary] + extraAccounts.map(AgyQuotaTarget.extra)
+        let discovery = agyAccountDiscovery
         let identities = AgyAccountIdentity.resolve(
             accounts: targets.map(\.accountName),
-            planRecord: agyAccountDiscovery.planRecord(forAccount:)
+            planRecord: { accountName in
+                discovery.planRecord(forAccount: accountName, discoveredAccounts: extraAccounts)
+            }
         )
         var pendingTargets = targets.makeIterator()
         var anyAccountSucceeded = false
@@ -1962,12 +1975,15 @@ public actor RefreshCoordinator {
                 return
             }
             let cutoffChanged = (cutoff != nil && cutoff != snapshot.codexHistory.value?.cutoffDate)
-            let legacyNeedsReload = shouldReloadLocalHistory(
-                key: .codexHistory,
-                state: snapshot.codexHistory,
-                currentStamp: currentStamp
-            )
-            guard cutoffChanged || legacyNeedsReload else { return }
+            if !cutoffChanged,
+               handleUnchangedLocalHistoryIfEligible(
+                   force: false,
+                   key: .codexHistory,
+                   state: snapshot.codexHistory,
+                   currentStamp: currentStamp
+               ) {
+                return
+            }
         }
 
         await awaitOrLaunch(key: .codexHistory) { token in
@@ -1991,10 +2007,12 @@ public actor RefreshCoordinator {
         let cutoff = resolveRolloutCutoffDate()
 
         if !force {
-            let needsReload = await shouldReloadCodexRollout(cutoffDate: cutoff, currentStamp: currentStamp)
+            let rolloutStatus = await checkCodexRolloutStatus(cutoffDate: cutoff, currentStamp: currentStamp)
             guard !preferences.disabledSources.contains(.codex), !Task.isCancelled else { return }
             let latestCutoff = resolveRolloutCutoffDate()
-            if !needsReload && latestCutoff == cutoff {
+            if case .reload = rolloutStatus {
+            } else if latestCutoff == cutoff {
+                var didUpdate = false
                 if let existing = snapshot.codexTokenHistory.value,
                    existing.events != nil,
                    existing.cutoffDate != latestCutoff {
@@ -2002,6 +2020,14 @@ public actor RefreshCoordinator {
                         cutoffDate: latestCutoff,
                         timeZone: codexRolloutReader.effectiveTimeZone
                     )
+                    didUpdate = true
+                }
+                if case .unchangedVerified(let verifiedAt) = rolloutStatus {
+                    snapshot.codexTokenHistory.fetchedAt = verifiedAt
+                    lastHistoryStamps[.codexTokenHistory] = currentStamp
+                    didUpdate = true
+                }
+                if didUpdate {
                     broadcast()
                     persistSnapshot()
                 }
@@ -2014,36 +2040,37 @@ public actor RefreshCoordinator {
         }
     }
 
-    private func shouldReloadCodexRollout(cutoffDate: Date?, currentStamp: HistoryFileStamp) async -> Bool {
+    private func checkCodexRolloutStatus(cutoffDate: Date?, currentStamp: HistoryFileStamp) async -> LocalHistoryCheckResult {
         let now = nowProvider()
         if isBackedOff(key: .codexTokenHistory, now: now) {
-            return false
+            return .throttledOrBackedOff
         }
         guard let summary = snapshot.codexTokenHistory.value,
               snapshot.codexTokenHistory.lastError == nil,
               !summary.hasPartialFailure,
               let fetchedAt = snapshot.codexTokenHistory.fetchedAt else {
-            return true
+            return .reload
         }
         if let cutoffDate, let scanUpper = summary.scanUpperBound, cutoffDate != scanUpper {
-            return true
+            return .reload
         }
         if cutoffDate == nil && summary.scanUpperBound != nil {
-            return true
+            return .reload
         }
         if summary.events == nil && summary.cutoffDate != cutoffDate {
-            return true
+            return .reload
         }
         let age = now.timeIntervalSince(fetchedAt)
-        guard age > 300 else { return false }
+        guard age > 300 else { return .throttledOrBackedOff }
         if let previousStamp = lastHistoryStamps[.codexTokenHistory], currentStamp != previousStamp {
-            return true
+            return .reload
         }
-        return await codexRolloutReader.needsRescan(
+        let needsRescan = await codexRolloutReader.needsRescan(
             cutoffDate: cutoffDate,
             cachedEntries: codexRolloutFileCache,
             summary: summary
         )
+        return needsRescan ? .reload : .unchangedVerified(now: nowProvider())
     }
 
     private func scheduleCodexLegacyRescan() {
@@ -2240,7 +2267,12 @@ public actor RefreshCoordinator {
         }
         guard !preferences.disabledSources.contains(.claude) else { return }
         let currentStamp = HistoryFileStamp(path: nil, modificationDate: claudeReader.modificationDate())
-        guard force || shouldReloadLocalHistory(key: .claudeHistory, state: snapshot.claudeHistory, currentStamp: currentStamp) else {
+        guard !handleUnchangedLocalHistoryIfEligible(
+            force: force,
+            key: .claudeHistory,
+            state: snapshot.claudeHistory,
+            currentStamp: currentStamp
+        ) else {
             return
         }
         await awaitOrLaunch(key: .claudeHistory) { token in
@@ -2301,7 +2333,12 @@ public actor RefreshCoordinator {
         }
         guard !preferences.disabledSources.contains(.agy) else { return }
         let currentStamp = agyHistoryReader.historyFileStamp()
-        guard force || shouldReloadLocalHistory(key: .agyHistory, state: snapshot.agyHistory, currentStamp: currentStamp) else {
+        guard !handleUnchangedLocalHistoryIfEligible(
+            force: force,
+            key: .agyHistory,
+            state: snapshot.agyHistory,
+            currentStamp: currentStamp
+        ) else {
             return
         }
         await awaitOrLaunch(key: .agyHistory) { token in
@@ -2453,7 +2490,12 @@ public actor RefreshCoordinator {
         }
         guard !preferences.disabledSources.contains(.cursor) else { return }
         let currentStamp = HistoryFileStamp(path: nil, modificationDate: cursorReader.modificationDate())
-        guard force || shouldReloadLocalHistory(key: .cursorHistory, state: snapshot.cursorHistory, currentStamp: currentStamp) else {
+        guard !handleUnchangedLocalHistoryIfEligible(
+            force: force,
+            key: .cursorHistory,
+            state: snapshot.cursorHistory,
+            currentStamp: currentStamp
+        ) else {
             return
         }
         await awaitOrLaunch(key: .cursorHistory) { token in
@@ -2812,24 +2854,64 @@ public actor RefreshCoordinator {
         return now.timeIntervalSince(fetchedAt) >= interval
     }
 
-    private func shouldReloadLocalHistory<Value>(
+    private enum LocalHistoryCheckResult {
+        case reload
+        case throttledOrBackedOff
+        case unchangedVerified(now: Date)
+    }
+
+    private func checkLocalHistoryStatus<Value>(
+        key: RefreshSourceKey,
+        state: SourceFetchState<Value>,
+        currentStamp: HistoryFileStamp
+    ) -> LocalHistoryCheckResult {
+        let now = nowProvider()
+        if isBackedOff(key: key, now: now) {
+            return .throttledOrBackedOff
+        }
+        guard state.value != nil, let fetchedAt = state.fetchedAt else {
+            return .reload
+        }
+        let age = now.timeIntervalSince(fetchedAt)
+        guard age > 300 else { return .throttledOrBackedOff }
+        if let previousStamp = lastHistoryStamps[key] {
+            if currentStamp != previousStamp {
+                return .reload
+            }
+            return state.lastError == nil ? .unchangedVerified(now: now) : .throttledOrBackedOff
+        }
+        return .reload
+    }
+
+    private func handleUnchangedLocalHistoryIfEligible<Value>(
+        force: Bool,
         key: RefreshSourceKey,
         state: SourceFetchState<Value>,
         currentStamp: HistoryFileStamp
     ) -> Bool {
-        let now = nowProvider()
-        if isBackedOff(key: key, now: now) {
+        guard !force else { return false }
+        switch checkLocalHistoryStatus(key: key, state: state, currentStamp: currentStamp) {
+        case .reload:
             return false
-        }
-        guard state.value != nil, let fetchedAt = state.fetchedAt else {
+        case .throttledOrBackedOff:
+            return true
+        case .unchangedVerified(let verifiedAt):
+            confirmUnchangedHistory(for: key, at: verifiedAt)
             return true
         }
-        let age = now.timeIntervalSince(fetchedAt)
-        guard age > 300 else { return false }
-        if let previousStamp = lastHistoryStamps[key] {
-            return currentStamp != previousStamp
+    }
+
+    private func confirmUnchangedHistory(for key: RefreshSourceKey, at verifiedAt: Date) {
+        switch key {
+        case .codexHistory: snapshot.codexHistory.fetchedAt = verifiedAt
+        case .codexTokenHistory: snapshot.codexTokenHistory.fetchedAt = verifiedAt
+        case .claudeHistory: snapshot.claudeHistory.fetchedAt = verifiedAt
+        case .agyHistory: snapshot.agyHistory.fetchedAt = verifiedAt
+        case .cursorHistory: snapshot.cursorHistory.fetchedAt = verifiedAt
+        default: return
         }
-        return true
+        broadcast()
+        persistSnapshot()
     }
 
     private func recordSuccess(for key: RefreshSourceKey) {
@@ -3482,7 +3564,7 @@ public actor RefreshCoordinator {
                 guard isProbeStillCurrent() else {
                     return discardedAvailability()
                 }
-                let available = await commandRunner.isToolAvailable(.ocx)
+                let discoveryInfo = await commandRunner.discoveryInfo(for: .ocx)
                 guard !Task.isCancelled, sourceGeneration(for: .ocx) == capturedGeneration else {
                     return discardedAvailability()
                 }
@@ -3491,6 +3573,10 @@ public actor RefreshCoordinator {
                     snapshot.resetSourceState(for: .ocx)
                     return .disabled
                 }
+                if discoveryInfo.resolvedPath == nil && discoveryInfo.method != .notFound {
+                    return discardedAvailability()
+                }
+                let available = discoveryInfo.resolvedPath != nil
                 if !available {
                     lastMissingToolProbeAt[.ocx] = nowProvider()
                     markOcxBinaryNotInstalled()
@@ -3518,7 +3604,7 @@ public actor RefreshCoordinator {
                 guard isProbeStillCurrent() else {
                     return discardedAvailability()
                 }
-                quotaInstalled = await commandRunner.isToolAvailable(.agy)
+                let discoveryInfo = await commandRunner.discoveryInfo(for: .agy)
                 guard !Task.isCancelled, sourceGeneration(for: .agy) == capturedGeneration else {
                     return discardedAvailability()
                 }
@@ -3527,6 +3613,10 @@ public actor RefreshCoordinator {
                     snapshot.resetSourceState(for: .agy)
                     return .disabled
                 }
+                if discoveryInfo.resolvedPath == nil && discoveryInfo.method != .notFound {
+                    return discardedAvailability()
+                }
+                quotaInstalled = discoveryInfo.resolvedPath != nil
                 if !quotaInstalled {
                     lastMissingToolProbeAt[.agy] = nowProvider()
                 } else {

@@ -625,28 +625,33 @@ public actor CommandRunner {
         }
         let custom = customPath(for: tool)
 
-        guard let firstPath = await locator.resolve(tool, customPath: custom) else {
-            throw SourceError.binaryNotFound(tool: tool.rawValue)
-        }
+        let firstPath = try await resolveExecutablePath(for: tool, customPath: custom)
 
         do {
             return try await executeOnce(path: firstPath, invocation: invocation)
         } catch let err as ProcessExecutorError {
             if case .launchFailed(let errNo, _) = err, errNo == ENOENT {
                 await locator.invalidate(tool)
-                guard let retryPath = await locator.resolve(tool, customPath: custom) else {
-                    throw SourceError.binaryNotFound(tool: tool.rawValue)
-                }
+                let retryPath = try await resolveExecutablePath(for: tool, customPath: custom)
                 return try await executeWithMappedErrors(path: retryPath, invocation: invocation)
             }
             throw mapExecutorError(err, toolName: tool.rawValue)
         } catch is RetryableMissingBinaryError {
             await locator.invalidate(tool)
-            guard let retryPath = await locator.resolve(tool, customPath: custom) else {
-                throw SourceError.binaryNotFound(tool: tool.rawValue)
-            }
+            let retryPath = try await resolveExecutablePath(for: tool, customPath: custom)
             return try await executeWithMappedErrors(path: retryPath, invocation: invocation)
         }
+    }
+
+    private func resolveExecutablePath(for tool: ManagedTool, customPath: String?) async throws -> String {
+        let info = await locator.resolveWithInfo(tool, customPath: customPath)
+        if let resolved = info.resolvedPath {
+            return resolved
+        }
+        if info.method == .notFound {
+            throw SourceError.binaryNotFound(tool: tool.rawValue)
+        }
+        throw SourceError.nonZeroExit(code: -1, summary: "tool probe interrupted")
     }
 
     private struct RetryableMissingBinaryError: Error {}

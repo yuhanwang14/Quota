@@ -90,6 +90,7 @@ public struct SnapshotCacheStore: Sendable {
 
                 let invalidateAgy = agyReaderChanged || agyPriceChanged
                 let invalidateCodexRollout = codexReaderChanged
+                let codexCacheTimeZone = decoded.codexRolloutTimeZoneIdentifier.flatMap(TimeZone.init(identifier:)) ?? .current
                 let migratedCodexTokenHistory: SourceFetchState<CodexRolloutHistorySummary>
                 if invalidateCodexRollout {
                     migratedCodexTokenHistory = SourceFetchState(staleAfterSeconds: 1800)
@@ -97,12 +98,16 @@ public struct SnapshotCacheStore: Sendable {
                     migratedCodexTokenHistory = decoded.codexTokenHistory.mapValue { summary in
                         let sanitized = summary.sanitized()
                         return sanitized.events != nil
-                            ? sanitized.reaggregating(cutoffDate: sanitized.cutoffDate, timeZone: .current)
+                            ? sanitized.reaggregating(cutoffDate: sanitized.cutoffDate, timeZone: codexCacheTimeZone)
                             : sanitized
                     }
                 } else {
                     migratedCodexTokenHistory = decoded.codexTokenHistory.mapValue { $0.sanitized() }
                 }
+
+                let resolvedCodexTimeZoneIdentifier: String? = invalidateCodexRollout
+                    ? nil
+                    : (decoded.codexRolloutTimeZoneIdentifier ?? ((codexPriceChanged && decoded.codexTokenHistory.value?.events != nil) ? codexCacheTimeZone.identifier : nil))
 
                 return AppSnapshotCache(
                     schemaVersion: AppSnapshotCache.currentSchemaVersion,
@@ -128,7 +133,7 @@ public struct SnapshotCacheStore: Sendable {
                         : decoded.codexRolloutFileCache.mapValues { $0.sanitized() },
                     codexRolloutReaderVersion: CodexRolloutReader.currentReaderVersion,
                     codexRolloutCutoffDate: decoded.codexRolloutCutoffDate,
-                    codexRolloutTimeZoneIdentifier: invalidateCodexRollout ? nil : decoded.codexRolloutTimeZoneIdentifier,
+                    codexRolloutTimeZoneIdentifier: resolvedCodexTimeZoneIdentifier,
                     codexRolloutPriceCatalogVersion: ModelPriceCatalog.version,
                     agyTokenFileCache: invalidateAgy
                         ? [:]

@@ -2965,7 +2965,8 @@ struct ToolLocatorAndCoordinatorTests {
         clock.advance(by: 400)
         await coordinator.refreshHistoryLazily(force: false)
         let snapAfterSecond = await coordinator.currentSnapshot()
-        #expect(snapAfterSecond.codexHistory.fetchedAt == Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(snapAfterSecond.codexHistory.fetchedAt == clock.now)
+        #expect(snapAfterSecond.codexHistory.valueVersion == snapAfterFirst.codexHistory.valueVersion)
 
         let restarted = RefreshCoordinator(
             preferences: UserPreferences(),
@@ -2987,7 +2988,8 @@ struct ToolLocatorAndCoordinatorTests {
         clock.advance(by: 400)
         await restarted.refreshHistoryLazily(force: false)
         let snapAfterRestart = await restarted.currentSnapshot()
-        #expect(snapAfterRestart.codexHistory.fetchedAt == Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(snapAfterRestart.codexHistory.fetchedAt == clock.now)
+        #expect(snapAfterRestart.codexHistory.valueVersion == 1)
     }
 }
 

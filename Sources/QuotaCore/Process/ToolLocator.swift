@@ -59,6 +59,7 @@ public enum ToolDiscoveryMethod: String, Codable, Sendable {
     case staticPath = "静态扫描（标准路径）"
     case zshFallback = "交互 Shell 回退（zsh -lic）"
     case notFound = "未找到"
+    case indeterminate = "暂未确定"
 }
 
 public struct ToolDiscoveryInfo: Equatable, Codable, Sendable {
@@ -89,12 +90,20 @@ public actor ToolLocator {
     private let shellFallbackRunner: ShellFallbackRunner?
     private final class ProbeToken: @unchecked Sendable {
         private let lock = NSLock()
-        private var activeWaiterIDs: Set<UUID> = []
+        private var activeWaiterIDs: Set<UUID>
         private var cancelled = false
 
-        func addWaiter(_ id: UUID) {
+        init(initialWaiterID: UUID) {
+            self.activeWaiterIDs = [initialWaiterID]
+        }
+
+        func addWaiterIfActive(_ id: UUID) -> Bool {
             lock.withLock {
+                guard !cancelled, !activeWaiterIDs.isEmpty else {
+                    return false
+                }
                 _ = activeWaiterIDs.insert(id)
+                return true
             }
         }
 
@@ -110,7 +119,7 @@ public actor ToolLocator {
         }
 
         var hasActiveWaiters: Bool {
-            lock.withLock { !activeWaiterIDs.isEmpty }
+            lock.withLock { !cancelled && !activeWaiterIDs.isEmpty }
         }
     }
 
@@ -208,7 +217,7 @@ public actor ToolLocator {
             }
 
             if Task.isCancelled {
-                return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
+                return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .indeterminate)
             }
 
             let waiterID = UUID()
@@ -216,8 +225,7 @@ public actor ToolLocator {
             if let existing = inFlightProbes[tool],
                existing.effectiveCustom == effectiveCustom,
                existing.generation == generation(for: tool),
-               existing.token.hasActiveWaiters {
-                existing.token.addWaiter(waiterID)
+               existing.token.addWaiterIfActive(waiterID) {
                 probe = existing
             } else {
                 advanceGeneration(for: tool)
@@ -230,8 +238,7 @@ public actor ToolLocator {
                     }
                     return await Self.runZshSentinelFallback(tool: tool, homeDirectory: home)
                 }
-                let token = ProbeToken()
-                token.addWaiter(waiterID)
+                let token = ProbeToken(initialWaiterID: waiterID)
                 let created = InFlightShellProbe(
                     effectiveCustom: effectiveCustom,
                     generation: probeGeneration,
@@ -257,7 +264,7 @@ public actor ToolLocator {
             }
 
             guard !Task.isCancelled else {
-                return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
+                return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .indeterminate)
             }
             guard generation(for: tool) == probe.generation else {
                 continue
@@ -275,7 +282,7 @@ public actor ToolLocator {
             return missing
         }
 
-        return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
+        return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .indeterminate)
     }
 
     public func currentInfo(_ tool: ManagedTool) -> ToolDiscoveryInfo? {

@@ -277,7 +277,7 @@ struct CorrectnessFixesTests {
         #expect(abs((mixedDs.summary.actualSpendUsd ?? 0) - 0.40) < 1e-9)
         #expect(OcxUsageMapper.applyingPricing(to: mixedDs) == mixedDs)
 
-        #expect(OcxUsageMapper.derivedCostAlgorithmVersion == 3)
+        #expect(OcxUsageMapper.derivedCostAlgorithmVersion == 4)
         let dir = try createTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = SnapshotCacheStore(fileURL: dir.appendingPathComponent("ocx-v2-upgrade.json"))
@@ -293,7 +293,7 @@ struct CorrectnessFixesTests {
         )
         try store.save(staleV2Cache)
         let upgradedV2 = try #require(store.load())
-        #expect(upgradedV2.ocxDerivedCostVersion == 3)
+        #expect(upgradedV2.ocxDerivedCostVersion == OcxUsageMapper.derivedCostAlgorithmVersion)
 
         let exactHundredJSON = """
         {
@@ -455,6 +455,57 @@ struct CorrectnessFixesTests {
         #expect(abs(alreadyCoveredMissingBreakdown.summary.supplementedCostUsd - singleDayHundredCost) < 1e-12)
         #expect(abs((alreadyCoveredMissingBreakdown.summary.estimatedCostUsd ?? 0) - (0.14 + singleDayHundredCost)) < 1e-12)
         #expect(OcxUsageMapper.applyingPricing(to: alreadyCoveredMissingBreakdown) == alreadyCoveredMissingBreakdown)
+
+        let splitIORangeMissingDayBreakdownJSON = """
+        {
+          "range": "7d",
+          "generatedAt": "2026-12-06T12:00:00Z",
+          "summary": { "requests": 2, "inputTokens": 100, "outputTokens": 100, "totalTokens": 200, "estimatedCostUsd": 0.14 },
+          "days": [
+            {
+              "date": "2026-12-01", "requests": 1, "totalTokens": 100, "estimatedCostUsd": 0.14,
+              "models": [{ "provider": "zai", "model": "glm-5.4", "requests": 1, "totalTokens": 100, "estimatedCostUsd": 0.14 }]
+            }
+          ],
+          "models": [
+            { "provider": "zai", "model": "glm-5.4", "requests": 1, "inputTokens": 0, "outputTokens": 100, "totalTokens": 100, "estimatedCostUsd": 0.14 },
+            { "provider": "zai", "model": "glm-5.4", "requests": 1, "inputTokens": 100, "outputTokens": 0, "totalTokens": 100 }
+          ],
+          "providers": [
+            { "provider": "zai", "requests": 2, "inputTokens": 100, "outputTokens": 100, "totalTokens": 200, "estimatedCostUsd": 0.14 }
+          ]
+        }
+        """
+        let splitIORangeMissingDay = try OcxUsageMapper.map(jsonData: Data(splitIORangeMissingDayBreakdownJSON.utf8), expectedRange: .sevenDays)
+        #expect(abs(splitIORangeMissingDay.summary.supplementedCostUsd - singleDayHundredCost) < 1e-12)
+        #expect(abs((splitIORangeMissingDay.summary.estimatedCostUsd ?? 0) - (0.14 + singleDayHundredCost)) < 1e-12)
+        #expect(splitIORangeMissingDay.summary.unpricedTokens == 0)
+        #expect(OcxUsageMapper.applyingPricing(to: splitIORangeMissingDay) == splitIORangeMissingDay)
+
+        let splitIORangeConstrainedDayJSON = """
+        {
+          "range": "7d",
+          "generatedAt": "2026-12-06T12:00:00Z",
+          "summary": { "requests": 2, "inputTokens": 100, "outputTokens": 100, "totalTokens": 200, "estimatedCostUsd": 0.14 },
+          "days": [
+            {
+              "date": "2026-12-01", "requests": 1, "totalTokens": 150, "estimatedCostUsd": 0.14,
+              "models": [{ "provider": "zai", "model": "glm-5.4", "requests": 1, "totalTokens": 150, "estimatedCostUsd": 0.14 }]
+            }
+          ],
+          "models": [
+            { "provider": "zai", "model": "glm-5.4", "requests": 1, "inputTokens": 0, "outputTokens": 100, "totalTokens": 100, "estimatedCostUsd": 0.14 },
+            { "provider": "zai", "model": "glm-5.4", "requests": 1, "inputTokens": 100, "outputTokens": 0, "totalTokens": 100 }
+          ],
+          "providers": [
+            { "provider": "zai", "requests": 2, "inputTokens": 100, "outputTokens": 100, "totalTokens": 200, "estimatedCostUsd": 0.14 }
+          ]
+        }
+        """
+        let splitIORangeConstrainedDay = try OcxUsageMapper.map(jsonData: Data(splitIORangeConstrainedDayJSON.utf8), expectedRange: .sevenDays)
+        #expect(abs(splitIORangeConstrainedDay.summary.supplementedCostUsd - (singleDayHundredCost * 0.5)) < 1e-12)
+        #expect(abs((splitIORangeConstrainedDay.summary.estimatedCostUsd ?? 0) - (0.14 + singleDayHundredCost * 0.5)) < 1e-12)
+        #expect(OcxUsageMapper.applyingPricing(to: splitIORangeConstrainedDay) == splitIORangeConstrainedDay)
     }
 
     @Test("CodexRolloutReader requires full fingerprint match and rejects cache on shrunk, replaced, or unverifiable files")
@@ -1568,6 +1619,115 @@ struct CorrectnessFixesTests {
         #expect(redetectResult.resolvedPath == validOcx.path)
         #expect(redetectResult.method == .zshFallback)
         #expect(await supersedingLocator.currentInfo(.ocx)?.resolvedPath == validOcx.path)
+    }
+
+    @Test("ToolLocator waiter cancellation creates a fresh probe instead of joining a cancelled token, and retry exhaustion returns indeterminate without clearing snapshot")
+    func toolLocatorAtomicWaiterAndIndeterminateFallback() async throws {
+        let dir = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let binDir = dir.appendingPathComponent("bin", isDirectory: true)
+        let validOcx = binDir.appendingPathComponent("ocx")
+        try createExecutable(at: validOcx)
+
+        let cancelRaceGate = ProbeGateActor()
+        let raceLocator = ToolLocator(
+            homeDirectory: dir.appendingPathComponent("empty-home-cancel-race").path,
+            extraBinDirectories: [],
+            zstdDirectories: [],
+            shellFallbackRunner: { tool in
+                guard tool == .ocx else { return nil }
+                let call = await cancelRaceGate.enter()
+                if call == 1 {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .milliseconds(5))
+                    }
+                    return nil
+                }
+                return "__QUOTA_LOCATE_OCX__=\(validOcx.path)\n"
+            }
+        )
+
+        let firstWaiter = Task { await raceLocator.resolveWithInfo(.ocx) }
+        #expect(await waitUntil { await cancelRaceGate.enteredCount >= 1 })
+        firstWaiter.cancel()
+        let secondWaiter = Task { await raceLocator.resolveWithInfo(.ocx) }
+
+        let firstRaceResult = await firstWaiter.value
+        let secondRaceResult = await secondWaiter.value
+        #expect(firstRaceResult.method != .notFound)
+        #expect(secondRaceResult.resolvedPath == validOcx.path)
+        #expect(secondRaceResult.method == .zshFallback)
+        #expect(await cancelRaceGate.enteredCount >= 2)
+
+        final class LocatorHolder: @unchecked Sendable {
+            var locator: ToolLocator?
+        }
+        let holder = LocatorHolder()
+        let exhaustCounter = ProbeGateActor()
+        let exhaustLocator = ToolLocator(
+            homeDirectory: dir.appendingPathComponent("empty-home-exhaust").path,
+            extraBinDirectories: [],
+            zstdDirectories: [],
+            shellFallbackRunner: { tool in
+                _ = await exhaustCounter.enter()
+                if let loc = holder.locator {
+                    await loc.invalidate(tool)
+                }
+                return nil
+            }
+        )
+        holder.locator = exhaustLocator
+
+        let exhaustedResult = await exhaustLocator.resolveWithInfo(.ocx)
+        #expect(exhaustedResult.resolvedPath == nil)
+        #expect(exhaustedResult.method == .indeterminate)
+        #expect(await exhaustCounter.enteredCount == 16)
+
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cachedAccount = QuotaAccount(
+            id: "ocx:openai:cached",
+            source: .ocx,
+            provider: .openai,
+            accountKind: .codexPool,
+            displayName: "CachedPool",
+            isActive: true,
+            primaryWindows: []
+        )
+        let cacheStore = SnapshotCacheStore(fileURL: dir.appendingPathComponent("indeterminate-cache.json"))
+        let seededCache = AppSnapshotCache(
+            savedAt: now,
+            ocxAccounts: SourceFetchState(value: [cachedAccount], fetchedAt: now),
+            agyAccounts: SourceFetchState(),
+            ocxUsageToday: SourceFetchState()
+        )
+        try cacheStore.save(seededCache)
+
+        let runner = CommandRunner(locator: exhaustLocator)
+        let coordinator = RefreshCoordinator(
+            preferences: UserPreferences(),
+            commandRunner: runner,
+            ocxClient: OcxCLIClient(runner: runner),
+            agyClient: ControlledAgyClient(),
+            codexReader: CodexHistoryReader(databasePath: dir.appendingPathComponent("missing-codex.sqlite").path),
+            codexRolloutReader: CodexRolloutReader(databasePath: dir.appendingPathComponent("missing-codex.sqlite").path, homeDirectory: dir.path),
+            claudeReader: ClaudeHistoryReader(filePath: dir.appendingPathComponent("missing-claude.json").path),
+            agyHistoryReader: AgyHistoryReader(databasePath: dir.appendingPathComponent("missing-agy.db").path),
+            agyTokenReader: AgyTokenHistoryReader(directories: []),
+            agyAccountDiscovery: AgyAccountDiscovery(homeDirectory: dir.path),
+            cursorReader: CursorHistoryReader(
+                stateVscdbPath: dir.appendingPathComponent("missing-state.vscdb").path,
+                aiTrackingDbPath: dir.appendingPathComponent("missing-tracking.db").path
+            ),
+            cacheStore: cacheStore,
+            nowProvider: { now }
+        )
+        await coordinator.loadCachedSnapshot()
+        _ = await coordinator.diagnosticsSnapshot()
+
+        let preserved = await coordinator.currentSnapshot()
+        #expect(preserved.sourceAvailability.availability[.ocx] == .installed)
+        #expect(preserved.ocxAccounts.value?.first?.displayName == "CachedPool")
     }
 
     @Test("Disabling source synchronously clears snapshot state and cutoff before updatePreferences awaits")

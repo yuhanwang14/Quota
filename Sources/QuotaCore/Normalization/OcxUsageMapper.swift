@@ -1,7 +1,7 @@
 import Foundation
 
 public enum OcxUsageMapper {
-    public static let derivedCostAlgorithmVersion: Int = 3
+    public static let derivedCostAlgorithmVersion: Int = 4
 
     private struct RawReport: Decodable {
         let range: String?
@@ -411,9 +411,10 @@ public enum OcxUsageMapper {
                     diffCounts = uncoveredRangeTokenCounts(for: eligibleRows, minus: matchingDayRows)
                 } else {
                     let allNonInvalidUsable = rows.allSatisfy { !$0.hasInvalidCost && (!hasTokens($0) || hasUsableTokenBreakdown($0)) }
+                    let allDayBreakdownsUsable = matchingDayRows.allSatisfy { !hasTokens($0) || hasUsableTokenBreakdown($0) }
                     let allValidRows = rows.filter { hasTokens($0) }
                     let unpricedDayRows = matchingDayRows.filter { $0.ocxNativeCostUsd == nil && !$0.hasInvalidCost }
-                    if allNonInvalidUsable, !allValidRows.isEmpty {
+                    if allNonInvalidUsable, allDayBreakdownsUsable, !allValidRows.isEmpty {
                         if let combinedDiff = uncoveredRangeTokenCounts(for: allValidRows, minus: matchingDayRows),
                            let eligibleCap = uncoveredRangeTokenCounts(for: eligibleRows, minus: unpricedDayRows) {
                             let capped = PricedTokenCounts(
