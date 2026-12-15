@@ -116,6 +116,7 @@ struct SettingsView: View {
 
     private func menuBarModeOption(_ mode: MenuBarMode, content: MenuBarContent) -> some View {
         let isSelected = store.preferences.menuBarMode == mode
+        let isChinese = AppLocalization.resolvedLanguageCode(for: locale) == "zh-Hans"
         let image = MenuBarIconRenderer.image(for: mode, content: content)
         let title = MenuBarIconRenderer.title(for: mode, content: content)
         return Button {
@@ -142,7 +143,7 @@ struct SettingsView: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(isSelected ? .primary : .secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(isChinese ? 0.75 : 1.0)
             }
             .padding(8)
             .background(

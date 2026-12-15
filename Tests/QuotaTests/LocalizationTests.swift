@@ -149,6 +149,21 @@ struct QuotaAppLocalizationTests {
         #expect(store.resolvedLanguageCode == "en")
         #expect(changeCount == beforeEnglishCount + 1)
     }
+
+    @Test("Round 3 fixes align terminology, Title Case tooltips and Week compact formatting")
+    func round3TerminologyAndTooltipLocalization() {
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+
+        #expect(QuotaL10n.string("usage.cost_tooltip.unpriced_tokens", languageCode: "en") == "Unpriced Tokens: %@")
+        #expect(QuotaL10n.string("quota.window.upstream_updated", languageCode: "en") == "Upstream Updated: %@")
+        #expect(QuotaL10n.string("detail.overview.tooltip.unpriced_excluded", table: "Detail", languageCode: "en") == "Unpriced Tokens (excluded from estimate): %@")
+        #expect(QuotaL10n.format("menubar.card.dual_line", locale: en, "Claude", "62%", "41%") == "Claude: 5h 62% · Week 41%")
+        #expect(QuotaL10n.format("menubar.card.dual_line", locale: zh, "Claude", "62%", "41%") == "Claude：5h 62% · 周 41%")
+        #expect(DataSourceKind.codex.displayName(locale: en) == "Native Codex")
+        #expect(MenuBarMode.logoAndTokens.displayTitle(locale: en) == "Logo & Tokens")
+        #expect(MenuBarMode.logoAndTokens.displayTitle(locale: zh) == "图标与今日 token")
+    }
 }
 
 private struct CatalogDocument: Decodable {

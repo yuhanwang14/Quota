@@ -32,7 +32,7 @@ private struct FamilyRingsCard: View {
                         if stale {
                             Text(MetricFormatters.formatRelativeAge(since: date, now: now, locale: locale))
                         } else {
-                            Text(date, format: .dateTime.hour().minute())
+                            Text(date, format: .dateTime.hour().minute().locale(locale))
                         }
                     } icon: {
                         Image(systemName: stale ? "clock.badge.exclamationmark" : "clock")
@@ -150,7 +150,7 @@ private struct AccountGroupSection: View {
                         .foregroundStyle(group.group.family.color)
                         .background(group.group.family.color.opacity(0.12), in: .circle)
                     Text(group.group.displayName(locale: locale)).font(.headline)
-                    Text(group.accounts.count.formatted())
+                    Text(group.accounts.count.formatted(.number.locale(locale)))
                         .font(QuotaStyle.number(.subheadline))
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)

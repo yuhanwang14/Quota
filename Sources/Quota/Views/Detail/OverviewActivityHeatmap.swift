@@ -126,7 +126,7 @@ struct OverviewActivityHeatmap: View {
                 Color.clear
                     .frame(width: contentWidth, height: Self.monthLabelHeight)
                 ForEach(model.monthLabels) { item in
-                    Text(item.title)
+                    Text(verbatim: item.title(locale: locale))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()

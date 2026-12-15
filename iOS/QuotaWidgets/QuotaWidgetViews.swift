@@ -6,12 +6,10 @@ import WidgetKit
 struct QuotaWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: QuotaEntry
-    var previewFamily: WidgetFamily? = nil
 
     var body: some View {
-        let activeFamily = previewFamily ?? family
         if let snapshot = entry.snapshot {
-            switch activeFamily {
+            switch family {
             case .systemLarge:
                 DashboardWidget(snapshot: snapshot, now: entry.date)
             case .systemMedium:
@@ -32,7 +30,7 @@ struct QuotaWidgetView: View {
                 SmallQuotaView(snapshot: snapshot, now: entry.date)
             }
         } else {
-            NotSyncedView(family: activeFamily)
+            NotSyncedView(family: family)
         }
     }
 }

@@ -87,7 +87,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | --- | --- | --- |
 | 总览 | Overview | Sidebar navigation and page title |
 | ocx 代理 | ocx Proxy | Sidebar navigation and page title |
-| Codex 原生 | Native Codex | Sidebar navigation and page title |
+| Codex 原生 | Native Codex | Sidebar navigation, page title and Settings Data Sources |
 | Claude Code | Claude Code | Sidebar navigation and page title |
 | Antigravity | Antigravity | Sidebar navigation and page title |
 | Grok Build (Cursor) | Grok Build (Cursor) | Sidebar navigation and page title |
@@ -149,7 +149,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 三色圆环 | Three-Color Rings | Menu bar style option |
 | 圆环内数字 | Numbers in Rings | Menu bar style option |
 | 双层圆环 | Dual Rings | Menu bar style option |
-| 图标与今日 token | Icon & Today's Tokens | Menu bar style option |
+| 图标与今日 token | Logo & Tokens | Menu bar style option |
 | 菜单栏关注的账号 | Menu Bar Accounts | Starred accounts section |
 | 容量倍数 | Capacity Multiplier | Per-account multiplier menu |
 | 容量 ×%g | Capacity ×%g | Quota row hover card |
@@ -168,7 +168,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 跟随系统 | System | System language option |
 | English | English | Always shown in English |
 | 简体中文 | 简体中文 | Always shown in Simplified Chinese |
-| 开机启动 | Launch at Login | Launch at login toggle |
+| 开机启动 | Open at Login | Launch at login toggle |
 | 同步到 iPhone | Sync to iPhone | CloudKit sync section |
 | 自动同步 | Automatic Sync | CloudKit sync toggle |
 | 删除云端数据 | Delete iCloud Data | Delete Mac CloudKit record button |

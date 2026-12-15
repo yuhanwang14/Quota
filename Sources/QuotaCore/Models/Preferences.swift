@@ -428,7 +428,7 @@ public enum MenuBarMode: String, CaseIterable, Codable, Sendable {
         case .providerRings: return CoreL10n.resource("menubar.mode.provider_rings", defaultValue: "Three-Color Rings")
         case .numberedRings: return CoreL10n.resource("menubar.mode.numbered_rings", defaultValue: "Numbers in Rings")
         case .dualRings: return CoreL10n.resource("menubar.mode.dual_rings", defaultValue: "Dual Rings")
-        case .logoAndTokens: return CoreL10n.resource("menubar.mode.logo_and_tokens", defaultValue: "Logo & Today's Tokens")
+        case .logoAndTokens: return CoreL10n.resource("menubar.mode.logo_and_tokens", defaultValue: "Logo & Tokens")
         }
     }
 

@@ -1911,7 +1911,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpriced tokens (excluded from estimate): %@"
+            "value": "Unpriced Tokens (excluded from estimate): %@"
           }
         },
         "zh-Hans": {
@@ -3203,7 +3203,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Includes time to first token\nTimed output: %1$@\nTotal duration: %2$@s"
+            "value": "Includes time to first token\nTimed Output: %1$@\nTotal Duration: %2$@s"
           }
         },
         "zh-Hans": {

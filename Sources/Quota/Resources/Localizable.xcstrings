@@ -704,7 +704,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@: 5h %2$@ · Wk %3$@"
+            "value": "%1$@: 5h %2$@ · Week %3$@"
           }
         },
         "zh-Hans": {
@@ -1809,7 +1809,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-switch threshold: %@ remaining"
+            "value": "Auto-Switch Threshold: %@ remaining"
           }
         },
         "zh-Hans": {
@@ -1826,7 +1826,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-switch threshold: %@ used"
+            "value": "Auto-Switch Threshold: %@ used"
           }
         },
         "zh-Hans": {
@@ -2047,7 +2047,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Upstream updated: %@"
+            "value": "Upstream Updated: %@"
           }
         },
         "zh-Hans": {
@@ -3730,7 +3730,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpriced tokens: %@"
+            "value": "Unpriced Tokens: %@"
           }
         },
         "zh-Hans": {

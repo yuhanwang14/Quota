@@ -162,6 +162,21 @@ public enum CompanionPoolKind: String, Codable, Sendable, Equatable, Hashable {
             AppLocalization.string("pool.claude_and_gpt", bundle: .module, locale: locale)
         }
     }
+
+    public static func matchingLegacyLabel(_ rawLabel: String) -> CompanionPoolKind? {
+        let trimmed = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == "Claude 与 GPT" {
+            return .claudeAndGPT
+        }
+        switch trimmed.lowercased() {
+        case "gemini", "gemini models":
+            return .gemini
+        case "claude & gpt", "claude and gpt models":
+            return .claudeAndGPT
+        default:
+            return nil
+        }
+    }
 }
 
 public struct CompanionWindow: Codable, Sendable, Equatable {
@@ -285,8 +300,8 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
             return poolKind.localizedLabel(locale: locale)
         }
         guard let legacyLabel else { return nil }
-        if legacyLabel == "Claude 与 GPT" {
-            return CompanionPoolKind.claudeAndGPT.localizedLabel(locale: locale)
+        if let matched = CompanionPoolKind.matchingLegacyLabel(legacyLabel) {
+            return matched.localizedLabel(locale: locale)
         }
         return legacyLabel
     }

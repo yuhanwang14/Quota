@@ -168,7 +168,7 @@ private struct ActivityCalendar: View {
         VStack(alignment: .leading, spacing: 8) {
             if let selected, let total = days[selected] {
                 HStack {
-                    Text(selected, format: .dateTime.year().month().day())
+                    Text(selected, format: .dateTime.year().month().day().locale(locale))
                     Spacer()
                     Text(MetricFormatters.formatTokens(total)).monospacedDigit()
                 }
@@ -182,7 +182,7 @@ private struct ActivityCalendar: View {
                             Color.clear.frame(width: cell, height: 18)
                                 .overlay(alignment: .leading) {
                                     if let day = components.day, day <= 7 {
-                                        Text(week.date, format: .dateTime.month(.abbreviated))
+                                        Text(week.date, format: .dateTime.month(.abbreviated).locale(locale))
                                             .font(.caption2).foregroundStyle(.secondary).fixedSize()
                                     }
                                 }
@@ -203,7 +203,7 @@ private struct ActivityCalendar: View {
                             }
                         }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text(week.date, format: .dateTime.month().day()))
+                        .accessibilityLabel(Text(week.date, format: .dateTime.month().day().locale(locale)))
                         .accessibilityValue(
                             AppLocalization.format(
                                 "phone.usage.calendar.week_accessibility",
@@ -315,7 +315,7 @@ private struct DailyUsageChart: View {
         }
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 5)) { _ in
-                AxisValueLabel(format: .dateTime.month(.defaultDigits).day(), centered: true)
+                AxisValueLabel(format: .dateTime.month(.defaultDigits).day().locale(locale), centered: true)
             }
         }
         .environment(\.timeZone, .gmt)

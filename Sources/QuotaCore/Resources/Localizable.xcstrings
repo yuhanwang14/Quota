@@ -704,7 +704,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Codex Native SQLite"
+            "value" : "Native Codex SQLite"
           }
         },
         "zh-Hans" : {
@@ -1115,7 +1115,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Codex Native History"
+            "value" : "Native Codex History"
           }
         },
         "zh-Hans" : {
@@ -1132,7 +1132,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Codex Native Turn History"
+            "value" : "Native Codex Turn History"
           }
         },
         "zh-Hans" : {
@@ -2257,7 +2257,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logo & Today's Tokens"
+            "value" : "Logo & Tokens"
           }
         },
         "zh-Hans" : {
@@ -2787,7 +2787,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Codex Native"
+            "value" : "Native Codex"
           }
         },
         "zh-Hans" : {

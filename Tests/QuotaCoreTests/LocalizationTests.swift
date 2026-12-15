@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 import Testing
 @testable import QuotaCore
 
@@ -69,5 +70,60 @@ struct QuotaCoreLocalizationTests {
         #expect(AppLanguage.english.displayTitle(in: "zh-Hans") == "English")
         #expect(AppLanguage.simplifiedChinese.displayTitle(in: "en") == "简体中文")
         #expect(AppLanguage.simplifiedChinese.displayTitle(in: "zh-Hans") == "简体中文")
+    }
+
+    @Test("Explicit zh-Hans locale localizes heatmap months, pool windows, and provider rows regardless of process locale")
+    func explicitLocaleOverridesProcessLocale() {
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
+
+        let dec = OverviewHeatmapMonthLabel(id: "m12", columnIndex: 0, month: 12)
+        let jan = OverviewHeatmapMonthLabel(id: "m1", columnIndex: 4, month: 1)
+        #expect(dec.title(locale: zh) == "12月")
+        #expect(jan.title(locale: zh) == "1月")
+        #expect(dec.title(locale: en) == "Dec")
+        #expect(jan.title(locale: en) == "Jan")
+
+        let modelScopedPool = QuotaWindow(
+            id: "pool2",
+            label: "Claude & GPT",
+            kind: .modelScoped,
+            metric: .utilization(usedFraction: 0.4)
+        )
+        let rawAgyBucket = QuotaWindow(
+            id: "w1",
+            label: "Claude and GPT models",
+            kind: .custom,
+            metric: .utilization(usedFraction: 0.5)
+        )
+        let geminiPool = QuotaWindow(
+            id: "pool1",
+            label: "Gemini",
+            kind: .modelScoped,
+            metric: .utilization(usedFraction: 0.2)
+        )
+        #expect(modelScopedPool.localizedLabel(locale: zh) == "Claude 与 GPT")
+        #expect(modelScopedPool.localizedLabel(locale: en) == "Claude & GPT")
+        #expect(rawAgyBucket.localizedLabel(locale: zh) == "Claude 与 GPT")
+        #expect(rawAgyBucket.localizedLabel(locale: en) == "Claude & GPT")
+        #expect(geminiPool.localizedLabel(locale: zh) == "Gemini")
+
+        let providerRow = OverviewBreakdownRow(
+            id: "provider:anthropic2",
+            key: "anthropic2",
+            displayName: "Anthropic Slot 2",
+            shareRatio: 0.5,
+            totalTokens: 1_000,
+            estimatedCostUsd: 1.0,
+            excludedRequests: 0,
+            requests: 10,
+            measuredRequests: 10
+        )
+        #expect(providerRow.localizedDisplayName(locale: zh) == "Anthropic 槽2")
+        #expect(providerRow.localizedDisplayName(locale: en) == "Anthropic Slot 2")
+        #expect(DataSourceKind.codex.displayName(locale: en) == "Native Codex")
+        #expect(DataSourceKind.codex.displayName(locale: zh) == "Codex 原生")
+        #expect(MenuBarMode.logoAndTokens.displayTitle(locale: en) == "Logo & Tokens")
+        #expect(MenuBarMode.logoAndTokens.displayTitle(locale: zh) == "图标与今日 token")
     }
 }

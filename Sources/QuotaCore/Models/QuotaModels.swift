@@ -134,7 +134,7 @@ public enum DataSourceKind: String, Codable, CaseIterable, Hashable, Identifiabl
         switch self {
         case .ocx: return CoreL10n.resource("source.ocx_proxy", defaultValue: "ocx Proxy")
         case .agy: return LocalizedStringResource(stringLiteral: "Antigravity")
-        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Codex Native")
+        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Native Codex")
         case .claude: return LocalizedStringResource(stringLiteral: "Claude Code")
         case .cursor: return LocalizedStringResource(stringLiteral: "Grok Build (Cursor)")
         }
@@ -376,6 +376,9 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
                 case .subwindow:
                     return CoreL10n.format("window.fallback.subwindow", locale: locale, fallbackIndex)
                 }
+            }
+            if let poolKind = CompanionPoolKind.matchingLegacyLabel(label) {
+                return poolKind.localizedLabel(locale: locale)
             }
             return label
         }

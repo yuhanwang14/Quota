@@ -78,7 +78,7 @@ struct MenuBarDualRingsTests {
             locale: enLocale
         )
         #expect(remainingTextEn.contains("AI Quota Remaining"))
-        #expect(remainingTextEn.contains("Claude: 5h 62% · Wk 41%"))
+        #expect(remainingTextEn.contains("Claude: 5h 62% · Week 41%"))
         #expect(remainingTextEn.contains("GPT: Month 25%"))
         #expect(remainingTextEn.contains("Gemini: —"))
         #expect(remainingTextEn.contains("3-Provider Avg: 33%"))
@@ -131,7 +131,7 @@ struct MenuBarDualRingsTests {
             locale: enLocale
         )
         #expect(usedTextEn.contains("AI Quota Used"))
-        #expect(usedTextEn.contains("Claude: 5h 38% · Wk 59%"))
+        #expect(usedTextEn.contains("Claude: 5h 38% · Week 59%"))
         #expect(usedTextEn.contains("GPT: Month 75%"))
         #expect(usedTextEn.contains("Gemini: —"))
     }

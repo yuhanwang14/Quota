@@ -1244,7 +1244,7 @@ private struct PanelUsageHeatmapView: View {
                     .frame(width: gridWidth, height: 12)
 
                 ForEach(visibleLabels, id: \.label.id) { entry in
-                    Text(entry.label.title)
+                    Text(verbatim: entry.label.title(locale: locale))
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()

@@ -168,7 +168,7 @@ private struct LiveNumbers: View {
                                     "widget.activity.requests_compact",
                                     bundle: .main,
                                     locale: locale,
-                                    requests.formatted()
+                                    requests.formatted(.number.locale(locale))
                                 )
                             )
                         }

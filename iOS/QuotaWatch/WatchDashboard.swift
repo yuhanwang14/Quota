@@ -95,7 +95,7 @@ private struct WatchReadings: View {
                             Image(systemName: "clock.badge.exclamationmark")
                             Text(MetricFormatters.formatRelativeAge(since: date, now: now, locale: locale))
                         } else {
-                            Text(date, format: .dateTime.month().day().hour().minute())
+                            Text(date, format: .dateTime.month().day().hour().minute().locale(locale))
                         }
                     }
                     .font(.caption2)

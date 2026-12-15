@@ -331,5 +331,14 @@ struct CompanionSnapshotTests {
         let demoAccounts = demo.groups.flatMap(\.accounts)
         #expect(demoAccounts.allSatisfy { $0.slotKind != nil || $0.poolKind != nil })
         #expect(demoAccounts.flatMap(\.windows).allSatisfy { $0.kind == .fiveHour || $0.kind == .weekly })
+
+        #expect(CompanionPoolKind.matchingLegacyLabel("Claude & GPT") == .claudeAndGPT)
+        #expect(CompanionPoolKind.matchingLegacyLabel("Claude 与 GPT") == .claudeAndGPT)
+        #expect(CompanionPoolKind.matchingLegacyLabel("Claude and GPT models") == .claudeAndGPT)
+        #expect(CompanionPoolKind.matchingLegacyLabel("Gemini") == .gemini)
+        #expect(CompanionPoolKind.matchingLegacyLabel("Gemini Models") == .gemini)
+        #expect(CompanionAccount.localizedPoolLabel(poolKind: nil, legacyLabel: "Claude & GPT", locale: zh) == "Claude 与 GPT")
+        #expect(CompanionAccount.localizedPoolLabel(poolKind: nil, legacyLabel: "Claude and GPT models", locale: zh) == "Claude 与 GPT")
+        #expect(CompanionAccount.localizedPoolLabel(poolKind: nil, legacyLabel: "Claude 与 GPT", locale: en) == "Claude & GPT")
     }
 }

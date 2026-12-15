@@ -68,15 +68,13 @@ struct UsageWidgetView: View {
     let now: Date
 
     var weekly = false
-    var previewFamily: WidgetFamily? = nil
 
     var body: some View {
-        let activeFamily = previewFamily ?? family
         let report = weekly ? snapshot.sevenDaySummary(at: now) : snapshot.currentDay(at: now)
         let tokens = MetricFormatters.formatOptionalTokens(report?.totalTokens)
         let isStale = snapshot.isUsageStale(now: now)
         let staleSince = snapshot.usageFreshnessDate
-        switch activeFamily {
+        switch family {
         #if os(iOS)
         case .accessoryInline:
             ViewThatFits {
@@ -145,7 +143,7 @@ struct UsageWidgetView: View {
                                 "widget.usage.rectangular.meta_compact",
                                 bundle: .main,
                                 locale: locale,
-                                reqs.formatted(),
+                                reqs.formatted(.number.locale(locale)),
                                 hit
                             )
                         )
@@ -282,6 +280,7 @@ private struct StaleAgeLabel: View {
 
 private struct UsageFooter: View {
     let report: CompanionUsageSummary?
+    @Environment(\.locale) private var locale
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -294,7 +293,7 @@ private struct UsageFooter: View {
 
     private func footerRow(requestsKey: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            metric(label: requestsKey, value: report?.requests.formatted() ?? "—")
+            metric(label: requestsKey, value: report?.requests.formatted(.number.locale(locale)) ?? "—")
             Spacer(minLength: 4)
             metric(label: "widget.usage.footer.hit", value: MetricFormatters.formatPercent(report?.cacheHitRate))
         }

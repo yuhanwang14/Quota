@@ -14,7 +14,7 @@ public enum OverviewSourceFilter: String, CaseIterable, Codable, Sendable, Ident
         switch self {
         case .all: return CoreL10n.resource("overview.filter.all", defaultValue: "All Sources")
         case .ocx: return CoreL10n.resource("source.ocx_proxy", defaultValue: "ocx Proxy")
-        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Codex Native")
+        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Native Codex")
         case .claude: return LocalizedStringResource(stringLiteral: "Claude Code")
         case .agy: return LocalizedStringResource(stringLiteral: "Antigravity")
         }
@@ -599,6 +599,9 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
     }
 
     public func localizedDisplayName(locale: Locale = .current) -> String {
+        if id.hasPrefix("provider:") {
+            return TextSanitizer.sanitize(ModelCanonicalizer.providerDisplayName(forKey: key, locale: locale))
+        }
         if key == "codex-native" {
             return DataSourceKind.codex.displayName(locale: locale)
         }
@@ -1913,7 +1916,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             rows.append(OverviewBreakdownRow(
                 id: "app:codex-native",
                 key: "codex-native",
-                displayName: "Codex Native",
+                displayName: "Native Codex",
                 subtitle: nil,
                 family: nil,
                 logoKey: "codex",
