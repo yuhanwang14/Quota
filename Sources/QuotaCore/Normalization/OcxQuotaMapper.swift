@@ -104,14 +104,15 @@ public enum OcxQuotaMapper {
         }
 
         var nameCountsByGroup: [String: [String: Int]] = [:]
-        let baseNames: [String] = rawAccounts.map { raw in
+        let resolvedNames: [(name: String, kind: AccountDisplayNameKind)] = rawAccounts.map { raw in
             let provider = ProviderID(rawValue: TextSanitizer.sanitizeField(raw.provider ?? ""))
-            let name = resolveBaseDisplayName(raw: raw, provider: provider, apiKeyCount: apiKeyCountsByProvider[provider.rawValue] ?? 0)
-            nameCountsByGroup[provider.visualGroupKey, default: [:]][name, default: 0] += 1
-            return name
+            let resolved = resolveBaseDisplayName(raw: raw, provider: provider, apiKeyCount: apiKeyCountsByProvider[provider.rawValue] ?? 0)
+            nameCountsByGroup[provider.visualGroupKey, default: [:]][resolved.name, default: 0] += 1
+            return resolved
         }
 
-        return zip(rawAccounts, baseNames).map { raw, displayName in
+        return zip(rawAccounts, resolvedNames).map { raw, resolvedName in
+            let displayName = resolvedName.name
             let provider = ProviderID(rawValue: TextSanitizer.sanitizeField(raw.provider ?? ""))
             let rawID = (raw.id ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let safeID = TextSanitizer.safeAccountIDComponent(rawID)
@@ -146,6 +147,7 @@ public enum OcxQuotaMapper {
                 provider: provider,
                 accountKind: accountKind,
                 displayName: displayName,
+                displayNameKind: resolvedName.kind,
                 disambiguator: disambiguator,
                 slotTag: nil,
                 slotKind: slotKind,
@@ -171,22 +173,27 @@ public enum OcxQuotaMapper {
         return false
     }
 
-    private static func resolveBaseDisplayName(raw: RawAccount, provider: ProviderID, apiKeyCount: Int) -> String {
+    private static func resolveBaseDisplayName(
+        raw: RawAccount,
+        provider: ProviderID,
+        apiKeyCount: Int
+    ) -> (name: String, kind: AccountDisplayNameKind) {
+        let vendorName = provider.vendorDisplayName(locale: Locale(identifier: "en"))
         if isApiKey(raw) {
-            let base = "\(provider.vendorDisplayName) API"
+            let base = "\(vendorName) API"
             if apiKeyCount > 1, let id = raw.id {
                 let safeShort = TextSanitizer.safeAccountIDComponent(id)
-                return "\(base) #\(String(safeShort.prefix(4)))"
+                return ("\(base) #\(String(safeShort.prefix(4)))", .vendorAPIKey)
             }
-            return base
+            return (base, .vendorAPIKey)
         }
 
         if let maskedEmail = raw.email.flatMap(TextSanitizer.maskedEmailLocalPart)
             ?? raw.label.flatMap(TextSanitizer.maskedEmailLocalPart) {
-            return maskedEmail
+            return (maskedEmail, .explicit)
         }
 
-        return provider.vendorDisplayName
+        return (vendorName, .vendor)
     }
 
     private static func resolveAccountKind(raw: RawAccount, provider: ProviderID) -> AccountKind {

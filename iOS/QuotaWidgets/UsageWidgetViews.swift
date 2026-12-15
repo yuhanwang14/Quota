@@ -80,7 +80,9 @@ struct UsageWidgetView: View {
             ViewThatFits {
                 Label(
                     AppLocalization.format(
-                        weekly ? "widget.usage.inline.weekly" : "widget.usage.inline.today",
+                        weekly
+                            ? (report?.totalTokens == 1 ? "widget.usage.inline.weekly.one" : "widget.usage.inline.weekly")
+                            : (report?.totalTokens == 1 ? "widget.usage.inline.today.one" : "widget.usage.inline.today"),
                         bundle: .main,
                         locale: locale,
                         tokens
@@ -105,7 +107,9 @@ struct UsageWidgetView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
                 AppLocalization.format(
-                    weekly ? "widget.usage.accessibility.weekly" : "widget.usage.accessibility.today",
+                    weekly
+                        ? (report?.totalTokens == 1 ? "widget.usage.accessibility.weekly.one" : "widget.usage.accessibility.weekly")
+                        : (report?.totalTokens == 1 ? "widget.usage.accessibility.today.one" : "widget.usage.accessibility.today"),
                     bundle: .main,
                     locale: locale,
                     tokens
@@ -246,7 +250,7 @@ private struct SmallUsageView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
                 AppLocalization.format(
-                    "widget.usage.accessibility.weekly",
+                    summary?.totalTokens == 1 ? "widget.usage.accessibility.weekly.one" : "widget.usage.accessibility.weekly",
                     bundle: .main,
                     locale: locale,
                     MetricFormatters.formatOptionalTokens(summary?.totalTokens)
@@ -392,7 +396,7 @@ private struct WeekBars: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(
                         AppLocalization.format(
-                            "widget.usage.day_accessibility",
+                            day.total == 1 ? "widget.usage.day_accessibility.one" : "widget.usage.day_accessibility",
                             bundle: .main,
                             locale: locale,
                             day.date.formatted(.iso8601.year().month().day()),

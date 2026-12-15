@@ -551,7 +551,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh failed (%@), showing cache"
+            "value": "Refresh failed (%@), showing cached data"
           }
         },
         "zh-Hans": {
@@ -721,7 +721,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reload failed (%@), showing cache"
+            "value": "Reload failed (%@), showing cached data"
           }
         },
         "zh-Hans": {
@@ -1401,7 +1401,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "agy scan failed (%@), showing cache"
+            "value": "agy scan failed (%@), showing cached data"
           }
         },
         "zh-Hans": {
@@ -1435,7 +1435,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code read failed (%@), showing cache"
+            "value": "Claude Code read failed (%@), showing cached data"
           }
         },
         "zh-Hans": {
@@ -1520,7 +1520,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loading ocx %@ data…"
+            "value": "Loading ocx data (%@)…"
           }
         },
         "zh-Hans": {
@@ -1554,7 +1554,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx read failed (%@), showing cache"
+            "value": "ocx read failed (%@), showing cached data"
           }
         },
         "zh-Hans": {
@@ -1911,13 +1911,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpriced Tokens (excluded from estimate): %@"
+            "value": "Unpriced Models %@ (excluded)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未定价 token（不计入估算）：%@"
+            "value": "未定价模型 %@（未计入）"
           }
         }
       }
@@ -2317,9 +2317,21 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show All %lld Items"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Show All %lld Item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Show All %lld Items"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -2997,15 +3009,27 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "agy Measured: %@ steps"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "agy Measured: %lld step"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "agy Measured: %lld steps"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "agy 实测：%@ 步"
+            "value": "agy 计量：%lld"
           }
         }
       }
@@ -3016,13 +3040,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native Codex Measured: %@"
+            "value": "Native Codex: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生实测：%@"
+            "value": "Codex 原生：%@"
           }
         }
       }
@@ -3373,13 +3397,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cache read/write uses estimated pricing; actual cost may vary by plan"
+            "value": "Cache writes use the 5-minute rate · No context tiers"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "缓存读写与费用已按参考单价计入估算"
+            "value": "缓存写入按 5m 价 · 上下文未分段"
           }
         }
       }

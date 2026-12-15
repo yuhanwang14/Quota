@@ -10,8 +10,8 @@ Run builds and tests one at a time. On a shared machine, you can serialise these
 
 | Check | Command |
 | --- | --- |
-| Compile with zero warnings | `swift build` |
-| Unit tests, all passing | `swift test --no-parallel` |
+| Compile with zero warnings | `swift build --build-system swiftbuild` |
+| Unit tests, all passing | `swift test --build-system swiftbuild --no-parallel` |
 | Read-only red line audit | `./scripts/audit-readonly.sh` |
 | Comment ratchet check | `python3 scripts/lint-comments.py` |
 | String localization check | `python3 scripts/lint-strings.py` |

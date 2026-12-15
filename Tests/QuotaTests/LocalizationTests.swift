@@ -49,8 +49,15 @@ struct QuotaAppLocalizationTests {
         let localizableCatalog = try decodeCatalog(at: resourcesDir.appendingPathComponent("Localizable.xcstrings"))
         let detailCatalog = try decodeCatalog(at: resourcesDir.appendingPathComponent("Detail.xcstrings"))
 
-        try validateCatalog(localizableCatalog, name: "Localizable.xcstrings")
-        try validateCatalog(detailCatalog, name: "Detail.xcstrings")
+        let coreResourcesDir = repoRoot.appendingPathComponent("Sources/QuotaCore/Resources")
+        let sharedResourcesDir = repoRoot.appendingPathComponent("Sources/QuotaShared/Resources")
+        let designResourcesDir = repoRoot.appendingPathComponent("Sources/QuotaDesign/Resources")
+
+        try validateCatalog(localizableCatalog, name: "Quota/Localizable.xcstrings")
+        try validateCatalog(detailCatalog, name: "Quota/Detail.xcstrings")
+        try validateCatalog(try decodeCatalog(at: coreResourcesDir.appendingPathComponent("Localizable.xcstrings")), name: "QuotaCore/Localizable.xcstrings")
+        try validateCatalog(try decodeCatalog(at: sharedResourcesDir.appendingPathComponent("Localizable.xcstrings")), name: "QuotaShared/Localizable.xcstrings")
+        try validateCatalog(try decodeCatalog(at: designResourcesDir.appendingPathComponent("Localizable.xcstrings")), name: "QuotaDesign/Localizable.xcstrings")
 
         let keyPrefixes = [
             "accessibility.", "cli.", "common.", "detail.", "menu.", "menubar.",
@@ -88,10 +95,14 @@ struct QuotaAppLocalizationTests {
             let table: String? = isDetail ? "Detail" : nil
             let entry = catalog.strings[key]
             #expect(entry != nil, "Missing key \(key)")
-            let enValue = QuotaL10n.string(key, table: table, languageCode: "en")
-            let zhValue = QuotaL10n.string(key, table: table, languageCode: "zh-Hans")
-            #expect(enValue != key && !enValue.isEmpty, "Unresolved en value for \(key)")
-            #expect(zhValue != key && !zhValue.isEmpty, "Unresolved zh-Hans value for \(key)")
+            if entry?.localizations?["en"]?.stringUnit != nil {
+                let enValue = QuotaL10n.string(key, table: table, languageCode: "en")
+                #expect(enValue != key && !enValue.isEmpty, "Unresolved en value for \(key)")
+            }
+            if entry?.localizations?["zh-Hans"]?.stringUnit != nil {
+                let zhValue = QuotaL10n.string(key, table: table, languageCode: "zh-Hans")
+                #expect(zhValue != key && !zhValue.isEmpty, "Unresolved zh-Hans value for \(key)")
+            }
         }
     }
 
@@ -104,12 +115,49 @@ struct QuotaAppLocalizationTests {
         #expect(catalog.sourceLanguage == "en", "\(name) sourceLanguage must be en")
         #expect(!catalog.strings.isEmpty, "\(name) must not be empty")
         for (key, entry) in catalog.strings {
-            let enLoc = entry.localizations?["en"]?.stringUnit
-            let zhLoc = entry.localizations?["zh-Hans"]?.stringUnit
-            #expect(enLoc?.state == "translated", "\(name) \(key) missing translated en")
-            #expect(enLoc?.value.isEmpty == false, "\(name) \(key) empty en value")
-            #expect(zhLoc?.state == "translated", "\(name) \(key) missing translated zh-Hans")
-            #expect(zhLoc?.value.isEmpty == false, "\(name) \(key) empty zh-Hans value")
+            guard let localizations = entry.localizations else {
+                Issue.record("\(name) \(key) missing localizations")
+                continue
+            }
+            if let enLoc = localizations["en"] {
+                validateLocalization(enLoc, label: "\(name) \(key) en")
+            } else {
+                Issue.record("\(name) \(key) missing en localization")
+            }
+            if let zhLoc = localizations["zh-Hans"] {
+                validateLocalization(zhLoc, label: "\(name) \(key) zh-Hans")
+            } else {
+                Issue.record("\(name) \(key) missing zh-Hans localization")
+            }
+        }
+    }
+
+    private func validateLocalization(_ loc: CatalogLocalization, label: String) {
+        if let unit = loc.stringUnit {
+            #expect(unit.state == "translated", "\(label) missing translated state")
+            #expect(!unit.value.isEmpty, "\(label) empty value")
+        }
+        if let plural = loc.variations?.plural {
+            #expect(!plural.isEmpty, "\(label) empty plural variations")
+            for (form, branch) in plural {
+                validateLocalization(branch, label: "\(label).plural.\(form)")
+            }
+        }
+        if let substitutions = loc.substitutions {
+            #expect(!substitutions.isEmpty, "\(label) empty substitutions")
+            for (subKey, substitution) in substitutions {
+                if let plural = substitution.variations?.plural {
+                    #expect(!plural.isEmpty, "\(label).substitutions.\(subKey) empty plural variations")
+                    for (form, branch) in plural {
+                        validateLocalization(branch, label: "\(label).substitutions.\(subKey).plural.\(form)")
+                    }
+                } else {
+                    Issue.record("\(label).substitutions.\(subKey) missing plural variations")
+                }
+            }
+        }
+        if loc.stringUnit == nil && loc.variations?.plural == nil {
+            Issue.record("\(label) has neither stringUnit nor variations.plural")
         }
     }
 
@@ -157,12 +205,59 @@ struct QuotaAppLocalizationTests {
 
         #expect(QuotaL10n.string("usage.cost_tooltip.unpriced_tokens", languageCode: "en") == "Unpriced Tokens: %@")
         #expect(QuotaL10n.string("quota.window.upstream_updated", languageCode: "en") == "Upstream Updated: %@")
-        #expect(QuotaL10n.string("detail.overview.tooltip.unpriced_excluded", table: "Detail", languageCode: "en") == "Unpriced Tokens (excluded from estimate): %@")
+        #expect(QuotaL10n.string("detail.overview.tooltip.unpriced_excluded", table: "Detail", languageCode: "en") == "Unpriced Models %@ (excluded)")
+        #expect(QuotaL10n.string("detail.overview.tooltip.unpriced_excluded", table: "Detail", languageCode: "zh-Hans") == "未定价模型 %@（未计入）")
         #expect(QuotaL10n.format("menubar.card.dual_line", locale: en, "Claude", "62%", "41%") == "Claude: 5h 62% · Week 41%")
         #expect(QuotaL10n.format("menubar.card.dual_line", locale: zh, "Claude", "62%", "41%") == "Claude：5h 62% · 周 41%")
         #expect(DataSourceKind.codex.displayName(locale: en) == "Native Codex")
         #expect(MenuBarMode.logoAndTokens.displayTitle(locale: en) == "Logo & Tokens")
         #expect(MenuBarMode.logoAndTokens.displayTitle(locale: zh) == "图标与今日 token")
+    }
+
+    @Test("Round 4 M4/M5/L1/L2: Restored Chinese copy, plural rules, English phrasing and hover refresh")
+    @MainActor
+    func round4M4M5L1L2() {
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+
+        HoverCardPresenter.shared.refreshIfVisible()
+        #expect(HoverCardPresenter.contentChangeKey("model:claude", locale: en) != HoverCardPresenter.contentChangeKey("model:claude", locale: zh))
+
+        #expect(QuotaL10n.string("detail.report.tooltip.claude_cache_note", table: "Detail", locale: zh) == "缓存写入按 5m 价 · 上下文未分段")
+        #expect(QuotaL10n.string("detail.report.tooltip.claude_cache_note", table: "Detail", locale: en) == "Cache writes use the 5-minute rate · No context tiers")
+        #expect(QuotaL10n.format("detail.report.stats.cov.codex_measured", table: "Detail", locale: zh, "12") == "Codex 原生：12")
+        #expect(QuotaL10n.format("detail.report.stats.cov.codex_measured", table: "Detail", locale: en, "12") == "Native Codex: 12")
+        #expect(QuotaL10n.format("usage.cost_tooltip.ocx_included", locale: zh, "$1.00") == "ocx 自带：$1.00")
+        #expect(QuotaL10n.format("menubar.card.updated", locale: zh, "刚刚") == "更新：刚刚")
+
+        let agyOne = QuotaL10n.resource("detail.report.stats.cov.agy_measured", defaultValue: "agy Measured: \(Int64(1)) steps", table: "Detail")
+        let agyMany = QuotaL10n.resource("detail.report.stats.cov.agy_measured", defaultValue: "agy Measured: \(Int64(1_234)) steps", table: "Detail")
+        #expect(AppLocalization.string(agyOne, locale: en) == "agy Measured: 1 step")
+        #expect(AppLocalization.string(agyMany, locale: en) == "agy Measured: 1,234 steps")
+        #expect(AppLocalization.string(agyOne, locale: zh) == "agy 计量：1")
+        #expect(AppLocalization.string(agyMany, locale: zh) == "agy 计量：1,234")
+
+        let showOne = QuotaL10n.resource("detail.report.breakdown.show_all_items", defaultValue: "Show All \(Int64(1)) Items", table: "Detail")
+        let showMany = QuotaL10n.resource("detail.report.breakdown.show_all_items", defaultValue: "Show All \(Int64(12)) Items", table: "Detail")
+        #expect(AppLocalization.string(showOne, locale: en) == "Show All 1 Item")
+        #expect(AppLocalization.string(showMany, locale: en) == "Show All 12 Items")
+        #expect(AppLocalization.string(showMany, locale: zh) == "显示全部 12 项")
+
+        let srcOne = QuotaL10n.resource("usage.models.source_count", defaultValue: "\(Int64(1)) sources")
+        let srcMany = QuotaL10n.resource("usage.models.source_count", defaultValue: "\(Int64(3)) sources")
+        #expect(AppLocalization.string(srcOne, locale: en) == "1 source")
+        #expect(AppLocalization.string(srcMany, locale: en) == "3 sources")
+        #expect(AppLocalization.string(srcMany, locale: zh) == "3 源")
+
+        #expect(QuotaL10n.format("quota.today.tokens.one", locale: en, "1") == "1 Token")
+        #expect(QuotaL10n.format("quota.today.tokens.other", locale: en, "2.5K") == "2.5K Tokens")
+        #expect(QuotaL10n.string("usage.summary.tokens_unit.one", locale: en) == "Token")
+        #expect(QuotaL10n.string("usage.summary.tokens_unit", locale: en) == "Tokens")
+
+        #expect(QuotaL10n.format("usage.agy_banner.cached_age", locale: en, "5m ago") == "Using cached data from 5m ago")
+        #expect(QuotaL10n.format("detail.common.refresh_failed_cached", table: "Detail", locale: en, "Timeout") == "Refresh failed (Timeout), showing cached data")
+        #expect(QuotaL10n.format("detail.overview.notice.loading_ocx_range", table: "Detail", locale: en, "Last 7 Days") == "Loading ocx data (Last 7 Days)…")
+        #expect(QuotaL10n.format("quota.today.tooltip.ocx_cached_other_day", locale: en, "Dec 14") == "Using ocx cache from Dec 14, not counted today")
     }
 }
 
@@ -177,6 +272,16 @@ private struct CatalogEntry: Decodable {
 
 private struct CatalogLocalization: Decodable {
     let stringUnit: CatalogStringUnit?
+    let variations: CatalogVariations?
+    let substitutions: [String: CatalogSubstitution]?
+}
+
+private struct CatalogVariations: Decodable {
+    let plural: [String: CatalogLocalization]?
+}
+
+private struct CatalogSubstitution: Decodable {
+    let variations: CatalogVariations?
 }
 
 private struct CatalogStringUnit: Decodable {

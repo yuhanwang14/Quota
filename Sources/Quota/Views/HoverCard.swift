@@ -55,6 +55,15 @@ final class HoverCardPresenter {
         orderOutCard()
     }
 
+    func refreshIfVisible() {
+        guard cardWindow?.isVisible == true else { return }
+        showCurrentContent()
+    }
+
+    static func contentChangeKey(_ base: String, locale: Locale) -> String {
+        "\(base)|\(locale.identifier)"
+    }
+
     private func scheduleShow() {
         pendingTask?.cancel()
         let delay: Duration = cardWindow?.isVisible == true ? .zero : Self.showDelay
@@ -269,6 +278,7 @@ private struct HoverCardModifier: ViewModifier {
     @Environment(\.locale) private var locale
 
     func body(content: Content) -> some View {
+        let resolvedContentKey = HoverCardPresenter.contentChangeKey(contentKey, locale: locale)
         let localizedCard: @MainActor () -> AnyView? = {
             card().map { AnyView($0.environment(\.locale, locale)) }
         }
@@ -281,7 +291,7 @@ private struct HoverCardModifier: ViewModifier {
                     HoverCardPresenter.shared.hoverEnded(ownerID: ownerID)
                 }
             }
-            .onChange(of: contentKey) {
+            .onChange(of: resolvedContentKey) {
                 HoverCardPresenter.shared.contentChanged(ownerID: ownerID, content: localizedCard)
             }
             .onDisappear {

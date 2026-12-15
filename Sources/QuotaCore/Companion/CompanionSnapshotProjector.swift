@@ -196,9 +196,12 @@ public enum CompanionSnapshotProjector {
         let legacyLocale = Locale(identifier: "zh-Hans")
         let label = companionLabel(for: account, planTitle: badge?.title, suffix: suffix)
         let slotTag = account.localizedSlotTag(locale: legacyLocale).flatMap(allowedText)
+        let resolvedName = accountName(account, label: label, suffix: suffix, legacyLocale: legacyLocale)
+        let isUnclassifiedName = account.provider == .unknown && badge == nil && account.displayNameKind != .explicit && !AgyPlanRecord.isValidMaskedEmail(resolvedName)
         return CompanionAccount(
             id: opaqueAccountID(account.id),
-            name: accountName(account, label: label, suffix: suffix),
+            name: resolvedName,
+            isUnclassifiedName: isUnclassifiedName,
             poolLabel: poolLabel(account, label: label),
             poolKind: account.poolKind,
             slotTag: slotTag,
@@ -216,8 +219,8 @@ public enum CompanionSnapshotProjector {
         return String(opaqueAccountID(owner).prefix(nameSuffixLength))
     }
 
-    private static func accountName(_ account: QuotaAccount, label: String, suffix: String) -> String {
-        let name = account.displayName
+    private static func accountName(_ account: QuotaAccount, label: String, suffix: String, legacyLocale: Locale) -> String {
+        let name = account.localizedDisplayName(locale: legacyLocale)
         if isIdentifierFreeName(name, for: account), let allowed = allowedText(name) {
             return allowed
         }
@@ -276,9 +279,14 @@ public enum CompanionSnapshotProjector {
         let windows = (account.primaryWindows + account.secondaryWindows).compactMap { window -> CompanionWindow? in
             guard let label = allowedText(window.localizedLabel(locale: legacyLocale)) else { return nil }
             let remaining = finite(window.metric.remainingFraction)
+            let kind = CompanionWindowKind(window)
+            let generatedKind: CompanionWindowGeneratedKind? = kind == .other ? window.fallbackKind.map(CompanionWindowGeneratedKind.init) : nil
+            let generatedIndex: Int? = generatedKind != nil ? window.fallbackIndex : nil
             return CompanionWindow(
                 label: label,
-                kind: CompanionWindowKind(window.kind),
+                kind: kind,
+                generatedKind: generatedKind,
+                generatedIndex: generatedIndex,
                 remainingFraction: remaining,
                 resetsAt: window.resetAt.map(wholeMinutes),
                 isDisabled: isDisabled(window.metric),
@@ -329,10 +337,13 @@ public enum CompanionSnapshotProjector {
     }
 
     private static func modelRows(_ rows: [OverviewBreakdownRow]) -> [CompanionModelRow] {
+        let legacyLocale = Locale(identifier: "zh-Hans")
         let projected = rows.compactMap { row -> CompanionModelRow? in
-            guard let name = truncatedAllowedText(row.displayName) else { return nil }
+            let rawName = row.isUnclassified ? row.localizedDisplayName(locale: legacyLocale) : row.displayName
+            guard let name = truncatedAllowedText(rawName) else { return nil }
             return CompanionModelRow(
                 displayName: name,
+                isUnclassified: row.isUnclassified,
                 family: CompanionModelFamily(row.family ?? .other),
                 requests: max(0, row.requests),
                 totalTokens: max(0, row.totalTokens),
@@ -446,12 +457,26 @@ extension CompanionUsageRange {
 }
 
 extension CompanionWindowKind {
-    init(_ kind: QuotaWindowKind) {
-        switch kind {
-        case .fiveHour: self = .fiveHour
-        case .weekly: self = .weekly
-        case .monthly: self = .monthly
-        case .modelScoped, .custom, .balance: self = .other
+    init(_ window: QuotaWindow) {
+        switch window.kind {
+        case .fiveHour:
+            self = .fiveHour
+        case .weekly:
+            self = .weekly
+        case .monthly:
+            self = .monthly
+        case .daily:
+            self = .daily
+        case .modelScoped, .custom, .balance:
+            if window.fallbackKind == nil {
+                let normalized = window.label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let zhDaily = CoreL10n.string("window.kind.daily", locale: Locale(identifier: "zh-Hans"))
+                if normalized == "day" || normalized == "daily" || normalized == "1d" || normalized == "24h" || normalized == zhDaily {
+                    self = .daily
+                    return
+                }
+            }
+            self = .other
         }
     }
 }

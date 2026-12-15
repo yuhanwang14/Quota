@@ -153,7 +153,7 @@ private struct LiveNumbers: View {
                     Text("widget.usage.period.today_short").foregroundStyle(.secondary)
                     Text(MetricFormatters.formatOptionalTokens(context.state.tokens))
                         .font(QuotaStyle.number(.headline))
-                    Text("widget.usage.tokens_unit").foregroundStyle(.secondary)
+                    Text(context.state.tokens == 1 ? "widget.usage.tokens_unit.one" : "widget.usage.tokens_unit").foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     if let requests = context.state.requests {
                         ViewThatFits(in: .horizontal) {

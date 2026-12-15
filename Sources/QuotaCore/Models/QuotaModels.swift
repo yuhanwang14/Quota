@@ -206,6 +206,7 @@ public enum QuotaWindowKind: String, Codable, Sendable {
     case fiveHour
     case weekly
     case monthly
+    case daily
     case modelScoped
     case custom
     case balance
@@ -215,9 +216,10 @@ public enum QuotaWindowKind: String, Codable, Sendable {
         case .fiveHour: return 0
         case .weekly: return 1
         case .monthly: return 2
-        case .modelScoped: return 3
-        case .custom: return 4
-        case .balance: return 5
+        case .daily: return 3
+        case .modelScoped: return 4
+        case .custom: return 5
+        case .balance: return 6
         }
     }
 
@@ -226,6 +228,7 @@ public enum QuotaWindowKind: String, Codable, Sendable {
         case .fiveHour: return CoreL10n.resource("window.kind.five_hour", defaultValue: "5h")
         case .weekly: return CoreL10n.resource("window.kind.weekly", defaultValue: "Week")
         case .monthly: return CoreL10n.resource("window.kind.monthly", defaultValue: "Month")
+        case .daily: return CoreL10n.resource("window.kind.daily", defaultValue: "Day")
         case .modelScoped: return CoreL10n.resource("window.kind.model_scoped", defaultValue: "Model")
         case .custom: return CoreL10n.resource("window.kind.custom", defaultValue: "Custom")
         case .balance: return CoreL10n.resource("window.kind.balance", defaultValue: "Balance")
@@ -245,6 +248,16 @@ public enum QuotaWindowFallbackKind: String, Codable, Sendable {
     case window
     case custom
     case subwindow
+}
+
+extension CompanionWindowGeneratedKind {
+    public init(_ fallbackKind: QuotaWindowFallbackKind) {
+        switch fallbackKind {
+        case .window: self = .window
+        case .custom: self = .custom
+        case .subwindow: self = .subwindow
+        }
+    }
 }
 
 public enum QuotaMetric: Equatable, Codable, Sendable {
@@ -364,18 +377,15 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
 
     public func localizedLabel(locale: Locale = .current) -> String {
         switch kind {
-        case .fiveHour, .weekly, .monthly:
+        case .fiveHour, .weekly, .monthly, .daily:
             return kind.displayTitle(locale: locale)
         case .modelScoped, .custom, .balance:
             if let fallbackKind, let fallbackIndex {
-                switch fallbackKind {
-                case .window:
-                    return CoreL10n.format("window.fallback.window", locale: locale, fallbackIndex)
-                case .custom:
-                    return CoreL10n.format("window.fallback.custom", locale: locale, fallbackIndex)
-                case .subwindow:
-                    return CoreL10n.format("window.fallback.subwindow", locale: locale, fallbackIndex)
-                }
+                return CompanionWindowGeneratedKind(fallbackKind).localizedLabel(index: fallbackIndex, locale: locale)
+            }
+            let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed == CoreL10n.string("window.kind.daily", locale: Locale(identifier: "zh-Hans")) {
+                return QuotaWindowKind.daily.displayTitle(locale: locale)
             }
             if let poolKind = CompanionPoolKind.matchingLegacyLabel(label) {
                 return poolKind.localizedLabel(locale: locale)
@@ -385,12 +395,19 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
+public enum AccountDisplayNameKind: String, Codable, Sendable {
+    case explicit
+    case vendor
+    case vendorAPIKey
+}
+
 public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionContentComparable {
     public let id: String
     public let source: DataSourceKind
     public let provider: ProviderID
     public let accountKind: AccountKind
     public let displayName: String
+    public let displayNameKind: AccountDisplayNameKind?
     public let disambiguator: String?
     public let poolKind: CompanionPoolKind?
     public let slotTag: String?
@@ -414,6 +431,7 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
         provider: ProviderID,
         accountKind: AccountKind,
         displayName: String,
+        displayNameKind: AccountDisplayNameKind? = nil,
         disambiguator: String? = nil,
         poolKind: CompanionPoolKind? = nil,
         slotTag: String? = nil,
@@ -436,6 +454,7 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
         self.provider = provider
         self.accountKind = accountKind
         self.displayName = TextSanitizer.sanitizeField(displayName)
+        self.displayNameKind = displayNameKind
         self.disambiguator = disambiguator.map { TextSanitizer.sanitizeField($0) }
         self.poolKind = poolKind
         self.slotTag = slotTag.map { TextSanitizer.sanitizeField($0) }
@@ -455,7 +474,7 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, provider, accountKind, displayName, disambiguator, poolKind, slotTag, slotKind, plan
+        case id, source, provider, accountKind, displayName, displayNameKind, disambiguator, poolKind, slotTag, slotKind, plan
         case isActive, isPaused, needsReauth, health, priority, autoSwitchUsedThreshold
         case quotaUnavailable, upstreamUpdatedAt, primaryWindows, secondaryWindows, detailNote
     }
@@ -468,6 +487,7 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
             provider: try c.decode(ProviderID.self, forKey: .provider),
             accountKind: try c.decode(AccountKind.self, forKey: .accountKind),
             displayName: try c.decode(String.self, forKey: .displayName),
+            displayNameKind: try c.decodeIfPresent(AccountDisplayNameKind.self, forKey: .displayNameKind),
             disambiguator: try c.decodeIfPresent(String.self, forKey: .disambiguator),
             poolKind: try c.decodeIfPresent(CompanionPoolKind.self, forKey: .poolKind),
             slotTag: try c.decodeIfPresent(String.self, forKey: .slotTag),
@@ -485,6 +505,40 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
             secondaryWindows: try c.decode([QuotaWindow].self, forKey: .secondaryWindows),
             detailNote: try c.decodeIfPresent(String.self, forKey: .detailNote)
         )
+    }
+
+    public func localizedDisplayName(locale: Locale = .current) -> String {
+        switch displayNameKind {
+        case .explicit:
+            return displayName
+        case .vendor:
+            return provider.vendorDisplayName(locale: locale)
+        case .vendorAPIKey:
+            let base = "\(provider.vendorDisplayName(locale: locale)) API"
+            if let hashRange = displayName.range(of: " #", options: .backwards) {
+                return "\(base)\(displayName[hashRange.lowerBound...])"
+            }
+            return base
+        case nil:
+            guard provider == .unknown else { return displayName }
+            let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let zhVendor = provider.vendorDisplayName(locale: Locale(identifier: "zh-Hans"))
+            let enVendor = provider.vendorDisplayName(locale: Locale(identifier: "en"))
+            let localized = provider.vendorDisplayName(locale: locale)
+            if trimmed == zhVendor || trimmed.caseInsensitiveCompare(enVendor) == .orderedSame {
+                return localized
+            }
+            for prefix in ["\(zhVendor) API", "\(enVendor) API"] {
+                if trimmed.count >= prefix.count,
+                   trimmed.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame {
+                    let remainder = trimmed.dropFirst(prefix.count)
+                    if remainder.isEmpty || remainder.hasPrefix(" #") {
+                        return "\(localized) API\(remainder)"
+                    }
+                }
+            }
+            return displayName
+        }
     }
 
     public func localizedSlotTag(locale: Locale = .current) -> String? {
@@ -514,6 +568,7 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
             provider: provider,
             accountKind: accountKind,
             displayName: displayName,
+            displayNameKind: displayNameKind,
             disambiguator: disambiguator,
             poolKind: poolKind,
             slotTag: slotTag,

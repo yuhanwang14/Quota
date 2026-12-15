@@ -33,27 +33,51 @@ public struct FocusBackupHint: Equatable, Codable, Sendable {
     public let accountName: String
     public let disambiguator: String?
     public let poolKind: CompanionPoolKind?
+    public let accountProvider: ProviderID?
+    public let accountDisplayNameKind: AccountDisplayNameKind?
     public let remainingFraction: Double
 
     public init(
         accountName: String,
         disambiguator: String? = nil,
         poolKind: CompanionPoolKind? = nil,
+        accountProvider: ProviderID? = nil,
+        accountDisplayNameKind: AccountDisplayNameKind? = nil,
         remainingFraction: Double
     ) {
         self.accountName = accountName
         self.disambiguator = disambiguator
         self.poolKind = poolKind
+        self.accountProvider = accountProvider
+        self.accountDisplayNameKind = accountDisplayNameKind
         self.remainingFraction = remainingFraction
     }
 
     public func localizedText(locale: Locale = .current) -> String {
+        let resolvedName: String
+        if let accountProvider, let accountDisplayNameKind {
+            switch accountDisplayNameKind {
+            case .explicit:
+                resolvedName = accountName
+            case .vendor:
+                resolvedName = accountProvider.vendorDisplayName(locale: locale)
+            case .vendorAPIKey:
+                let base = "\(accountProvider.vendorDisplayName(locale: locale)) API"
+                if let hashRange = accountName.range(of: " #", options: .backwards) {
+                    resolvedName = "\(base)\(accountName[hashRange.lowerBound...])"
+                } else {
+                    resolvedName = base
+                }
+            }
+        } else {
+            resolvedName = accountName
+        }
         let resolvedDisambig = CompanionAccount.localizedPoolLabel(
             poolKind: poolKind,
             legacyLabel: disambiguator,
             locale: locale
         )
-        let backupName = resolvedDisambig.map { "\(accountName) (\($0))" } ?? accountName
+        let backupName = resolvedDisambig.map { "\(resolvedName) (\($0))" } ?? resolvedName
         let pct = MetricFormatters.formatPercent(remainingFraction)
         return CoreL10n.format("focus.backup_available", locale: locale, backupName, pct)
     }
@@ -359,7 +383,7 @@ public enum FocusAggregator {
                 guard let remaining = window.metric.remainingFraction else { continue }
                 let windowKey: String
                 switch window.kind {
-                case .fiveHour, .weekly, .monthly:
+                case .fiveHour, .weekly, .monthly, .daily:
                     windowKey = window.kind.rawValue
                 case .modelScoped, .custom, .balance:
                     windowKey = "\(window.kind.rawValue):\(window.label)"
@@ -451,10 +475,13 @@ public enum FocusAggregator {
                 if let backup = bestEligibleBackup(for: account, among: allOcxAccounts),
                    let backupRem = backup.bottleneckRemainingFraction {
                     trackAlert = max(trackAlert, .amber)
+                    let isDynamicUnknown = backup.provider == .unknown && backup.displayNameKind != .explicit
                     backupHints.append(FocusBackupHint(
-                        accountName: backup.displayName,
+                        accountName: backup.localizedDisplayName(locale: Locale(identifier: "en")),
                         disambiguator: backup.disambiguator,
                         poolKind: backup.poolKind,
+                        accountProvider: isDynamicUnknown ? backup.provider : nil,
+                        accountDisplayNameKind: isDynamicUnknown ? (backup.displayNameKind ?? .vendor) : nil,
                         remainingFraction: backupRem
                     ))
                 } else {
@@ -521,7 +548,7 @@ public enum FocusAggregator {
             remainingFraction: minRemaining,
             usedFraction: used,
             bottleneckAccountID: minAccount?.id,
-            bottleneckLabel: minAccount?.displayName ?? "Antigravity",
+            bottleneckLabel: minAccount?.localizedDisplayName(locale: Locale(identifier: "en")) ?? "Antigravity",
             bottleneckGroup: nil,
             alertLevel: trackAlert,
             isOffline: isOffline,

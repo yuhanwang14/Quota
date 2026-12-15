@@ -729,4 +729,104 @@ struct CompanionProjectionTests {
         #expect(geminiRing.fiveHourRemaining == nil)
         #expect(geminiRing.weeklyRemaining == nil)
     }
+
+    @Test("Round 4 M2/M3: Projection carries generated window metadata, daily kind, unclassified account and model flags")
+    func projectsGeneratedWindowsDailyKindAndUnclassifiedSemantics() throws {
+        let now = Date(timeIntervalSince1970: 1_760_000_000)
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+
+        let unknownAccount = QuotaAccount(
+            id: "ocx:unknown:acc1",
+            source: .ocx,
+            provider: .unknown,
+            accountKind: .oauth,
+            displayName: "Unclassified",
+            displayNameKind: .vendor,
+            isActive: true,
+            health: .healthy,
+            primaryWindows: [
+                QuotaWindow(id: "d1", label: "daily", kind: .daily, metric: .utilization(usedFraction: 0.1)),
+                QuotaWindow(id: "c1", label: "custom-1", kind: .custom, fallbackKind: .custom, fallbackIndex: 1, metric: .utilization(usedFraction: 0.2)),
+                QuotaWindow(id: "s2", label: "subwindow-2", kind: .modelScoped, fallbackKind: .subwindow, fallbackIndex: 2, metric: .utilization(usedFraction: 0.3)),
+                QuotaWindow(id: "w3", label: "window-3", kind: .custom, fallbackKind: .window, fallbackIndex: 3, metric: .utilization(usedFraction: 0.4)),
+                QuotaWindow(id: "u1", label: "Turbo Pool", kind: .custom, metric: .utilization(usedFraction: 0.5))
+            ]
+        )
+
+        let dayFormatter = DateFormatter()
+        dayFormatter.dateFormat = "yyyy-MM-dd"
+        dayFormatter.timeZone = utc
+        let todayString = dayFormatter.string(from: now)
+
+        let ocxToday = UsageReport(
+            range: .today,
+            surface: .all,
+            generatedAt: now,
+            generatedLocalDay: todayString,
+            generatedTimeZoneIdentifier: utc.identifier,
+            summary: UsageSummary(
+                requests: 1,
+                measuredRequests: 1,
+                unreportedRequests: 0,
+                inputTokens: 500,
+                outputTokens: 500,
+                cachedInputTokens: 0,
+                cacheCreationInputTokens: 0,
+                reasoningOutputTokens: 0,
+                totalTokens: 1_000,
+                coverageRatio: 1.0,
+                estimatedCostUsd: 0.01
+            ),
+            truncation: UsageTruncationFlags(),
+            days: [UsageDayPoint(date: todayString, requests: 1, measuredRequests: 1, totalTokens: 1_000, estimatedCostUsd: 0.01)],
+            models: [
+                UsageModelRow(
+                    provider: .unknown,
+                    model: "",
+                    requests: 1,
+                    inputTokens: 500,
+                    outputTokens: 500,
+                    cacheReadInputTokens: 0,
+                    cacheCreationInputTokens: 0,
+                    totalTokens: 1_000,
+                    estimatedCostUsd: 0.01,
+                    shareRatio: 1.0
+                )
+            ],
+            providers: [],
+            apps: [],
+            accounts: []
+        )
+
+        let snapshot = CoordinatorSnapshot(
+            ocxAccounts: SourceFetchState(value: [unknownAccount], fetchedAt: now),
+            ocxUsageToday: SourceFetchState(value: ocxToday, fetchedAt: now)
+        )
+        let companion = CompanionSnapshotProjector.project(
+            snapshot: snapshot,
+            preferences: UserPreferences(),
+            now: now,
+            timeZone: utc
+        )
+
+        let projectedAccount = try #require(
+            companion.groups.flatMap(\.accounts).first { $0.name.contains("未归类") }
+        )
+        #expect(projectedAccount.isUnclassifiedName == true)
+        #expect(projectedAccount.localizedName(locale: en) == "Unclassified")
+        #expect(projectedAccount.localizedName(locale: zh) == "未归类")
+        #expect(projectedAccount.windows.map(\.kind) == [.daily, .other, .other, .other, .other])
+        #expect(projectedAccount.windows.map(\.generatedKind) == [nil, .custom, .subwindow, .window, nil])
+        #expect(projectedAccount.windows.map(\.generatedIndex) == [nil, 1, 2, 3, nil])
+        #expect(projectedAccount.windows.map { $0.localizedLabel(locale: en) } == ["Day", "Custom 1", "Sub-window 2", "Window 3", "Turbo Pool"])
+        #expect(projectedAccount.windows.map { $0.localizedLabel(locale: zh) } == ["日", "自定义 1", "子窗口 2", "窗口 3", "Turbo Pool"])
+
+        let projectedModel = try #require(companion.usage.first?.models.first)
+        #expect(projectedModel.isUnclassified == true)
+        #expect(projectedModel.displayName == "未归类")
+        #expect(projectedModel.localizedDisplayName(locale: en) == "Unclassified")
+        #expect(projectedModel.localizedDisplayName(locale: zh) == "未归类")
+    }
 }

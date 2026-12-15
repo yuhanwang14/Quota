@@ -219,6 +219,8 @@ public enum AgyQuotaMapper {
             return .weekly
         case "monthly", "month", "30d":
             return .monthly
+        case "daily", "day", "1d", "24h":
+            return .daily
         default:
             return .custom
         }
@@ -229,6 +231,7 @@ public enum AgyQuotaMapper {
         case .fiveHour: return "5h"
         case .weekly: return "week"
         case .monthly: return "month"
+        case .daily: return "day"
         case .modelScoped, .custom, .balance: return fallback
         }
     }

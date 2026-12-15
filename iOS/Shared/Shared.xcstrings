@@ -1,57 +1,57 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "intent.show_usage.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View Quota Usage"
+  "sourceLanguage": "en",
+  "strings": {
+    "intent.show_usage.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Usage"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "查看 Quota 用量"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看 Quota 用量"
           }
         }
       }
     },
-    "intent.stop_activity.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "End Quota Live Activity"
+    "intent.stop_activity.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End Quota Live Activity"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "结束额度实时活动"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束额度实时活动"
           }
         }
       }
     },
-    "shared.provider.other" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Other"
+    "shared.provider.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
           }
         }
       }
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

@@ -215,7 +215,7 @@ struct SettingsView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle((isEligible && store.isPinned(account)) ? .orange : .secondary)
 
-                            Text(verbatim: QuotaL10n.sanitizeDisplay(account.displayName, locale: locale))
+                            Text(verbatim: QuotaL10n.sanitizeDisplay(account.localizedDisplayName(locale: locale), locale: locale))
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
 
@@ -277,7 +277,7 @@ struct SettingsView: View {
                                     store.setPinned(account.id, pinned: newValue)
                                 }
                             )) {
-                                Text(verbatim: account.displayName)
+                                Text(verbatim: account.localizedDisplayName(locale: locale))
                             }
                             .labelsHidden()
                             .toggleStyle(.switch)

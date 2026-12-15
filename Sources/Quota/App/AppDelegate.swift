@@ -220,6 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = buildMinimalMainMenu()
         statusBarController?.refreshLocalization()
         detailWindowController?.refreshLocalization()
+        HoverCardPresenter.shared.refreshIfVisible()
     }
 
     private func sidebarMenuKey(for item: DetailSidebarItem) -> String {

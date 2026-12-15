@@ -253,7 +253,8 @@ struct QuotaTabView: View {
                                 let reqText = MetricFormatters.formatTokens(Int64(report.summary.requests))
                                 let tokText = MetricFormatters.formatTokens(report.summary.totalTokens)
                                 let costText = CostDisplayHelper.panelSummaryCostText(report.summary)
-                                Text(QuotaL10n.resource("quota.today.tokens", defaultValue: "\(tokText) Tokens"))
+                                let tokKey: StaticString = report.summary.totalTokens == 1 ? "quota.today.tokens.one" : "quota.today.tokens.other"
+                                Text(QuotaL10n.resource(tokKey, defaultValue: "\(tokText) Tokens"))
                                     .font(QuotaStyle.number(.headline))
                                     .minimumScaleFactor(0.85)
                                 Spacer(minLength: 0)
@@ -718,7 +719,7 @@ private struct StandardAccountRowView: View {
                         .accessibilityLabel(Text("accessibility.starred", bundle: .module))
                 }
 
-                Text(verbatim: QuotaL10n.sanitizeDisplay(account.displayName, locale: store.locale))
+                Text(verbatim: QuotaL10n.sanitizeDisplay(account.localizedDisplayName(locale: store.locale), locale: store.locale))
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
 
@@ -960,7 +961,7 @@ private struct CompactOtherAccountRowView: View {
 
     private func resolvedOtherTitle(for account: QuotaAccount) -> String {
         let vendor = QuotaL10n.sanitizeDisplay(account.provider.vendorDisplayName(locale: store.locale), locale: store.locale)
-        let safeDisplay = QuotaL10n.sanitizeDisplay(account.displayName, locale: store.locale)
+        let safeDisplay = QuotaL10n.sanitizeDisplay(account.localizedDisplayName(locale: store.locale), locale: store.locale)
         if safeDisplay.localizedCaseInsensitiveContains(vendor) {
             return safeDisplay
         }
@@ -973,7 +974,7 @@ private struct CompactOtherAccountRowView: View {
     private func otherRowTooltip(planLine: String?, now: Date) -> String {
         let locale = store.locale
         var lines: [String] = []
-        let safeDisplay = QuotaL10n.sanitizeDisplay(account.displayName, locale: locale)
+        let safeDisplay = QuotaL10n.sanitizeDisplay(account.localizedDisplayName(locale: locale), locale: locale)
         if safeDisplay != resolvedOtherTitle(for: account) {
             let vendor = QuotaL10n.sanitizeDisplay(account.provider.vendorDisplayName(locale: locale), locale: locale)
             lines.append("\(vendor) (\(safeDisplay))")
@@ -1088,6 +1089,7 @@ private struct QuotaWindowRowView: View {
         let isShortLabel = window.kind == .fiveHour
             || window.kind == .weekly
             || window.kind == .monthly
+            || window.kind == .daily
             || windowLabel.count <= 3
         let isChinese = AppLocalization.resolvedLanguageCode(for: locale) == "zh-Hans"
         let shortLabelWidth: CGFloat = isChinese ? 22 : 38

@@ -71,7 +71,7 @@ private struct UsageSummaryCard: View {
                     .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : QuotaStyle.transition, value: summary.totalTokens)
-                Text("phone.usage.tokens_unit").font(.headline).foregroundStyle(.secondary)
+                Text(summary.totalTokens == 1 ? "phone.usage.tokens_unit.one" : "phone.usage.tokens_unit").font(.headline).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.65)
@@ -206,7 +206,7 @@ private struct ActivityCalendar: View {
                         .accessibilityLabel(Text(week.date, format: .dateTime.month().day().locale(locale)))
                         .accessibilityValue(
                             AppLocalization.format(
-                                "phone.usage.calendar.week_accessibility",
+                                week.total == 1 ? "phone.usage.calendar.week_accessibility.one" : "phone.usage.calendar.week_accessibility",
                                 bundle: .main,
                                 locale: locale,
                                 MetricFormatters.formatTokens(week.total)
@@ -405,13 +405,14 @@ private struct ModelUsageRow: View {
     let model: CompanionModelRow
     let maximum: Int64
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         VStack(spacing: 10) {
             layout {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(model.displayName).font(.body.weight(.medium))
+                    Text(model.localizedDisplayName(locale: locale)).font(.body.weight(.medium))
                     Text(LocalizedStringResource("phone.usage.model.requests", defaultValue: "\(model.requests) requests"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }

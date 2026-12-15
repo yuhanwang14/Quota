@@ -80,7 +80,7 @@ struct DetailCursorView: View {
                         ForEach(cursorQuotaAccounts) { account in
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 6) {
-                                    Text(verbatim: QuotaL10n.sanitizeDisplay(account.displayName, locale: locale))
+                                    Text(verbatim: QuotaL10n.sanitizeDisplay(account.localizedDisplayName(locale: locale), locale: locale))
                                         .font(.system(size: 13, weight: .medium))
                                     if let badge = PlanBadge(account: account) {
                                         PlanBadgeView(

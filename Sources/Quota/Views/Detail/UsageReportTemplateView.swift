@@ -485,7 +485,12 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
             lines.append(QuotaL10n.format("detail.report.stats.cov.codex_measured", table: "Detail", locale: locale, MetricFormatters.formatTokensExact(Int64(cb.codexMeasuredRequests))))
         }
         if cb.agyMeasuredSteps > 0 {
-            lines.append(QuotaL10n.format("detail.report.stats.cov.agy_measured", table: "Detail", locale: locale, MetricFormatters.formatTokensExact(Int64(cb.agyMeasuredSteps))))
+            let agyRes = QuotaL10n.resource(
+                "detail.report.stats.cov.agy_measured",
+                defaultValue: "agy Measured: \(Int64(cb.agyMeasuredSteps)) steps",
+                table: "Detail"
+            )
+            lines.append(AppLocalization.string(agyRes, locale: locale))
         }
         if cb.unclassifiedRequests > 0 {
             lines.append(QuotaL10n.format("detail.report.stats.cov.unclassified", table: "Detail", locale: locale, MetricFormatters.formatTokensExact(Int64(cb.unclassifiedRequests))))
@@ -1696,7 +1701,10 @@ private struct OverviewBreakdownSection: View {
                     .truncationMode(.tail)
 
                 if row.children.count > 1 {
-                    Text(verbatim: QuotaL10n.format("usage.models.source_count", locale: locale, Int64(row.children.count)))
+                    Text(verbatim: AppLocalization.string(
+                        QuotaL10n.resource("usage.models.source_count", defaultValue: "\(Int64(row.children.count)) sources"),
+                        locale: locale
+                    ))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

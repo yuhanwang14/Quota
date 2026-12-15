@@ -341,4 +341,162 @@ struct CompanionSnapshotTests {
         #expect(CompanionAccount.localizedPoolLabel(poolKind: nil, legacyLabel: "Claude and GPT models", locale: zh) == "Claude 与 GPT")
         #expect(CompanionAccount.localizedPoolLabel(poolKind: nil, legacyLabel: "Claude 与 GPT", locale: en) == "Claude & GPT")
     }
+
+    @Test("Round 4 M2/M3: Generated fallback windows, daily windows, legacy other labels and unclassified names localize without leakage")
+    func generatedWindowsAndUnclassifiedLocalization() throws {
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+
+        let legacyOtherJSON = """
+        {
+          "schemaVersion": 1,
+          "generatedAt": "2026-04-06T12:00:00Z",
+          "timeZoneIdentifier": "UTC",
+          "rings": [],
+          "overallAlertLevel": 0,
+          "groups": [
+            {
+              "group": "other",
+              "accounts": [
+                {
+                  "id": "u1",
+                  "name": "未归类 API · ab12cd",
+                  "poolLabel": null,
+                  "slotTag": null,
+                  "planTitle": null,
+                  "planLevel": null,
+                  "isStarred": false,
+                  "status": "normal",
+                  "windows": [
+                    { "label": "日", "kind": "other", "remainingFraction": 0.8, "resetsAt": null, "isDisabled": false, "alertLevel": 0 },
+                    { "label": "自定义 1", "kind": "other", "remainingFraction": 0.7, "resetsAt": null, "isDisabled": false, "alertLevel": 0 },
+                    { "label": "子窗口 2", "kind": "other", "remainingFraction": 0.6, "resetsAt": null, "isDisabled": false, "alertLevel": 0 },
+                    { "label": "窗口 3", "kind": "other", "remainingFraction": 0.5, "resetsAt": null, "isDisabled": false, "alertLevel": 0 },
+                    { "label": "CustomUserPool", "kind": "other", "remainingFraction": 0.4, "resetsAt": null, "isDisabled": false, "alertLevel": 0 }
+                  ]
+                },
+                {
+                  "id": "u2",
+                  "name": "未归类",
+                  "isUnclassifiedName": true,
+                  "poolLabel": null,
+                  "slotTag": null,
+                  "planTitle": null,
+                  "planLevel": null,
+                  "isStarred": false,
+                  "status": "normal",
+                  "windows": []
+                },
+                {
+                  "id": "u3",
+                  "name": "Unclassified",
+                  "isUnclassifiedName": false,
+                  "poolLabel": null,
+                  "slotTag": null,
+                  "planTitle": null,
+                  "planLevel": null,
+                  "isStarred": false,
+                  "status": "normal",
+                  "windows": []
+                }
+              ]
+            }
+          ],
+          "usage": [
+            {
+              "range": "today",
+              "requests": 1,
+              "totalTokens": 100,
+              "inputTokens": 50,
+              "outputTokens": 50,
+              "cacheReadTokens": 0,
+              "unpricedTokens": 0,
+              "daily": [],
+              "models": [
+                { "displayName": "未归类", "family": "other", "requests": 1, "totalTokens": 100 }
+              ]
+            }
+          ]
+        }
+        """
+        let compressed = try (Data(legacyOtherJSON.utf8) as NSData).compressed(using: .lzfse) as Data
+        let decoded = try CompanionSnapshotCodec.decode(compressed)
+        let accounts = try #require(decoded.groups.first?.accounts)
+
+        #expect(accounts[0].localizedName(locale: en) == "Unclassified API · ab12cd")
+        #expect(accounts[0].localizedName(locale: zh) == "未归类 API · ab12cd")
+        #expect(accounts[0].windows.map { $0.localizedLabel(locale: en) } == ["Day", "Custom 1", "Sub-window 2", "Window 3", "CustomUserPool"])
+        #expect(accounts[0].windows.map { $0.localizedLabel(locale: zh) } == ["日", "自定义 1", "子窗口 2", "窗口 3", "CustomUserPool"])
+
+        #expect(accounts[1].localizedName(locale: en) == "Unclassified")
+        #expect(accounts[1].localizedName(locale: zh) == "未归类")
+        #expect(accounts[2].localizedName(locale: en) == "Unclassified")
+        #expect(accounts[2].localizedName(locale: zh) == "Unclassified")
+
+        let legacyModel = try #require(decoded.usage.first?.models.first)
+        #expect(legacyModel.localizedDisplayName(locale: en) == "Unclassified")
+        #expect(legacyModel.localizedDisplayName(locale: zh) == "未归类")
+
+        let generated = CompanionSnapshot(
+            generatedAt: decoded.generatedAt,
+            timeZoneIdentifier: "UTC",
+            quotaUpdatedAt: nil,
+            usageUpdatedAt: nil,
+            rings: [],
+            overallAlertLevel: .none,
+            groups: [
+                CompanionAccountGroup(group: .other, accounts: [
+                    CompanionAccount(
+                        id: "g1",
+                        name: "未归类 · zz11",
+                        isUnclassifiedName: true,
+                        poolLabel: nil,
+                        slotTag: nil,
+                        planTitle: nil,
+                        planLevel: nil,
+                        isStarred: false,
+                        status: .normal,
+                        windows: [
+                            CompanionWindow(label: "自定义 1", kind: .other, generatedKind: .custom, generatedIndex: 1, remainingFraction: 0.7, resetsAt: nil, isDisabled: false, alertLevel: .none),
+                            CompanionWindow(label: "子窗口 2", kind: .other, generatedKind: .subwindow, generatedIndex: 2, remainingFraction: 0.6, resetsAt: nil, isDisabled: false, alertLevel: .none),
+                            CompanionWindow(label: "窗口 3", kind: .other, generatedKind: .window, generatedIndex: 3, remainingFraction: 0.5, resetsAt: nil, isDisabled: false, alertLevel: .none),
+                            CompanionWindow(label: "日", kind: .daily, remainingFraction: 0.4, resetsAt: nil, isDisabled: false, alertLevel: .none)
+                        ]
+                    )
+                ])
+            ],
+            usage: [
+                CompanionUsageSummary(
+                    range: .today,
+                    requests: 2,
+                    totalTokens: 200,
+                    inputTokens: 100,
+                    outputTokens: 100,
+                    cacheReadTokens: 0,
+                    cacheHitRate: nil,
+                    estimatedCostUsd: nil,
+                    unpricedTokens: 0,
+                    daily: [],
+                    models: [
+                        CompanionModelRow(displayName: "未归类", isUnclassified: true, family: .other, requests: 1, totalTokens: 100, estimatedCostUsd: nil),
+                        CompanionModelRow(displayName: "Unclassified", isUnclassified: false, family: .other, requests: 1, totalTokens: 100, estimatedCostUsd: nil)
+                    ]
+                )
+            ]
+        )
+        let rt = try CompanionSnapshotCodec.decode(try CompanionSnapshotCodec.encode(generated))
+        let rtAccount = try #require(rt.groups.first?.accounts.first)
+        #expect(rtAccount.localizedName(locale: en) == "Unclassified · zz11")
+        #expect(rtAccount.localizedName(locale: zh) == "未归类 · zz11")
+        #expect(rtAccount.windows.map(\.generatedKind) == [.custom, .subwindow, .window, nil])
+        #expect(rtAccount.windows.map(\.generatedIndex) == [1, 2, 3, nil])
+        #expect(rtAccount.windows.map { $0.localizedLabel(locale: en) } == ["Custom 1", "Sub-window 2", "Window 3", "Day"])
+        #expect(rtAccount.windows.map { $0.localizedLabel(locale: zh) } == ["自定义 1", "子窗口 2", "窗口 3", "日"])
+
+        let rtModels = try #require(rt.usage.first?.models)
+        #expect(rtModels[0].localizedDisplayName(locale: en) == "Unclassified")
+        #expect(rtModels[0].localizedDisplayName(locale: zh) == "未归类")
+        #expect(rtModels[1].localizedDisplayName(locale: en) == "Unclassified")
+        #expect(rtModels[1].localizedDisplayName(locale: zh) == "Unclassified")
+    }
 }

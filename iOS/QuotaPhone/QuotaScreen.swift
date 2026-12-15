@@ -226,7 +226,7 @@ private struct AccountRow: View {
             if account.isStarred {
                 Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange).accessibilityLabel(Text("phone.quota.account.starred"))
             }
-            Text(account.name).font(.body.weight(.semibold))
+            Text(account.localizedName(locale: locale)).font(.body.weight(.semibold))
             StatusTag(status: account.status)
         }
     }

@@ -570,16 +570,17 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        let key = try c.decode(String.self, forKey: .key)
         self.init(
             id: try c.decode(String.self, forKey: .id),
-            key: try c.decode(String.self, forKey: .key),
+            key: key,
             displayName: try c.decode(String.self, forKey: .displayName),
             subtitle: try c.decodeIfPresent(String.self, forKey: .subtitle),
             rawProviderKeys: try c.decodeIfPresent([String].self, forKey: .rawProviderKeys),
             family: try c.decodeIfPresent(ModelFamily.self, forKey: .family),
             logoKey: try c.decodeIfPresent(String.self, forKey: .logoKey),
             isAmbiguous: try c.decode(Bool.self, forKey: .isAmbiguous),
-            isUnclassified: try c.decode(Bool.self, forKey: .isUnclassified),
+            isUnclassified: try c.decodeIfPresent(Bool.self, forKey: .isUnclassified) ?? (key == ModelCanonicalizer.unclassifiedID),
             isFree: try c.decode(Bool.self, forKey: .isFree),
             shareRatio: try c.decode(Double.self, forKey: .shareRatio),
             totalTokens: try c.decode(Int64.self, forKey: .totalTokens),

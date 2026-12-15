@@ -795,7 +795,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更新于 %@"
+            "value": "更新：%@"
           }
         }
       }
@@ -1497,7 +1497,24 @@
         }
       }
     },
-    "quota.today.tokens": {
+    "quota.today.tokens.one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Token"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Token"
+          }
+        }
+      }
+    },
+    "quota.today.tokens.other": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1605,7 +1622,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx only has data for %@, no record today\nClick to view usage details"
+            "value": "ocx only has data for %@ with no record for today\nClick to view usage details"
           }
         },
         "zh-Hans": {
@@ -1622,7 +1639,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx cache from %@, not counted today"
+            "value": "Using ocx cache from %@, not counted today"
           }
         },
         "zh-Hans": {
@@ -3169,7 +3186,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Showing %@ cache"
+            "value": "Using cached data from %@"
           }
         },
         "zh-Hans": {
@@ -3611,7 +3628,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Free model, not included in estimate"
+            "value": "Free model (excluded from estimate)"
           }
         },
         "zh-Hans": {
@@ -3669,6 +3686,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "无公开标价 · 未定价 %@"
+          }
+        }
+      }
+    },
+    "usage.cost_tooltip.ocx_included": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ocx Native: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ocx 自带：%@"
           }
         }
       }
@@ -4306,9 +4340,21 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld sources"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld source"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sources"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -4479,6 +4525,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tokens"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        }
+      }
+    },
+    "usage.summary.tokens_unit.one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
           }
         },
         "zh-Hans": {

@@ -179,9 +179,28 @@ public enum CompanionPoolKind: String, Codable, Sendable, Equatable, Hashable {
     }
 }
 
+public enum CompanionWindowGeneratedKind: String, Codable, Sendable, Equatable, Hashable {
+    case window
+    case custom
+    case subwindow
+
+    public func localizedLabel(index: Int, locale: Locale = .current) -> String {
+        switch self {
+        case .window:
+            AppLocalization.format("window.fallback.window", bundle: .module, locale: locale, index)
+        case .custom:
+            AppLocalization.format("window.fallback.custom", bundle: .module, locale: locale, index)
+        case .subwindow:
+            AppLocalization.format("window.fallback.subwindow", bundle: .module, locale: locale, index)
+        }
+    }
+}
+
 public struct CompanionWindow: Codable, Sendable, Equatable {
     public let label: String
     public let kind: CompanionWindowKind?
+    public let generatedKind: CompanionWindowGeneratedKind?
+    public let generatedIndex: Int?
     public let remainingFraction: Double?
     public let resetsAt: Date?
     public let isDisabled: Bool
@@ -190,6 +209,8 @@ public struct CompanionWindow: Codable, Sendable, Equatable {
     public init(
         label: String,
         kind: CompanionWindowKind? = nil,
+        generatedKind: CompanionWindowGeneratedKind? = nil,
+        generatedIndex: Int? = nil,
         remainingFraction: Double?,
         resetsAt: Date?,
         isDisabled: Bool,
@@ -197,6 +218,8 @@ public struct CompanionWindow: Codable, Sendable, Equatable {
     ) {
         self.label = label
         self.kind = kind
+        self.generatedKind = generatedKind
+        self.generatedIndex = generatedIndex
         self.remainingFraction = remainingFraction
         self.resetsAt = resetsAt
         self.isDisabled = isDisabled
@@ -204,27 +227,55 @@ public struct CompanionWindow: Codable, Sendable, Equatable {
     }
 
     public func localizedLabel(locale: Locale = .current) -> String {
-        if let kind {
+        if let kind, kind != .other {
             return kind.localizedLabel(fallback: label, locale: locale)
         }
-        switch label {
-        case "5h":
-            return CompanionWindowKind.fiveHour.localizedLabel(fallback: label, locale: locale)
-        case "周":
-            return CompanionWindowKind.weekly.localizedLabel(fallback: label, locale: locale)
-        case "月":
-            return CompanionWindowKind.monthly.localizedLabel(fallback: label, locale: locale)
-        case "日":
-            return CompanionWindowKind.daily.localizedLabel(fallback: label, locale: locale)
-        default:
-            return label
+        if let generatedKind, let generatedIndex, generatedIndex > 0 {
+            return generatedKind.localizedLabel(index: generatedIndex, locale: locale)
         }
+        return Self.localizedLegacyOrCustomLabel(label, locale: locale)
+    }
+
+    private static func localizedLegacyOrCustomLabel(_ rawLabel: String, locale: Locale) -> String {
+        let trimmed = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch trimmed {
+        case "5h":
+            return CompanionWindowKind.fiveHour.localizedLabel(fallback: rawLabel, locale: locale)
+        case "周":
+            return CompanionWindowKind.weekly.localizedLabel(fallback: rawLabel, locale: locale)
+        case "月":
+            return CompanionWindowKind.monthly.localizedLabel(fallback: rawLabel, locale: locale)
+        case "日":
+            return CompanionWindowKind.daily.localizedLabel(fallback: rawLabel, locale: locale)
+        default:
+            if let index = numberedSuffix(in: trimmed, prefix: "自定义") {
+                return CompanionWindowGeneratedKind.custom.localizedLabel(index: index, locale: locale)
+            }
+            if let index = numberedSuffix(in: trimmed, prefix: "子窗口") {
+                return CompanionWindowGeneratedKind.subwindow.localizedLabel(index: index, locale: locale)
+            }
+            if let index = numberedSuffix(in: trimmed, prefix: "窗口") {
+                return CompanionWindowGeneratedKind.window.localizedLabel(index: index, locale: locale)
+            }
+            if let poolKind = CompanionPoolKind.matchingLegacyLabel(rawLabel) {
+                return poolKind.localizedLabel(locale: locale)
+            }
+            return rawLabel
+        }
+    }
+
+    private static func numberedSuffix(in text: String, prefix: String) -> Int? {
+        guard text.hasPrefix(prefix) else { return nil }
+        let remainder = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        guard let index = Int(remainder), index > 0 else { return nil }
+        return index
     }
 }
 
 public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
+    public let isUnclassifiedName: Bool?
     public let poolLabel: String?
     public let poolKind: CompanionPoolKind?
     public let slotTag: String?
@@ -238,6 +289,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     public init(
         id: String,
         name: String,
+        isUnclassifiedName: Bool? = nil,
         poolLabel: String?,
         poolKind: CompanionPoolKind? = nil,
         slotTag: String?,
@@ -250,6 +302,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     ) {
         self.id = id
         self.name = name
+        self.isUnclassifiedName = isUnclassifiedName
         self.poolLabel = poolLabel
         self.poolKind = poolKind
         self.slotTag = slotTag
@@ -259,6 +312,37 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
         self.isStarred = isStarred
         self.status = status
         self.windows = windows
+    }
+
+    public func localizedName(locale: Locale = .current) -> String {
+        if isUnclassifiedName == false {
+            return name
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let zhUnclassified = AppLocalization.string("common.unclassified", bundle: .module, languageCode: "zh-Hans")
+        let localized = AppLocalization.string("common.unclassified", bundle: .module, locale: locale)
+        if trimmed == zhUnclassified || trimmed.caseInsensitiveCompare("Unclassified") == .orderedSame {
+            return localized
+        }
+        for prefix in ["\(zhUnclassified) API", "Unclassified API"] {
+            if trimmed.count >= prefix.count,
+               trimmed.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame {
+                let remainder = trimmed.dropFirst(prefix.count)
+                if remainder.isEmpty || remainder.hasPrefix(" #") || remainder.hasPrefix(" · ") {
+                    return "\(localized) API\(remainder)"
+                }
+            }
+        }
+        for prefix in [zhUnclassified, "Unclassified"] {
+            if trimmed.count >= prefix.count,
+               trimmed.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame {
+                let remainder = trimmed.dropFirst(prefix.count)
+                if remainder.hasPrefix(" · ") {
+                    return "\(localized)\(remainder)"
+                }
+            }
+        }
+        return name
     }
 
     public func localizedSlotTag(locale: Locale = .current) -> String? {
@@ -347,17 +431,42 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
 
 public struct CompanionModelRow: Codable, Sendable, Equatable {
     public let displayName: String
+    public let isUnclassified: Bool?
     public let family: CompanionModelFamily
     public let requests: Int
     public let totalTokens: Int64
     public let estimatedCostUsd: Double?
 
-    public init(displayName: String, family: CompanionModelFamily, requests: Int, totalTokens: Int64, estimatedCostUsd: Double?) {
+    public init(
+        displayName: String,
+        isUnclassified: Bool? = nil,
+        family: CompanionModelFamily,
+        requests: Int,
+        totalTokens: Int64,
+        estimatedCostUsd: Double?
+    ) {
         self.displayName = displayName
+        self.isUnclassified = isUnclassified
         self.family = family
         self.requests = requests
         self.totalTokens = totalTokens
         self.estimatedCostUsd = estimatedCostUsd
+    }
+
+    public func localizedDisplayName(locale: Locale = .current) -> String {
+        if isUnclassified == true {
+            return AppLocalization.string("common.unclassified", bundle: .module, locale: locale)
+        }
+        if isUnclassified == false {
+            return displayName
+        }
+        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let zhUnclassified = AppLocalization.string("common.unclassified", bundle: .module, languageCode: "zh-Hans")
+        if trimmed == zhUnclassified
+            || trimmed.caseInsensitiveCompare("Unclassified") == .orderedSame {
+            return AppLocalization.string("common.unclassified", bundle: .module, locale: locale)
+        }
+        return displayName
     }
 }
 

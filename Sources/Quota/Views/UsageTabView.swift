@@ -275,7 +275,7 @@ struct UsageTabView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(verbatim: MetricFormatters.formatTokens(s.totalTokens))
                         .font(QuotaStyle.number(.largeTitle))
-                    Text("usage.summary.tokens_unit", bundle: .module)
+                    Text(s.totalTokens == 1 ? "usage.summary.tokens_unit.one" : "usage.summary.tokens_unit", bundle: .module)
                         .font(.headline)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -372,7 +372,7 @@ struct UsageTabView: View {
                                 .monospacedDigit()
                                 .frame(width: 34, alignment: .trailing)
                         }
-                        .hoverCard(id: model.id) { PanelModelCardView(model: model) }
+                        .hoverCard(id: "\(model.id)|\(locale.identifier)") { PanelModelCardView(model: model) }
                         .accessibilityValue(modelSourceTooltip(model))
                     }
                 }
@@ -843,7 +843,7 @@ struct UsageTabView: View {
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
-                        .hoverCard(id: unclassified.id) { PanelModelCardView(model: unclassified) }
+                        .hoverCard(id: "\(unclassified.id)|\(locale.identifier)") { PanelModelCardView(model: unclassified) }
                         .accessibilityValue(modelSourceTooltip(unclassified))
                     }
                 }
@@ -935,7 +935,10 @@ struct UsageTabView: View {
                     .lineLimit(1)
 
                 if model.sources.count > 1 {
-                    Text(verbatim: QuotaL10n.format("usage.models.source_count", locale: locale, Int64(model.sources.count)))
+                    Text(verbatim: AppLocalization.string(
+                        QuotaL10n.resource("usage.models.source_count", defaultValue: "\(Int64(model.sources.count)) sources"),
+                        locale: locale
+                    ))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .fixedSize()
@@ -969,7 +972,7 @@ struct UsageTabView: View {
             .padding(.leading, 12)
         }
         .contentShape(Rectangle())
-        .hoverCard(id: model.id) { PanelModelCardView(model: model) }
+        .hoverCard(id: "\(model.id)|\(locale.identifier)") { PanelModelCardView(model: model) }
         .accessibilityValue(modelSourceTooltip(model))
     }
 

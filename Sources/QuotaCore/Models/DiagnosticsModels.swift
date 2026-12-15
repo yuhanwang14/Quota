@@ -57,7 +57,8 @@ public enum LocalFileNoteKind: Equatable, Codable, Sendable {
             let resolvedRes = CoreL10n.resource("diagnostics.rollout.parsed_files", defaultValue: "Parsed \(resolved) files")
             parts.append(AppLocalization.string(resolvedRes, locale: locale))
             if reused > 0 {
-                parts.append(CoreL10n.format("diagnostics.rollout.reused_cache", locale: locale, reused))
+                let res = CoreL10n.resource("diagnostics.rollout.reused_cache", defaultValue: "Reused \(reused) cached files")
+                parts.append(AppLocalization.string(res, locale: locale))
             }
             if missing > 0 {
                 parts.append(CoreL10n.format("diagnostics.rollout.missing", locale: locale, missing))
@@ -419,16 +420,12 @@ public enum DiagnosticsFormatter {
         }
         if let all = snapshot.ocxUsageAll.value {
             let t = all.truncation
-            lines.append(
-                CoreL10n.format(
-                    "diagnostics.summary.coverage_all",
-                    locale: locale,
-                    MetricFormatters.formatPercent(all.summary.coverageRatio),
-                    all.summary.measuredRequests,
-                    all.summary.requests,
-                    all.days.count
-                )
+            let coverageText = MetricFormatters.formatPercent(all.summary.coverageRatio)
+            let covRes = CoreL10n.resource(
+                "diagnostics.summary.coverage_all",
+                defaultValue: "- All Time: coverage \(coverageText) (measured \(all.summary.measuredRequests)/\(all.summary.requests)) · \(all.days.count) days"
             )
+            lines.append(AppLocalization.string(covRes, locale: locale))
             lines.append("  historyTruncated=\(t.historyTruncated), entriesTruncated=\(t.entriesTruncated), entriesDropped=\(t.entriesDropped), usageIncomplete=\(t.usageIncomplete), daysLimitHit=\(all.days.count >= 366)")
             if let reason = t.usageIncompleteReason, !reason.isEmpty {
                 lines.append("  reason=\(sanitizeDiagnosticText(reason, homeDirectory: homeDirectory))")
@@ -751,7 +748,7 @@ public struct CodexDetailRenderPolicy: Equatable, Sendable {
                 return DetailSubSourceBannerState(
                     message: CoreL10n.resource(
                         "detail.codex.banner.rollout_refresh_failed_cached",
-                        defaultValue: "Daily log refresh failed (\(err.localizedShortDescription)), showing cached"
+                        defaultValue: "Daily log refresh failed (\(err.localizedShortDescription)), showing cached data"
                     ),
                     retryKey: .codexTokenHistory
                 )
@@ -771,7 +768,7 @@ public struct CodexDetailRenderPolicy: Equatable, Sendable {
                 return DetailSubSourceBannerState(
                     message: CoreL10n.resource(
                         "detail.codex.banner.legacy_refresh_failed_cached",
-                        defaultValue: "History total refresh failed (\(err.localizedShortDescription)), showing cached"
+                        defaultValue: "History total refresh failed (\(err.localizedShortDescription)), showing cached data"
                     ),
                     retryKey: .codexHistory
                 )
@@ -849,7 +846,7 @@ public struct AntigravityDetailRenderPolicy: Equatable, Sendable {
             return DetailSubSourceBannerState(
                 message: CoreL10n.resource(
                     "detail.agy.banner.token_scan_failed_cached",
-                    defaultValue: "Token scan failed (\(err.localizedShortDescription)), showing cached"
+                    defaultValue: "Token scan failed (\(err.localizedShortDescription)), showing cached data"
                 ),
                 retryKey: .agyTokenHistory
             )
@@ -861,7 +858,7 @@ public struct AntigravityDetailRenderPolicy: Equatable, Sendable {
                 return DetailSubSourceBannerState(
                     message: CoreL10n.resource(
                         "detail.agy.banner.workspace_read_failed_cached",
-                        defaultValue: "Workspace read failed (\(err.localizedShortDescription)), showing cached"
+                        defaultValue: "Workspace read failed (\(err.localizedShortDescription)), showing cached data"
                     ),
                     retryKey: .agyHistory
                 )

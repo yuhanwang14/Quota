@@ -237,6 +237,10 @@ public struct MergedModelUsage: Identifiable, Equatable, Codable, Sendable {
 
     public var isUnclassified: Bool { canonicalID == ModelCanonicalizer.unclassifiedID }
 
+    public func localizedDisplayName(locale: Locale = .current) -> String {
+        ModelCanonicalizer.displayName(forCanonicalID: canonicalID, locale: locale)
+    }
+
     public var cacheHitRate: Double? {
         TokenCacheMath.cacheHitRate(
             cacheReadTokens: cacheReadTokens,
@@ -264,6 +268,10 @@ public struct MergedProviderUsage: Identifiable, Equatable, Codable, Sendable {
     public let cacheReadTokens: Int64
     public let cacheWriteTokens: Int64
     public let cacheObservedInputTokens: Int64?
+
+    public func localizedDisplayName(locale: Locale = .current) -> String {
+        ModelCanonicalizer.providerDisplayName(forKey: key, locale: locale)
+    }
 
     public init(
         key: String,
@@ -389,7 +397,7 @@ public enum UsageMerger {
             )
             return MergedModelUsage(
                 canonicalID: canonicalID,
-                displayName: ModelCanonicalizer.displayName(forCanonicalID: canonicalID),
+                displayName: ModelCanonicalizer.displayName(forCanonicalID: canonicalID, locale: Locale(identifier: "en")),
                 family: ModelCanonicalizer.family(ofCanonicalID: canonicalID),
                 requests: group.reduce(0) { SaturatingMath.addInt($0, max(0, $1.requests)) },
                 measuredRequests: group.reduce(0) { SaturatingMath.addInt($0, max(0, $1.measuredRequests)) },
@@ -439,7 +447,7 @@ public enum UsageMerger {
             )
             return MergedProviderUsage(
                 key: key,
-                displayName: ModelCanonicalizer.providerDisplayName(forKey: key),
+                displayName: ModelCanonicalizer.providerDisplayName(forKey: key, locale: Locale(identifier: "en")),
                 requests: group.reduce(0) { SaturatingMath.addInt($0, max(0, $1.requests)) },
                 measuredRequests: group.reduce(0) { SaturatingMath.addInt($0, max(0, $1.measuredRequests)) },
                 excludedRequests: group.reduce(0) { SaturatingMath.addInt($0, max(0, $1.excludedRequests)) },

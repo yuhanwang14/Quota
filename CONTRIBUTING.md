@@ -7,8 +7,8 @@ You need macOS 26 or later, the Swift 6.2 toolchain and Python 3. The project ha
 Run the five pre-commit checks in order from the repository root. The build should produce zero warnings, and the tests and audits should all pass.
 
 ```sh
-swift build
-swift test --no-parallel
+swift build --build-system swiftbuild
+swift test --build-system swiftbuild --no-parallel
 ./scripts/audit-readonly.sh
 python3 scripts/lint-comments.py
 python3 scripts/lint-strings.py

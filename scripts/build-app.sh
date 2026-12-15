@@ -58,7 +58,8 @@ fi
 
 CODESIGN_ENTITLEMENT_ARGS=()
 if [[ -n "$PROVISIONING_PROFILE" ]]; then
-    if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    xattr -cr "$APP_DIR"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
         echo "Error: QUOTA_PROVISIONING_PROFILE requires --sign with a Developer ID identity. An ad-hoc signature cannot claim the iCloud entitlements." >&2
         exit 1
     fi
@@ -72,9 +73,9 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
 fi
 
 echo "Building Quota $VERSION ($CONFIG, arm64)..."
-swift build -c "$CONFIG" --arch arm64
+swift build --build-system swiftbuild -c "$CONFIG" --arch arm64
 
-BIN_DIR="$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)"
+BIN_DIR="$(swift build --build-system swiftbuild -c "$CONFIG" --arch arm64 --show-bin-path)"
 BIN_PATH="$BIN_DIR/Quota"
 if [[ ! -x "$BIN_PATH" ]]; then
     echo "Error: Built binary not found at $BIN_PATH" >&2
@@ -103,7 +104,7 @@ for BUNDLE_PATH in "$BIN_DIR"/*_*.bundle; do
     if [[ "$BUNDLE_NAME" == *Tests.bundle ]]; then
         continue
     fi
-    ditto "$BUNDLE_PATH" "$RESOURCES_DIR/$BUNDLE_NAME"
+    ditto --norsrc --noextattr "$BUNDLE_PATH" "$RESOURCES_DIR/$BUNDLE_NAME"
     rm -rf "$RESOURCES_DIR/$BUNDLE_NAME/Contents/_CodeSignature"
 done
 
@@ -136,7 +137,8 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
         -configuration "$WIDGET_CONFIG" -destination 'generic/platform=macOS' \
         -derivedDataPath "$WIDGET_BUILD" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
         MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$VERSION" build
-    ditto "$WIDGET_BUILD/Build/Products/$WIDGET_CONFIG/QuotaMacWidgets.appex" "$WIDGET_DIR"
+    ditto --norsrc --noextattr "$WIDGET_BUILD/Build/Products/$WIDGET_CONFIG/QuotaMacWidgets.appex" "$WIDGET_DIR"
+    xattr -cr "$WIDGET_DIR"
     codesign --force --options runtime --timestamp --entitlements iOS/Config/QuotaMacWidgets.entitlements \
         --sign "$SIGN_IDENTITY" "$WIDGET_DIR"
 fi
@@ -198,6 +200,7 @@ if [[ "$CONFIG" == "release" ]]; then
         exit 1
     fi
 fi
+xattr -cr "$APP_DIR"
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
     codesign --force --sign - "$APP_DIR"
 else
@@ -245,7 +248,7 @@ fi
 
 rm -rf "$OUTPUT_APP"
 mkdir -p "$ROOT_DIR/build"
-ditto "$APP_DIR" "$OUTPUT_APP"
+ditto --norsrc --noextattr "$APP_DIR" "$OUTPUT_APP"
 xattr -cr "$OUTPUT_APP"
 codesign --verify --deep --strict "$OUTPUT_APP"
 
@@ -253,7 +256,8 @@ if [[ "$INSTALL" -eq 1 ]]; then
     TARGET_APP="/Applications/Quota.app"
     echo "Installing to $TARGET_APP..."
     rm -rf "$TARGET_APP"
-    ditto "$APP_DIR" "$TARGET_APP"
+    ditto --norsrc --noextattr "$APP_DIR" "$TARGET_APP"
+    xattr -cr "$TARGET_APP"
     echo "Installed: $TARGET_APP"
 fi
 

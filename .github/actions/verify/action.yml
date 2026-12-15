@@ -3,12 +3,17 @@ description: Build, test, audit read-only boundaries, and check comments and str
 runs:
   using: composite
   steps:
+    - name: Print Swift and Xcode versions
+      shell: bash
+      run: |
+        swift --version
+        xcodebuild -version
     - name: Build with warnings as errors
       shell: bash
-      run: swift build -Xswiftc -warnings-as-errors
+      run: swift build --build-system swiftbuild -Xswiftc -warnings-as-errors
     - name: Run unit tests
       shell: bash
-      run: swift test --no-parallel
+      run: swift test --build-system swiftbuild --no-parallel
     - name: Run read-only static audit
       shell: bash
       run: ./scripts/audit-readonly.sh
@@ -27,3 +32,6 @@ runs:
     - name: Check string localization rules
       shell: bash
       run: python3 scripts/lint-strings.py
+    - name: Package local app bundle
+      shell: bash
+      run: ./scripts/build-app.sh

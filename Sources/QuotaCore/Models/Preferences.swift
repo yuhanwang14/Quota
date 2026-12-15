@@ -96,13 +96,13 @@ public enum SourceError: Error, Equatable, Codable, Sendable {
             return CoreL10n.resource("error.source.database_open_failed", defaultValue: "Database read failed")
         case .partialRead(let failedDatabases, let failedDirectories, _):
             if failedDatabases > 0 && failedDirectories > 0 {
-                return CoreL10n.resource("error.source.partial_read.both", defaultValue: "Failed to read \(failedDatabases) DBs (\(failedDirectories) dirs)")
+                return CoreL10n.resource("error.source.partial_read.both", defaultValue: "Failed \(failedDatabases) DBs (\(failedDirectories) dirs)")
             }
             if failedDatabases > 0 {
-                return CoreL10n.resource("error.source.partial_read.databases", defaultValue: "Failed to read \(failedDatabases) DBs")
+                return CoreL10n.resource("error.source.partial_read.databases", defaultValue: "Failed \(failedDatabases) DBs")
             }
             if failedDirectories > 0 {
-                return CoreL10n.resource("error.source.partial_read.directories", defaultValue: "Failed to read \(failedDirectories) dirs")
+                return CoreL10n.resource("error.source.partial_read.directories", defaultValue: "Failed \(failedDirectories) dirs")
             }
             return CoreL10n.resource("error.source.partial_read.generic", defaultValue: "Partial read")
         }

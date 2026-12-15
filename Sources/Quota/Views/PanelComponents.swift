@@ -350,7 +350,7 @@ enum CostDisplayHelper {
     ) -> String {
         var lines: [String] = [QuotaL10n.string("usage.cost_tooltip.api_estimate_header", locale: locale)]
         if includesOcx {
-            lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_native", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
+            lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_included", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
             lines.append(QuotaL10n.format("usage.cost_tooltip.price_list_estimate", locale: locale, MetricFormatters.formatCostUsd(summary.supplementedCostUsd)))
         }
         if includesCodex {
@@ -435,7 +435,7 @@ enum CostDisplayHelper {
     static func usageSummaryTooltip(summary: UsageSummary, includesOcx: Bool, includesAgy: Bool, locale: Locale = .current) -> String {
         var lines: [String] = [QuotaL10n.string("usage.cost_tooltip.api_estimate_header", locale: locale)]
         if includesOcx {
-            lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_native", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
+            lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_included", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
             lines.append(QuotaL10n.format("usage.cost_tooltip.price_list_estimate", locale: locale, MetricFormatters.formatCostUsd(summary.supplementedCostUsd)))
         }
         if includesAgy {
