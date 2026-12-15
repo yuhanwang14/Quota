@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
+### Added
+
+- **English interface.** Quota for Mac, the iPhone app, widgets, Control Center controls, the Live Activity and Apple Watch are available in English and Simplified Chinese. On Mac, choose System, English or 简体中文 under Settings → System → Language. The change applies at once to the menu bar, panel, hover cards, detail window, menus and desktop widgets. Existing Mac installs keep Simplified Chinese. New installs follow the system language and fall back to English.
+- **iPhone language.** The iPhone app uses its per-app language in the Settings app, and its own settings page has a Language row that opens it. Widgets and the Live Activity follow the app language, and Apple Watch follows the iPhone.
+- **Glossary.** [docs/glossary.md](docs/glossary.md) lists every interface term in both languages.
+
+### Changed
+
+- **iPhone summary.** Window, slot and pool names and generated labels sync as language-neutral kinds, so a Mac and an iPhone set to different languages each show their own. Older iPhone builds keep reading the existing labels.
+- **Dates and numbers.** Months, dates, relative times and counts follow the app language instead of the system language. Tokens still use K, M and B, and amounts stay in US dollars.
+- **Docs.** English docs use the English interface names, and README.zh-CN.md mirrors README.md.
+- **Builds.** SwiftPM builds and tests use the Swift Build backend everywhere, and CI packages the app on every push.
+
 ## [1.2.2] - 2026-12-15
 
 ### Fixed
@@ -141,6 +156,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.3.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.0
 [1.2.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.2
 [1.2.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.1
 [1.2.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.0
