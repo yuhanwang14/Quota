@@ -35,18 +35,27 @@ struct WatchSummaryTests {
         #expect(WatchSummary.read([WatchSummary.contextKey: Data(count: 8193)]) == nil)
     }
 
-    @Test("Midnight on the source Mac invalidates today's label and missing readings stay absent")
+    @Test("Midnight on the source Mac invalidates today's label based on generatedAt and ignores stale usageUpdatedAt")
     func midnight() {
         let date = Date(timeIntervalSince1970: 57_590)
+        let nextDay = date.addingTimeInterval(20)
         let snapshot = CompanionSnapshot(
             generatedAt: date, timeZoneIdentifier: "Asia/Taipei", quotaUpdatedAt: nil,
             usageUpdatedAt: date, rings: [], overallAlertLevel: .none, groups: [], usage: []
         )
         let summary = WatchSummary(snapshot: snapshot, isExample: false)
         #expect(summary.isToday(at: date))
-        #expect(!summary.isToday(at: date.addingTimeInterval(20)))
+        #expect(!summary.isToday(at: nextDay))
         #expect(summary.todayTokens == nil)
         #expect(summary.cacheHitRate == nil)
         #expect(summary.rings.isEmpty)
+
+        let laterToday = date.addingTimeInterval(35 * 60)
+        let crossDayUsage = CompanionSnapshot(
+            generatedAt: laterToday, timeZoneIdentifier: "Asia/Taipei", quotaUpdatedAt: laterToday,
+            usageUpdatedAt: date, rings: [], overallAlertLevel: .none, groups: [], usage: []
+        )
+        let freshSummary = WatchSummary(snapshot: crossDayUsage, isExample: false)
+        #expect(freshSummary.isToday(at: laterToday))
     }
 }

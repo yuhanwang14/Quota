@@ -9,6 +9,7 @@ struct QuotaActivity: ActivityAttributes, Sendable {
 
     struct ContentState: Codable, Hashable, Sendable {
         let generatedAt: Date
+        let updatedAt: Date?
         let claude: Double?
         let gpt: Double?
         let gemini: Double?
@@ -23,6 +24,7 @@ struct QuotaActivity: ActivityAttributes, Sendable {
 
         init(_ snapshot: CompanionSnapshot, at now: Date) {
             generatedAt = snapshot.generatedAt
+            updatedAt = [snapshot.generatedAt, snapshot.quotaUpdatedAt, snapshot.usageUpdatedAt].compactMap { $0 }.min()
             let claudeRing = snapshot.ring(for: .claude)
             let gptRing = snapshot.ring(for: .gpt)
             let geminiRing = snapshot.ring(for: .gemini)

@@ -20,11 +20,11 @@ struct QuotaWidgetView: View {
                 }
             #if os(iOS)
             case .accessoryCircular:
-                CircularQuotaView(snapshot: snapshot, isStale: snapshot.isStale(now: entry.date))
+                CircularQuotaView(snapshot: snapshot, isStale: snapshot.isQuotaStale(now: entry.date))
             case .accessoryRectangular:
-                RectangularQuotaView(snapshot: snapshot, isStale: snapshot.isStale(now: entry.date))
+                RectangularQuotaView(snapshot: snapshot, isStale: snapshot.isQuotaStale(now: entry.date))
             case .accessoryInline:
-                InlineQuotaView(snapshot: snapshot, isStale: snapshot.isStale(now: entry.date))
+                InlineQuotaView(snapshot: snapshot, isStale: snapshot.isQuotaStale(now: entry.date))
             #endif
             default:
                 SmallQuotaView(snapshot: snapshot, now: entry.date)
@@ -98,13 +98,13 @@ struct WidgetFreshness: View {
     let now: Date
 
     var body: some View {
-        let isStale = snapshot.isStale(now: now)
+        let isStale = snapshot.isQuotaStale(now: now)
         HStack(spacing: 3) {
             if isStale {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
-            Text(snapshot.freshnessText(now: now))
+            Text(snapshot.quotaFreshnessText(now: now))
                 .foregroundStyle(isStale ? .primary : .secondary)
         }
         .font(.caption2)

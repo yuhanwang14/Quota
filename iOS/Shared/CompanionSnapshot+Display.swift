@@ -12,8 +12,6 @@ struct RankedWindow: Identifiable {
 }
 
 extension CompanionSnapshot {
-    static let staleAge: TimeInterval = 30 * 60
-
     func ring(for family: CompanionModelFamily) -> CompanionRing? {
         rings.first { $0.family == family }
     }
@@ -36,20 +34,5 @@ extension CompanionSnapshot {
             }
         }
         return Array(ranked.sorted { $0.remainingFraction < $1.remainingFraction }.prefix(limit))
-    }
-
-    var staleAt: Date {
-        generatedAt.addingTimeInterval(Self.staleAge)
-    }
-
-    func isStale(now: Date) -> Bool {
-        now >= staleAt
-    }
-
-    func freshnessText(now: Date) -> String {
-        if now.timeIntervalSince(generatedAt) < 60 {
-            return "刚刚更新"
-        }
-        return "更新于 \(MetricFormatters.formatRelativeAge(since: generatedAt, now: now))"
     }
 }

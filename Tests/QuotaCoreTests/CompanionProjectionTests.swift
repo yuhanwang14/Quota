@@ -388,7 +388,7 @@ struct CompanionProjectionTests {
 
         #expect(companion.usage.map(\.range) == [.today, .sevenDays, .thirtyDays, .all])
         #expect(companion.usage.map(\.daily.count) == [1, 2, 3, 4])
-        #expect(companion.usageUpdatedAt == now.addingTimeInterval(-60))
+        #expect(companion.usageUpdatedAt == now.addingTimeInterval(-120))
 
         for summary in companion.usage {
             let range = try #require(UsageRange(rawValue: summary.range.rawValue))
@@ -466,6 +466,184 @@ struct CompanionProjectionTests {
         #expect(changedFingerprint.alertLevel == .red)
 
         #expect(CompanionStateFingerprint(snapshot: snapshot, preferences: preferences, now: now.addingTimeInterval(86_400), timeZone: utc) != base)
+    }
+
+    @Test("usageUpdatedAt takes the oldest timestamp among participating usage sources")
+    func usageUpdatedAtUsesOldestParticipatingSource() throws {
+        let day = dayString(daysAgo: 0)
+        let ocxSummary = UsageSummary(
+            requests: 2,
+            measuredRequests: 2,
+            unreportedRequests: 0,
+            inputTokens: 400,
+            outputTokens: 100,
+            cachedInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            reasoningOutputTokens: 0,
+            totalTokens: 500,
+            coverageRatio: 1.0,
+            estimatedCostUsd: 0.25
+        )
+        let ocxDay = UsageDayPoint(
+            date: day,
+            requests: 2,
+            measuredRequests: 2,
+            totalTokens: 500,
+            estimatedCostUsd: 0.25
+        )
+        let ocxReportToday = UsageReport(
+            range: .today,
+            surface: .all,
+            generatedAt: now,
+            generatedLocalDay: day,
+            generatedTimeZoneIdentifier: utc.identifier,
+            summary: ocxSummary,
+            truncation: UsageTruncationFlags(),
+            days: [ocxDay],
+            models: [],
+            providers: [],
+            apps: [],
+            accounts: []
+        )
+        let ocxReportAll = UsageReport(
+            range: .all,
+            surface: .all,
+            generatedAt: now,
+            generatedLocalDay: day,
+            generatedTimeZoneIdentifier: utc.identifier,
+            summary: ocxSummary,
+            truncation: UsageTruncationFlags(),
+            days: [ocxDay],
+            models: [],
+            providers: [],
+            apps: [],
+            accounts: []
+        )
+
+        var snapshot = CoordinatorSnapshot()
+        snapshot.ocxUsageToday = SourceFetchState(
+            value: ocxReportToday,
+            fetchedAt: now.addingTimeInterval(-2400),
+            lastError: .daemonOffline(tool: "ocx")
+        )
+        snapshot.ocxUsageAll = SourceFetchState(value: ocxReportAll, fetchedAt: now.addingTimeInterval(-7200))
+        snapshot.agyTokenHistory = SourceFetchState(value: agyHistory(daysAgo: [0]), fetchedAt: now.addingTimeInterval(-1800))
+        snapshot.claudeHistory = SourceFetchState(value: claudeHistory(day: day), fetchedAt: now.addingTimeInterval(-30))
+        snapshot.codexTokenHistory = SourceFetchState(value: nil, fetchedAt: now.addingTimeInterval(-10_800))
+
+        let preferences = UserPreferences()
+        let fullCompanion = CompanionSnapshotProjector.project(
+            snapshot: snapshot,
+            preferences: preferences,
+            now: now,
+            timeZone: utc
+        )
+        #expect(fullCompanion.usageUpdatedAt == now.addingTimeInterval(-7200))
+
+        let widgetReports = CompanionSnapshotProjector.overviewReports(
+            for: snapshot,
+            preferences: preferences,
+            now: now,
+            timeZone: utc,
+            ranges: [.today, .sevenDays]
+        )
+        let widgetCompanion = CompanionSnapshotProjector.project(
+            snapshot: snapshot,
+            preferences: preferences,
+            usageReports: widgetReports,
+            now: now,
+            timeZone: utc
+        )
+        #expect(widgetCompanion.usageUpdatedAt == now.addingTimeInterval(-2400))
+    }
+
+    @Test("The state fingerprint ignores fetch timestamps and durations when data versions do not change")
+    func stateFingerprintIgnoresFetchTimestamps() throws {
+        let agyJSON = try FixtureLoader.loadData("agy-usage.json")
+        let initialAgy = try AgyQuotaMapper.map(jsonData: agyJSON, fetchedAt: now)
+        let polledAgy = try AgyQuotaMapper.map(jsonData: agyJSON, fetchedAt: now.addingTimeInterval(30))
+        #expect(initialAgy != polledAgy)
+
+        let day = dayString(daysAgo: 0)
+        func usageToday(generatedAt: Date, totalTokens: Int64) -> UsageReport {
+            UsageReport(
+                range: .today,
+                surface: .all,
+                generatedAt: generatedAt,
+                generatedLocalDay: day,
+                generatedTimeZoneIdentifier: utc.identifier,
+                summary: UsageSummary(
+                    requests: 2,
+                    measuredRequests: 2,
+                    unreportedRequests: 0,
+                    inputTokens: totalTokens,
+                    outputTokens: 0,
+                    cachedInputTokens: 0,
+                    cacheCreationInputTokens: 0,
+                    reasoningOutputTokens: 0,
+                    totalTokens: totalTokens,
+                    coverageRatio: 1.0,
+                    estimatedCostUsd: 0.25
+                ),
+                truncation: UsageTruncationFlags(),
+                days: [UsageDayPoint(date: day, requests: 2, measuredRequests: 2, totalTokens: totalTokens, estimatedCostUsd: 0.25)],
+                models: [],
+                providers: [],
+                apps: [],
+                accounts: []
+            )
+        }
+
+        let initialUsageToday = usageToday(generatedAt: now, totalTokens: 500)
+        let polledUsageToday = usageToday(generatedAt: now.addingTimeInterval(30), totalTokens: 500)
+        #expect(initialUsageToday != polledUsageToday)
+
+        var snapshot = CoordinatorSnapshot(
+            ocxAccounts: SourceFetchState(value: quotaSnapshot().ocxAccounts.value, fetchedAt: now, lastDurationMs: 120),
+            agyAccounts: SourceFetchState(value: initialAgy, fetchedAt: now, lastDurationMs: 250),
+            ocxUsageToday: SourceFetchState(value: initialUsageToday, fetchedAt: now, lastDurationMs: 80),
+            agyTokenHistory: SourceFetchState(value: agyHistory(daysAgo: [0]), fetchedAt: now, lastDurationMs: 400)
+        )
+        let preferences = UserPreferences()
+        let base = CompanionStateFingerprint(snapshot: snapshot, preferences: preferences, now: now, timeZone: utc)
+
+        snapshot.ocxAccounts.fetchedAt = now.addingTimeInterval(10)
+        snapshot.ocxAccounts.lastDurationMs = 95
+        snapshot.agyAccounts = SourceFetchState(value: polledAgy, fetchedAt: now.addingTimeInterval(30), lastDurationMs: 180)
+        snapshot.ocxUsageToday.value = polledUsageToday
+        snapshot.ocxUsageToday.fetchedAt = now.addingTimeInterval(30)
+        snapshot.ocxUsageToday.lastDurationMs = 75
+        snapshot.agyTokenHistory.value = agyHistory(daysAgo: [0])
+        snapshot.agyTokenHistory.fetchedAt = now.addingTimeInterval(30)
+        snapshot.agyTokenHistory.lastDurationMs = 310
+
+        #expect(snapshot.ocxUsageToday.valueVersion == 1)
+        let afterPoll = CompanionStateFingerprint(
+            snapshot: snapshot,
+            preferences: preferences,
+            now: now.addingTimeInterval(30),
+            timeZone: utc
+        )
+        #expect(afterPoll == base)
+
+        snapshot.ocxUsageToday.value = usageToday(generatedAt: now.addingTimeInterval(60), totalTokens: 750)
+        #expect(snapshot.ocxUsageToday.valueVersion == 2)
+        let afterUsageDataChange = CompanionStateFingerprint(
+            snapshot: snapshot,
+            preferences: preferences,
+            now: now.addingTimeInterval(60),
+            timeZone: utc
+        )
+        #expect(afterUsageDataChange != base)
+
+        snapshot.agyTokenHistory.value = agyHistory(daysAgo: [0, 1])
+        let afterDataChange = CompanionStateFingerprint(
+            snapshot: snapshot,
+            preferences: preferences,
+            now: now.addingTimeInterval(30),
+            timeZone: utc
+        )
+        #expect(afterDataChange != base)
     }
 
     @Test("Rings populate dual-layer fields only when both 5h and weekly determine the bottleneck")

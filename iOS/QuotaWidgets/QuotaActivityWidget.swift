@@ -110,7 +110,7 @@ private struct LiveNumbers: View {
                 if context.isStale {
                     Label("等待更新", systemImage: "clock")
                     Spacer(minLength: 0)
-                    Text(context.state.generatedAt, style: .time)
+                    Text(context.state.updatedAt ?? context.state.generatedAt, style: .time)
                 } else {
                     Text("今日").foregroundStyle(.secondary)
                     Text(MetricFormatters.formatOptionalTokens(context.state.tokens))

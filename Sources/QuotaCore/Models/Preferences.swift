@@ -150,10 +150,22 @@ public struct SourceVersionStamp: Equatable, Sendable {
     }
 }
 
+public protocol VersionContentComparable {
+    func isVersionContentEqual(to other: Self) -> Bool
+}
+
+extension Array: VersionContentComparable where Element: VersionContentComparable {
+    public func isVersionContentEqual(to other: [Element]) -> Bool {
+        count == other.count && zip(self, other).allSatisfy { $0.isVersionContentEqual(to: $1) }
+    }
+}
+
 public struct SourceFetchState<Value: Equatable & Codable & Sendable>: Equatable, Codable, Sendable {
     public var value: Value? {
         didSet {
-            valueVersion &+= 1
+            if !Self.areVersionContentsEqual(oldValue, value) {
+                valueVersion &+= 1
+            }
         }
     }
     public var fetchedAt: Date?
@@ -260,6 +272,28 @@ public struct SourceFetchState<Value: Equatable & Codable & Sendable>: Equatable
             staleAfterSeconds: staleAfterSeconds,
             valueVersion: valueVersion
         )
+    }
+
+    private static func areVersionContentsEqual(_ lhs: Value?, _ rhs: Value?) -> Bool {
+        switch (lhs, rhs) {
+        case (.none, .none):
+            return true
+        case let (.some(l), .some(r)):
+            return areValuesVersionContentEqual(l, r)
+        default:
+            return false
+        }
+    }
+
+    private static func areValuesVersionContentEqual(_ lhs: Value, _ rhs: Value) -> Bool {
+        func compare<T: VersionContentComparable>(_ a: T, _ b: Value) -> Bool {
+            guard let typedB = b as? T else { return false }
+            return a.isVersionContentEqual(to: typedB)
+        }
+        if let comparable = lhs as? any VersionContentComparable {
+            return compare(comparable, rhs)
+        }
+        return lhs == rhs
     }
 }
 

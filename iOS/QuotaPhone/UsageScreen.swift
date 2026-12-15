@@ -8,7 +8,7 @@ struct UsageScreen: View {
     @Binding var range: CompanionUsageRange
 
     var body: some View {
-        SnapshotScreen(title: "用量", store: store) { snapshot, now in
+        SnapshotScreen(title: "用量", store: store, freshnessMetric: .usage) { snapshot, now in
             Picker("范围", selection: $range) {
                 ForEach(CompanionUsageRange.allCases, id: \.self) { range in
                     Text(range.title).tag(range)

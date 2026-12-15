@@ -151,4 +151,55 @@ struct CompanionSnapshotTests {
             try CompanionSnapshotCodec.decode(Data("not a snapshot".utf8))
         }
     }
+
+    @Test("Quota and usage freshness use their own timestamps independently of generatedAt")
+    func independentQuotaAndUsageFreshness() {
+        let now = Date(timeIntervalSince1970: 1_797_076_800)
+        let staleQuotaSnapshot = CompanionSnapshot(
+            generatedAt: now.addingTimeInterval(-60),
+            timeZoneIdentifier: "UTC",
+            quotaUpdatedAt: now.addingTimeInterval(-35 * 60),
+            usageUpdatedAt: now.addingTimeInterval(-10 * 60),
+            rings: [],
+            overallAlertLevel: .none,
+            groups: [],
+            usage: []
+        )
+        #expect(staleQuotaSnapshot.isQuotaStale(now: now))
+        #expect(!staleQuotaSnapshot.isUsageStale(now: now))
+        #expect(staleQuotaSnapshot.quotaStaleAt == now.addingTimeInterval(-5 * 60))
+        #expect(staleQuotaSnapshot.usageStaleAt == now.addingTimeInterval(20 * 60))
+        #expect(staleQuotaSnapshot.quotaFreshnessText(now: now) == "更新于 35 分钟前")
+        #expect(staleQuotaSnapshot.usageFreshnessText(now: now) == "更新于 10 分钟前")
+
+        let staleUsageSnapshot = CompanionSnapshot(
+            generatedAt: now.addingTimeInterval(-60),
+            timeZoneIdentifier: "UTC",
+            quotaUpdatedAt: now.addingTimeInterval(-5 * 60),
+            usageUpdatedAt: now.addingTimeInterval(-35 * 60),
+            rings: [],
+            overallAlertLevel: .none,
+            groups: [],
+            usage: []
+        )
+        #expect(!staleUsageSnapshot.isQuotaStale(now: now))
+        #expect(staleUsageSnapshot.isUsageStale(now: now))
+        #expect(staleUsageSnapshot.quotaFreshnessText(now: now) == "更新于 5 分钟前")
+        #expect(staleUsageSnapshot.usageFreshnessText(now: now) == "更新于 35 分钟前")
+
+        let legacySnapshot = CompanionSnapshot(
+            generatedAt: now.addingTimeInterval(-31 * 60),
+            timeZoneIdentifier: "UTC",
+            quotaUpdatedAt: nil,
+            usageUpdatedAt: nil,
+            rings: [],
+            overallAlertLevel: .none,
+            groups: [],
+            usage: []
+        )
+        #expect(legacySnapshot.isQuotaStale(now: now))
+        #expect(legacySnapshot.isUsageStale(now: now))
+        #expect(!legacySnapshot.isQuotaStale(now: now.addingTimeInterval(-120)))
+        #expect(!legacySnapshot.isUsageStale(now: now.addingTimeInterval(-120)))
+    }
 }

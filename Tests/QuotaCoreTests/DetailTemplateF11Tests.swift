@@ -97,6 +97,9 @@ struct DetailTemplateF11Tests {
         #expect(initial.versionStamp.hasValue == false)
 
         var state = initial
+        state.value = nil
+        #expect(state.valueVersion == 0)
+
         state.value = [1, 2, 3]
         #expect(state.valueVersion == 1)
         #expect(state.versionStamp.hasValue == true)
@@ -104,6 +107,9 @@ struct DetailTemplateF11Tests {
         state.value = [1, 2, 3, 4]
         #expect(state.valueVersion == 2)
         #expect(state.versionStamp != initial.versionStamp)
+
+        state.value = [1, 2, 3, 4]
+        #expect(state.valueVersion == 2)
 
         let seeded = SourceFetchState<[Int]>(value: [1, 2, 3, 4], valueVersion: 99)
         #expect(state == seeded)
@@ -113,6 +119,119 @@ struct DetailTemplateF11Tests {
         let decoded = try JSONDecoder().decode(SourceFetchState<[Int]>.self, from: data)
         #expect(decoded.value == [1, 2, 3, 4])
         #expect(decoded.valueVersion == 1)
+
+        state.value = nil
+        #expect(state.valueVersion == 3)
+        state.value = nil
+        #expect(state.valueVersion == 3)
+    }
+
+    @Test("UsageReport and QuotaAccount ignore collection-timestamp-only changes in valueVersion")
+    func collectionTimestampsDoNotBumpValueVersion() throws {
+        let day = "2026-12-06"
+        let baseSummary = UsageSummary(
+            requests: 2,
+            measuredRequests: 2,
+            unreportedRequests: 0,
+            inputTokens: 100,
+            outputTokens: 50,
+            cachedInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            reasoningOutputTokens: 0,
+            totalTokens: 150,
+            coverageRatio: 1.0,
+            estimatedCostUsd: 0.1
+        )
+        let firstReport = UsageReport(
+            range: .today,
+            surface: .all,
+            generatedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            generatedLocalDay: day,
+            generatedTimeZoneIdentifier: "UTC",
+            summary: baseSummary,
+            truncation: UsageTruncationFlags(),
+            days: [UsageDayPoint(date: day, requests: 2, measuredRequests: 2, totalTokens: 150, estimatedCostUsd: 0.1)],
+            models: [],
+            providers: [],
+            apps: [],
+            accounts: []
+        )
+        let idlePolledReport = UsageReport(
+            range: .today,
+            surface: .all,
+            generatedAt: Date(timeIntervalSince1970: 1_800_000_060),
+            generatedLocalDay: day,
+            generatedTimeZoneIdentifier: "UTC",
+            summary: baseSummary,
+            truncation: UsageTruncationFlags(),
+            days: [UsageDayPoint(date: day, requests: 2, measuredRequests: 2, totalTokens: 150, estimatedCostUsd: 0.1)],
+            models: [],
+            providers: [],
+            apps: [],
+            accounts: []
+        )
+        let changedSummary = UsageSummary(
+            requests: 3,
+            measuredRequests: 3,
+            unreportedRequests: 0,
+            inputTokens: 200,
+            outputTokens: 100,
+            cachedInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            reasoningOutputTokens: 0,
+            totalTokens: 300,
+            coverageRatio: 1.0,
+            estimatedCostUsd: 0.2
+        )
+        let updatedReport = UsageReport(
+            range: .today,
+            surface: .all,
+            generatedAt: Date(timeIntervalSince1970: 1_800_000_120),
+            generatedLocalDay: day,
+            generatedTimeZoneIdentifier: "UTC",
+            summary: changedSummary,
+            truncation: UsageTruncationFlags(),
+            days: [UsageDayPoint(date: day, requests: 3, measuredRequests: 3, totalTokens: 300, estimatedCostUsd: 0.2)],
+            models: [],
+            providers: [],
+            apps: [],
+            accounts: []
+        )
+        #expect(firstReport != idlePolledReport)
+
+        var usageState = SourceFetchState(value: firstReport, fetchedAt: firstReport.generatedAt)
+        #expect(usageState.valueVersion == 1)
+        usageState.value = idlePolledReport
+        #expect(usageState.valueVersion == 1)
+        usageState.value = updatedReport
+        #expect(usageState.valueVersion == 2)
+
+        let agyData = try FixtureLoader.loadData("agy-usage.json")
+        let firstAccounts = try AgyQuotaMapper.map(jsonData: agyData, fetchedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        let idleAccounts = try AgyQuotaMapper.map(jsonData: agyData, fetchedAt: Date(timeIntervalSince1970: 1_800_000_060))
+        #expect(firstAccounts != idleAccounts)
+
+        var accountState = SourceFetchState(value: firstAccounts, fetchedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(accountState.valueVersion == 1)
+        accountState.value = idleAccounts
+        #expect(accountState.valueVersion == 1)
+
+        if let first = idleAccounts.first {
+            let changedAccount = QuotaAccount(
+                id: first.id,
+                source: first.source,
+                provider: first.provider,
+                accountKind: first.accountKind,
+                displayName: first.displayName,
+                plan: first.plan,
+                isActive: !first.isActive,
+                health: first.health,
+                upstreamUpdatedAt: first.upstreamUpdatedAt,
+                primaryWindows: first.primaryWindows
+            )
+            accountState.value = [changedAccount]
+            #expect(accountState.valueVersion == 2)
+        }
     }
 
     @Test("Retired or older-than-12m source anchors heatmap and weekly bar window to its own span")

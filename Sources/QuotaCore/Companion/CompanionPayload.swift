@@ -28,10 +28,20 @@ public struct CompanionPayload: Equatable, Sendable {
 }
 
 public struct CompanionStateFingerprint: Equatable, Sendable {
+    private struct UsageStateStamp: Equatable, Sendable {
+        let hasValue: Bool
+        let valueVersion: UInt64
+
+        init(_ stamp: SourceVersionStamp) {
+            self.hasValue = stamp.hasValue
+            self.valueVersion = stamp.valueVersion
+        }
+    }
+
     public let alertLevel: CompanionAlertLevel
     private let quotaAccounts: [QuotaAccount]
     private let starredAccountIDs: Set<String>
-    private let usageStamps: [SourceVersionStamp]
+    private let usageStamps: [UsageStateStamp]
     private let sourceAvailability: SourceInstallationState
     private let disabledSources: Set<DataSourceKind>
     private let capacityMultiplierOverrides: [String: Double]
@@ -42,11 +52,12 @@ public struct CompanionStateFingerprint: Equatable, Sendable {
         let focus = snapshot.focusStatus(preferences: preferences)
         self.alertLevel = CompanionAlertLevel(focus.alertLevel)
         self.quotaAccounts = CompanionSnapshotProjector.activeQuotaAccounts(in: snapshot, preferences: preferences)
+            .map { $0.withoutFetchTimestamp() }
         self.starredAccountIDs = focus.resolvedPinnedIDs
-        self.usageStamps = UsageRange.allCases.map { snapshot.usageState(for: $0).versionStamp } + [
-            snapshot.codexTokenHistory.versionStamp,
-            snapshot.claudeHistory.versionStamp,
-            snapshot.agyTokenHistory.versionStamp
+        self.usageStamps = UsageRange.allCases.map { UsageStateStamp(snapshot.usageState(for: $0).versionStamp) } + [
+            UsageStateStamp(snapshot.codexTokenHistory.versionStamp),
+            UsageStateStamp(snapshot.claudeHistory.versionStamp),
+            UsageStateStamp(snapshot.agyTokenHistory.versionStamp)
         ]
         self.sourceAvailability = snapshot.sourceAvailability
         self.disabledSources = preferences.disabledSources

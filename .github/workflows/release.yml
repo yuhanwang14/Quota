@@ -22,34 +22,33 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Check version and remote tag
+      - name: Check version and release status
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           VERSION="$(tr -d '[:space:]' < VERSION)"
           if [[ -z "$VERSION" ]]; then
             echo "Error: VERSION is empty" >&2
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if git ls-remote --tags origin "refs/tags/v${VERSION}" | grep -q .; then
-            echo "Tag v${VERSION} already exists on remote. Stopping without error."
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-          fi
+          python3 scripts/release-guard.py precheck \
+            --version "$VERSION" \
+            --sha "${GITHUB_SHA}" \
+            --github-output "$GITHUB_OUTPUT"
 
-      - name: Run tests and read-only audit
+      - name: Run pre-release checks
         if: steps.version.outputs.should_release == 'true'
-        run: |
-          swift test --no-parallel
-          ./scripts/audit-readonly.sh
+        uses: ./.github/actions/verify
 
       - name: Install uv
-        if: steps.version.outputs.should_release == 'true'
+        if: steps.version.outputs.should_release == 'true' && steps.version.outputs.needs_build == 'true'
         run: brew install uv
 
       - name: Build, sign, notarize and package DMG
-        if: steps.version.outputs.should_release == 'true'
+        if: steps.version.outputs.should_release == 'true' && steps.version.outputs.needs_build == 'true'
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
           DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
@@ -139,23 +138,102 @@ jobs:
           Path(out_path).write_text(notes + "\n", encoding="utf-8")
           PY
 
-          git fetch --quiet origin main
-          if [[ "$(git rev-parse origin/main)" != "${GITHUB_SHA}" ]]; then
-            echo "main moved past ${GITHUB_SHA}. The run for the newer commit publishes v${VERSION}."
+          GUARD_ENV="${RUNNER_TEMP}/release-preupload.env"
+          python3 scripts/release-guard.py preupload \
+            --version "$VERSION" \
+            --sha "${GITHUB_SHA}" \
+            --env-out "$GUARD_ENV"
+          ACTION=""
+          RELEASE_EXISTS="false"
+          IS_DRAFT="false"
+          IS_LATEST="false"
+          DMG_PRESENT="false"
+          SHA_PRESENT="false"
+          DMG_ASSET_URL=""
+          SHA_ASSET_URL=""
+          while IFS='=' read -r key val; do
+            case "$key" in
+              ACTION) ACTION="$val" ;;
+              RELEASE_EXISTS) RELEASE_EXISTS="$val" ;;
+              IS_DRAFT) IS_DRAFT="$val" ;;
+              IS_LATEST) IS_LATEST="$val" ;;
+              DMG_PRESENT) DMG_PRESENT="$val" ;;
+              SHA_PRESENT) SHA_PRESENT="$val" ;;
+              DMG_ASSET_URL) DMG_ASSET_URL="$val" ;;
+              SHA_ASSET_URL) SHA_ASSET_URL="$val" ;;
+            esac
+          done < "$GUARD_ENV"
+          if [[ "$ACTION" != "publish" ]]; then
             exit 0
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag "v${VERSION}" "${GITHUB_SHA}"
-          git push origin "refs/tags/v${VERSION}"
-          gh release create "v${VERSION}" \
-            "dist/Quota-${VERSION}.dmg" \
-            "dist/Quota-${VERSION}.dmg.sha256" \
-            --title "Quota ${VERSION}" \
-            --notes-file "$NOTES_FILE" \
-            --target "${GITHUB_SHA}" \
-            --latest
+          mkdir -p dist
+          DMG_PATH="dist/Quota-${VERSION}.dmg"
+          SHA_PATH="dist/Quota-${VERSION}.dmg.sha256"
+          UPLOAD_FILES=()
+
+          if [[ "$DMG_PRESENT" == "true" && "$SHA_PRESENT" == "false" ]]; then
+            rm -f "$DMG_PATH" "$SHA_PATH"
+            gh api -H "Accept: application/octet-stream" "$DMG_ASSET_URL" > "$DMG_PATH"
+            if [[ ! -s "$DMG_PATH" ]]; then
+              echo "Error: downloaded ${DMG_PATH} from existing release is empty." >&2
+              exit 1
+            fi
+            (
+              cd dist
+              shasum -a 256 "Quota-${VERSION}.dmg" > "Quota-${VERSION}.dmg.sha256"
+            )
+            UPLOAD_FILES=("$SHA_PATH")
+          elif [[ "$DMG_PRESENT" == "false" && "$SHA_PRESENT" == "true" ]]; then
+            EXISTING_SHA_PATH="${RUNNER_TEMP}/existing-release.sha256"
+            gh api -H "Accept: application/octet-stream" "$SHA_ASSET_URL" > "$EXISTING_SHA_PATH"
+            python3 scripts/release-guard.py verify-sha256 \
+              --sha-file "$EXISTING_SHA_PATH" \
+              --dmg-file "$DMG_PATH" \
+              --version "$VERSION"
+            UPLOAD_FILES=("$DMG_PATH")
+          elif [[ "$DMG_PRESENT" == "true" && "$SHA_PRESENT" == "true" ]]; then
+            rm -f "$DMG_PATH"
+            EXISTING_SHA_PATH="${RUNNER_TEMP}/existing-release.sha256"
+            gh api -H "Accept: application/octet-stream" "$DMG_ASSET_URL" > "$DMG_PATH"
+            if [[ ! -s "$DMG_PATH" ]]; then
+              echo "Error: downloaded ${DMG_PATH} from existing release is empty." >&2
+              exit 1
+            fi
+            gh api -H "Accept: application/octet-stream" "$SHA_ASSET_URL" > "$EXISTING_SHA_PATH"
+            python3 scripts/release-guard.py verify-sha256 \
+              --sha-file "$EXISTING_SHA_PATH" \
+              --dmg-file "$DMG_PATH" \
+              --version "$VERSION"
+          elif [[ "$DMG_PRESENT" == "false" && "$SHA_PRESENT" == "false" ]]; then
+            UPLOAD_FILES=("$DMG_PATH" "$SHA_PATH")
+          fi
+
+          if [[ "$RELEASE_EXISTS" == "true" ]]; then
+            if (( ${#UPLOAD_FILES[@]} > 0 )); then
+              gh release upload "v${VERSION}" "${UPLOAD_FILES[@]}"
+            fi
+            if [[ "$IS_DRAFT" == "true" ]]; then
+              gh release edit "v${VERSION}" \
+                --title "Quota ${VERSION}" \
+                --notes-file "$NOTES_FILE" \
+                --target "${GITHUB_SHA}" \
+                --draft=false \
+                --latest="${IS_LATEST}"
+            else
+              gh release edit "v${VERSION}" \
+                --title "Quota ${VERSION}" \
+                --notes-file "$NOTES_FILE" \
+                --latest="${IS_LATEST}"
+            fi
+          else
+            gh release create "v${VERSION}" \
+              "${UPLOAD_FILES[@]}" \
+              --title "Quota ${VERSION}" \
+              --notes-file "$NOTES_FILE" \
+              --target "${GITHUB_SHA}" \
+              --latest="${IS_LATEST}"
+          fi
 
       - name: Clean up temporary keychain and secret files
         if: always()
@@ -165,4 +243,6 @@ jobs:
                 "${RUNNER_TEMP}/developer-id.p12" \
                 "${RUNNER_TEMP}/notary-auth-key.p8" \
                 "${RUNNER_TEMP}/quota-mac.provisionprofile" \
-                "${RUNNER_TEMP}/release-notes.md"
+                "${RUNNER_TEMP}/release-notes.md" \
+                "${RUNNER_TEMP}/release-preupload.env" \
+                "${RUNNER_TEMP}/existing-release.sha256"

@@ -1210,7 +1210,7 @@ public struct UsageAccountRow: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
-public struct UsageReport: Equatable, Codable, Sendable {
+public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparable {
     public let range: UsageRange
     public let surface: UsageSurface
     public let since: Date?
@@ -1321,6 +1321,30 @@ public struct UsageReport: Equatable, Codable, Sendable {
     }
 
     public func withGenerationContext(localDay: String, timeZoneIdentifier: String) -> UsageReport {
+        copying(
+            generatedAt: generatedAt,
+            localDay: localDay,
+            timeZoneIdentifier: timeZoneIdentifier
+        )
+    }
+
+    public func isVersionContentEqual(to other: UsageReport) -> Bool {
+        copying(
+            generatedAt: .distantPast,
+            localDay: generatedLocalDay,
+            timeZoneIdentifier: generatedTimeZoneIdentifier
+        ) == other.copying(
+            generatedAt: .distantPast,
+            localDay: other.generatedLocalDay,
+            timeZoneIdentifier: other.generatedTimeZoneIdentifier
+        )
+    }
+
+    private func copying(
+        generatedAt: Date,
+        localDay: String?,
+        timeZoneIdentifier: String?
+    ) -> UsageReport {
         UsageReport(
             range: range,
             surface: surface,

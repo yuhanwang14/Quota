@@ -101,6 +101,26 @@ struct PlanTierTests {
         #expect(discovery.planRecord(forAccount: "other") == nil)
     }
 
+    @Test("Reading plan files with a pre-discovered account list reuses that list without re-enumerating")
+    func reusesDiscoveredAccountsWhenReadingPlanFiles() throws {
+        let home = try createTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try createAgyAccount("work", in: home)
+        try createAgyAccount("alt", in: home)
+        try writePlanFile(FixtureLoader.loadData("agy-plan-main.json"), account: "main", in: home)
+        try writePlanFile(FixtureLoader.loadData("agy-plan-work.json"), account: "work", in: home)
+        try writePlanFile(planJSON(account: "alt", plan: "Free", maskedEmail: "a***t"), account: "alt", in: home)
+
+        let discovery = AgyAccountDiscovery(homeDirectory: home.path)
+        let discovered = discovery.extraAccounts()
+        #expect(discovered.map(\.name) == ["alt", "work"])
+        #expect(discovery.planRecord(forAccount: "main", discoveredAccounts: discovered)?.plan == "Google AI Ultra")
+        #expect(discovery.planRecord(forAccount: "work", discoveredAccounts: discovered)?.maskedEmail == "w***k")
+        #expect(discovery.planRecord(forAccount: "alt", discoveredAccounts: discovered)?.plan == "Free")
+        #expect(discovery.planRecord(forAccount: "work", discoveredAccounts: []) == nil)
+        #expect(discovery.planRecord(forAccount: "main", discoveredAccounts: [])?.plan == "Google AI Ultra")
+    }
+
     @Test("A symbolic link at any level from state to the plan file is rejected")
     func rejectsSymlinkedPlanFiles() throws {
         for level in ["state", "state/plans", "state/plans/main.json"] {

@@ -6,7 +6,7 @@ struct QuotaScreen: View {
     let store: CompanionStore
 
     var body: some View {
-        SnapshotScreen(title: "额度", store: store) { snapshot, now in
+        SnapshotScreen(title: "额度", store: store, freshnessMetric: .quota) { snapshot, now in
             FamilyRingsCard(snapshot: snapshot, now: now)
             ForEach(snapshot.groups.filter { !$0.accounts.isEmpty }, id: \.group) { group in
                 AccountGroupSection(group: group, now: now)

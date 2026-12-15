@@ -16,11 +16,16 @@ public enum GlanceDestination: String, Sendable {
 }
 
 public extension CompanionSnapshot {
-    func currentDay(at date: Date) -> CompanionUsageSummary? {
+    static func isSameMacDay(_ timestamp: Date, as date: Date, timeZoneIdentifier: String) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
-        guard calendar.isDate(usageUpdatedAt ?? generatedAt, inSameDayAs: date),
-              calendar.isDate(generatedAt, inSameDayAs: date) else { return nil }
+        return calendar.isDate(timestamp, inSameDayAs: date)
+    }
+
+    func currentDay(at date: Date) -> CompanionUsageSummary? {
+        guard Self.isSameMacDay(generatedAt, as: date, timeZoneIdentifier: timeZoneIdentifier) else {
+            return nil
+        }
         return usage(for: .today)
     }
 
@@ -31,6 +36,13 @@ public extension CompanionSnapshot {
         case .sevenDays, .thirtyDays, .all:
             usage(for: range)
         }
+    }
+
+    func sevenDaySummary(at date: Date) -> CompanionUsageSummary? {
+        guard Self.isSameMacDay(generatedAt, as: date, timeZoneIdentifier: timeZoneIdentifier) else {
+            return nil
+        }
+        return usage(for: .sevenDays)
     }
 
     func desktopProjection() -> Self {

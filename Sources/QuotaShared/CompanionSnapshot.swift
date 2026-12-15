@@ -254,3 +254,46 @@ public struct CompanionSnapshot: Codable, Sendable, Equatable {
         usage.first { $0.range == range }
     }
 }
+
+public extension CompanionSnapshot {
+    static let staleAge: TimeInterval = 30 * 60
+
+    var quotaFreshnessDate: Date {
+        quotaUpdatedAt ?? generatedAt
+    }
+
+    var usageFreshnessDate: Date {
+        usageUpdatedAt ?? generatedAt
+    }
+
+    var quotaStaleAt: Date {
+        quotaFreshnessDate.addingTimeInterval(Self.staleAge)
+    }
+
+    var usageStaleAt: Date {
+        usageFreshnessDate.addingTimeInterval(Self.staleAge)
+    }
+
+    func isQuotaStale(now: Date) -> Bool {
+        now >= quotaStaleAt
+    }
+
+    func isUsageStale(now: Date) -> Bool {
+        now >= usageStaleAt
+    }
+
+    func quotaFreshnessText(now: Date) -> String {
+        Self.freshnessText(since: quotaFreshnessDate, now: now)
+    }
+
+    func usageFreshnessText(now: Date) -> String {
+        Self.freshnessText(since: usageFreshnessDate, now: now)
+    }
+
+    private static func freshnessText(since date: Date, now: Date) -> String {
+        if now.timeIntervalSince(date) < 60 {
+            return "刚刚更新"
+        }
+        return "更新于 \(MetricFormatters.formatRelativeAge(since: date, now: now))"
+    }
+}

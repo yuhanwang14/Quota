@@ -40,7 +40,7 @@ public enum CompanionSnapshotProjector {
             generatedAt: wholeSeconds(now),
             timeZoneIdentifier: allowedText(timeZone.identifier) ?? fallbackTimeZoneIdentifier,
             quotaUpdatedAt: snapshot.lastQuotaUpdatedAt.map(wholeSeconds),
-            usageUpdatedAt: usageUpdatedAt(in: snapshot, preferences: preferences).map(wholeSeconds),
+            usageUpdatedAt: usageUpdatedAt(in: snapshot, preferences: preferences, usageReports: usageReports).map(wholeSeconds),
             rings: rings(accounts: accounts, focusedIDs: focus.resolvedPinnedIDs, preferences: preferences),
             overallAlertLevel: CompanionAlertLevel(focus.alertLevel),
             groups: accountGroups(accounts: accounts, starredIDs: focus.resolvedPinnedIDs),
@@ -101,21 +101,38 @@ public enum CompanionSnapshotProjector {
         snapshot.sourceAvailability.isActive(source) && !preferences.disabledSources.contains(source)
     }
 
-    private static func usageUpdatedAt(in snapshot: CoordinatorSnapshot, preferences: UserPreferences) -> Date? {
-        var dates: [Date?] = []
-        if isUsageSourceActive(.ocx, in: snapshot, preferences: preferences) {
-            dates += UsageRange.allCases.map { snapshot.usageState(for: $0).fetchedAt }
+    private static func usageUpdatedAt(
+        in snapshot: CoordinatorSnapshot,
+        preferences: UserPreferences,
+        usageReports: [UsageRange: OverviewReport]
+    ) -> Date? {
+        var dates: [Date] = []
+        for range in UsageRange.allCases {
+            guard let report = usageReports[range], !report.participatingSources.isEmpty else {
+                continue
+            }
+            if report.participatingSources.contains(.ocx),
+               isUsageSourceActive(.ocx, in: snapshot, preferences: preferences),
+               let fetchedAt = snapshot.usageState(for: range).fetchedAt {
+                dates.append(fetchedAt)
+            }
+            if report.participatingSources.contains(.codex),
+               isUsageSourceActive(.codex, in: snapshot, preferences: preferences),
+               let fetchedAt = snapshot.codexTokenHistory.fetchedAt {
+                dates.append(fetchedAt)
+            }
+            if report.participatingSources.contains(.claude),
+               isUsageSourceActive(.claude, in: snapshot, preferences: preferences),
+               let fetchedAt = snapshot.claudeHistory.fetchedAt {
+                dates.append(fetchedAt)
+            }
+            if report.participatingSources.contains(.agy),
+               isUsageSourceActive(.agy, in: snapshot, preferences: preferences),
+               let fetchedAt = snapshot.agyTokenHistory.fetchedAt {
+                dates.append(fetchedAt)
+            }
         }
-        if isUsageSourceActive(.codex, in: snapshot, preferences: preferences) {
-            dates.append(snapshot.codexTokenHistory.fetchedAt)
-        }
-        if isUsageSourceActive(.claude, in: snapshot, preferences: preferences) {
-            dates.append(snapshot.claudeHistory.fetchedAt)
-        }
-        if isUsageSourceActive(.agy, in: snapshot, preferences: preferences) {
-            dates.append(snapshot.agyTokenHistory.fetchedAt)
-        }
-        return dates.compactMap { $0 }.max()
+        return dates.min()
     }
 
     private static func rings(

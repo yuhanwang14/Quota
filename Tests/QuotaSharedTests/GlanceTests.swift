@@ -23,20 +23,28 @@ struct GlanceTests {
         }
     }
 
-    @Test("Today expires at midnight in the Mac time zone even if the phone is abroad")
+    @Test("Today follows generatedAt in the Mac time zone while staleness follows usageUpdatedAt")
     func rollover() {
         let before = Date(timeIntervalSince1970: 57_590)
         let after = before.addingTimeInterval(20)
+        let laterToday = before.addingTimeInterval(35 * 60)
         let initial = CompanionSnapshot.demo(now: before)
-        func snapshot(_ generated: Date) -> CompanionSnapshot {
+        func snapshot(_ generated: Date, usageUpdatedAt: Date? = before) -> CompanionSnapshot {
             CompanionSnapshot(
                 generatedAt: generated, timeZoneIdentifier: "Asia/Taipei", quotaUpdatedAt: nil,
-                usageUpdatedAt: before, rings: [], overallAlertLevel: .none, groups: [], usage: initial.usage
+                usageUpdatedAt: usageUpdatedAt, rings: [], overallAlertLevel: .none, groups: [], usage: initial.usage
             )
         }
         #expect(snapshot(before).currentDay(at: before) != nil)
+        #expect(snapshot(before).sevenDaySummary(at: before) != nil)
         #expect(snapshot(before).currentDay(at: after) == nil)
-        #expect(snapshot(after).currentDay(at: after) == nil)
+        #expect(snapshot(before).sevenDaySummary(at: after) == nil)
+
+        let freshAcrossMidnight = snapshot(laterToday, usageUpdatedAt: before)
+        #expect(freshAcrossMidnight.currentDay(at: laterToday) != nil)
+        #expect(freshAcrossMidnight.sevenDaySummary(at: laterToday) != nil)
+        #expect(freshAcrossMidnight.isUsageStale(now: laterToday))
+        #expect(!snapshot(after, usageUpdatedAt: after).isUsageStale(now: after))
     }
 
     @Test("Widget links can only navigate to the three configured destinations")

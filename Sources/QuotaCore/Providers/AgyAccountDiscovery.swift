@@ -60,7 +60,26 @@ public struct AgyAccountDiscovery: Sendable {
     }
 
     public func planRecord(forAccount name: String) -> AgyPlanRecord? {
-        AgyPlanFile.read(agyAccountsDirectory: agyAccountsDirectory, account: name, discoveredAccounts: extraAccounts())
+        if name == Self.reservedPrimaryName {
+            return AgyPlanFile.read(agyAccountsDirectory: agyAccountsDirectory, account: name, discoveredAccounts: [])
+        }
+        guard Self.isValidAccountName(name),
+              Self.isDirectoryAndNotSymlink(atPath: accountsDirectory)
+        else {
+            return nil
+        }
+        let account = AgyExtraAccount(
+            name: name,
+            homeDirectory: (accountsDirectory as NSString).appendingPathComponent("\(name)/home")
+        )
+        guard Self.hasNoSymlinkedDirectories(account) else {
+            return nil
+        }
+        return AgyPlanFile.read(agyAccountsDirectory: agyAccountsDirectory, account: name, discoveredAccounts: [account])
+    }
+
+    public func planRecord(forAccount name: String, discoveredAccounts: [AgyExtraAccount]) -> AgyPlanRecord? {
+        AgyPlanFile.read(agyAccountsDirectory: agyAccountsDirectory, account: name, discoveredAccounts: discoveredAccounts)
     }
 
     public static func isValidAccountName(_ name: String) -> Bool {

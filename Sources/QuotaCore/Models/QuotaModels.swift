@@ -307,7 +307,7 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
-public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable {
+public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionContentComparable {
     public let id: String
     public let source: DataSourceKind
     public let provider: ProviderID
@@ -402,6 +402,18 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable {
     }
 
     public func sanitized() -> QuotaAccount {
+        copying(upstreamUpdatedAt: upstreamUpdatedAt)
+    }
+
+    public func withoutFetchTimestamp() -> QuotaAccount {
+        copying(upstreamUpdatedAt: nil)
+    }
+
+    public func isVersionContentEqual(to other: QuotaAccount) -> Bool {
+        withoutFetchTimestamp() == other.withoutFetchTimestamp()
+    }
+
+    private func copying(upstreamUpdatedAt: Date?) -> QuotaAccount {
         QuotaAccount(
             id: id,
             source: source,

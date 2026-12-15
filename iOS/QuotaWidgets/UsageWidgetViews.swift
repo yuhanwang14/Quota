@@ -39,6 +39,7 @@ struct DashboardWidget: View {
     let now: Date
 
     var body: some View {
+        let isUsageStale = snapshot.isUsageStale(now: now)
         VStack(spacing: 12) {
             Link(destination: GlanceDestination.quota.url) {
                 FamilyDashboard(snapshot: snapshot, now: now)
@@ -46,8 +47,13 @@ struct DashboardWidget: View {
             Divider()
             Link(destination: GlanceDestination.usage.url) {
                 HStack(spacing: 16) {
-                    UsageNumbers(report: snapshot.currentDay(at: now))
-                    WeekBars(snapshot: snapshot, now: now)
+                    UsageNumbers(
+                        report: snapshot.currentDay(at: now),
+                        isStale: isUsageStale,
+                        staleSince: isUsageStale ? snapshot.usageFreshnessDate : nil,
+                        now: now
+                    )
+                    WeekBars(snapshot: snapshot, now: now, isStale: isUsageStale)
                 }
             }
         }
@@ -66,13 +72,15 @@ struct UsageWidgetView: View {
         let report = weekly ? snapshot.sevenDaySummary(at: now) : snapshot.currentDay(at: now)
         let period = weekly ? "近 7 天" : "今日"
         let tokens = MetricFormatters.formatOptionalTokens(report?.totalTokens)
+        let isStale = snapshot.isUsageStale(now: now)
+        let staleSince = snapshot.usageFreshnessDate
         switch family {
         #if os(iOS)
         case .accessoryInline:
-            Label("\(period) \(tokens) Token", systemImage: snapshot.isStale(now: now) ? "clock" : "chart.bar.fill")
+            Label("\(period) \(tokens) Token", systemImage: isStale ? "clock" : "chart.bar.fill")
         case .accessoryCircular:
             VStack(spacing: 1) {
-                Image(systemName: snapshot.isStale(now: now) ? "clock" : "chart.bar.fill")
+                Image(systemName: isStale ? "clock" : "chart.bar.fill")
                 Text(tokens).font(QuotaStyle.number(.headline)).minimumScaleFactor(0.55).lineLimit(1)
             }
             .accessibilityElement(children: .ignore)
@@ -82,25 +90,31 @@ struct UsageWidgetView: View {
                 Text("\(period) \(tokens)").font(QuotaStyle.number(.headline))
                 Text("\(report?.requests.formatted() ?? "—") 次 · 命中 \(MetricFormatters.formatPercent(report?.cacheHitRate))")
                     .font(.caption)
-                if snapshot.isStale(now: now) {
-                    StaleAgeLabel(since: snapshot.generatedAt, now: now)
+                if isStale {
+                    StaleAgeLabel(since: staleSince, now: now)
                 }
             }
             .lineLimit(1).minimumScaleFactor(0.7)
         #endif
         case .systemMedium:
             HStack(spacing: 16) {
-                UsageNumbers(report: report, period: period)
-                WeekBars(snapshot: snapshot, now: now, weekly: weekly)
+                UsageNumbers(
+                    report: report,
+                    period: period,
+                    isStale: isStale,
+                    staleSince: isStale ? staleSince : nil,
+                    now: now
+                )
+                WeekBars(snapshot: snapshot, now: now, weekly: weekly, isStale: isStale)
             }
         case .systemLarge:
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
-                    UsageNumbers(report: report, period: period)
+                    UsageNumbers(report: report, period: period, isStale: isStale)
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 10) {
-                        if snapshot.isStale(now: now) {
-                            StaleAgeLabel(since: snapshot.generatedAt, now: now)
+                        if isStale {
+                            StaleAgeLabel(since: staleSince, now: now)
                         }
                         Text("输入 \(MetricFormatters.formatOptionalTokens(report?.inputTokens))")
                         Text("输出 \(MetricFormatters.formatOptionalTokens(report?.outputTokens))")
@@ -109,7 +123,7 @@ struct UsageWidgetView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Divider()
-                WeekBars(snapshot: snapshot, now: now, weekly: weekly, expanded: true)
+                WeekBars(snapshot: snapshot, now: now, weekly: weekly, expanded: true, isStale: isStale)
             }
         default:
             SmallUsageView(snapshot: snapshot, report: report, period: period, now: now, weekly: weekly)
@@ -125,7 +139,7 @@ private struct SmallUsageView: View {
     let weekly: Bool
 
     var body: some View {
-        let isStale = snapshot.isStale(now: now)
+        let isStale = snapshot.isUsageStale(now: now)
         let summary = snapshot.sevenDaySummary(at: now)
         let days = CompanionActivity.sevenDayBuckets(for: snapshot, now: now)
         let peak = max(1, days.map(\.total).max() ?? 0)
@@ -139,7 +153,7 @@ private struct SmallUsageView: View {
                         .minimumScaleFactor(0.75)
                     Spacer(minLength: 4)
                     if isStale {
-                        StaleAgeLabel(since: snapshot.generatedAt, now: now)
+                        StaleAgeLabel(since: snapshot.usageFreshnessDate, now: now)
                     }
                 }
                 Text(MetricFormatters.formatOptionalTokens(report?.totalTokens))
@@ -219,15 +233,25 @@ private struct UsageFooter: View {
 private struct UsageNumbers: View {
     let report: CompanionUsageSummary?
     var period = "今日"
+    var isStale = false
+    var staleSince: Date? = nil
+    var now: Date = .now
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("\(period) Token")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Text("\(period) Token")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                if let staleSince {
+                    Spacer(minLength: 4)
+                    StaleAgeLabel(since: staleSince, now: now)
+                }
+            }
             Text(MetricFormatters.formatOptionalTokens(report?.totalTokens))
                 .font(QuotaStyle.number(.largeTitle))
                 .contentTransition(.numericText())
+                .opacity(isStale ? 0.6 : 1)
             Spacer(minLength: 2)
             UsageFooter(report: report)
         }
@@ -242,6 +266,7 @@ private struct WeekBars: View {
     let now: Date
     var weekly = false
     var expanded = false
+    var isStale = false
 
     var body: some View {
         let summary = snapshot.sevenDaySummary(at: now)
@@ -283,6 +308,7 @@ private struct WeekBars: View {
                     .accessibilityLabel("\(day.date.formatted(.iso8601.year().month().day()))，\(MetricFormatters.formatTokens(day.total)) Token")
                 }
             }
+            .opacity(isStale ? 0.6 : 1)
             if expanded {
                 HStack {
                     ForEach(CompanionModelFamily.ringFamilies + [.other], id: \.self) { family in
@@ -348,19 +374,6 @@ private struct StackedDayBar: View {
                 .opacity(isToday ? 1 : 0)
         }
         .frame(maxWidth: .infinity)
-    }
-}
-
-private extension CompanionSnapshot {
-    func isSameDay(as date: Date) -> Bool {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
-        return calendar.isDate(usageUpdatedAt ?? generatedAt, inSameDayAs: date)
-            && calendar.isDate(generatedAt, inSameDayAs: date)
-    }
-
-    func sevenDaySummary(at date: Date) -> CompanionUsageSummary? {
-        isSameDay(as: date) ? usage(for: .sevenDays) : nil
     }
 }
 

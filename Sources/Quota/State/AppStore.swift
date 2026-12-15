@@ -175,10 +175,14 @@ final class AppStore {
     private var agyTokenDataVersion: UInt64
     var isLoadingOverview: Bool { overviewReportCache.isLoading }
 
+    @ObservationIgnored
+    private var needsInitialTodayOverview = true
+
     init(
         preferencesStore: PreferencesStore = PreferencesStore(),
         cacheStore: SnapshotCacheStore = SnapshotCacheStore(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        coordinator: RefreshCoordinator? = nil
     ) {
         self.preferencesStore = preferencesStore
         self.defaults = defaults
@@ -186,27 +190,21 @@ final class AppStore {
         let loadedPrefs = preferencesStore.load()
         self.preferences = loadedPrefs
 
-        let loadedCache = cacheStore.load()
-        let initialTZ = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
-        let initialSnapshot = CoordinatorSnapshot.makeSnapshot(
-            from: loadedCache,
-            preferences: loadedPrefs,
-            currentTimeZone: initialTZ
-        )
+        let initialSnapshot = Self.makeInitialLoadingSnapshot(preferences: loadedPrefs)
         self.snapshot = initialSnapshot
         self.focusStatus = initialSnapshot.focusStatus(preferences: loadedPrefs)
         self.ocxUsageStamps = Dictionary(uniqueKeysWithValues: UsageRange.allCases.map {
             ($0, initialSnapshot.usageState(for: $0).versionStamp)
         })
         self.ocxUsageVersions = Dictionary(uniqueKeysWithValues: UsageRange.allCases.map {
-            ($0, initialSnapshot.usageState(for: $0).value != nil ? UInt64(1) : UInt64(0))
+            ($0, UInt64(0))
         })
         self.codexTokenStamp = initialSnapshot.codexTokenHistory.versionStamp
         self.claudeStamp = initialSnapshot.claudeHistory.versionStamp
         self.agyTokenStamp = initialSnapshot.agyTokenHistory.versionStamp
-        self.codexTokenDataVersion = initialSnapshot.codexTokenHistory.value != nil ? 1 : 0
-        self.claudeDataVersion = initialSnapshot.claudeHistory.value != nil ? 1 : 0
-        self.agyTokenDataVersion = initialSnapshot.agyTokenHistory.value != nil ? 1 : 0
+        self.codexTokenDataVersion = 0
+        self.claudeDataVersion = 0
+        self.agyTokenDataVersion = 0
 
         let savedGroups = defaults.stringArray(forKey: DefaultsKey.expandedBackupGroups) ?? []
         self.expandedBackupGroups = Set(savedGroups)
@@ -216,10 +214,9 @@ final class AppStore {
             self.isOtherGroupExpanded = defaults.bool(forKey: DefaultsKey.otherGroupExpanded)
         }
 
-        let coord = RefreshCoordinator(
+        let coord = coordinator ?? RefreshCoordinator(
             preferences: loadedPrefs,
-            cacheStore: cacheStore,
-            initialCache: loadedCache
+            cacheStore: cacheStore
         )
         self.coordinator = coord
         self.detailState = DetailDiagnosticsCoordinator(
@@ -319,7 +316,6 @@ final class AppStore {
     func start() {
         guard snapshotTask == nil else { return }
         updatePowerCondition()
-        ensurePanelOverviewCurrent(for: .today)
         updateController.start()
         companionSync.start()
         desktopWidgets.start { [weak self] in
@@ -330,7 +326,13 @@ final class AppStore {
 
         snapshotTask = Task { [weak self] in
             guard let self else { return }
+            await self.coordinator.loadCachedSnapshot()
+            guard !Task.isCancelled else { return }
             let (subID, stream) = await self.coordinator.subscribe()
+            guard !Task.isCancelled else {
+                await self.coordinator.cancelSubscription(subID)
+                return
+            }
             self.subscriptionID = subID
             await self.coordinator.startBackgroundLoop()
             for await incoming in stream {
@@ -1111,50 +1113,56 @@ final class AppStore {
     }
 
     private func applySnapshot(_ incoming: CoordinatorSnapshot) {
+        var resolved = incoming
+        let isWaitingForInitialData = !incoming.hasProbedSourceAvailability && !Self.hasAnyCachedContent(incoming)
+        if isWaitingForInitialData {
+            Self.applyingInitialRefreshingFlags(to: &resolved)
+            resolved.applyingDisabledSources(preferences.disabledSources)
+        }
         for range in UsageRange.allCases {
-            let nextStamp = incoming.usageState(for: range).versionStamp
+            let nextStamp = resolved.usageState(for: range).versionStamp
             if nextStamp != ocxUsageStamps[range] {
                 ocxUsageStamps[range] = nextStamp
                 ocxUsageVersions[range, default: 0] &+= 1
             }
         }
-        for (queryKey, state) in incoming.ocxUsageBySurface {
+        for (queryKey, state) in resolved.ocxUsageBySurface {
             let nextStamp = state.versionStamp
             if nextStamp != ocxSurfaceStamps[queryKey] {
                 ocxSurfaceStamps[queryKey] = nextStamp
                 ocxSurfaceVersions[queryKey, default: 0] &+= 1
             }
         }
-        let removedSurfaceKeys = ocxSurfaceStamps.keys.filter { incoming.ocxUsageBySurface[$0] == nil }
+        let removedSurfaceKeys = ocxSurfaceStamps.keys.filter { resolved.ocxUsageBySurface[$0] == nil }
         for removed in removedSurfaceKeys {
             ocxSurfaceStamps.removeValue(forKey: removed)
             ocxSurfaceVersions[removed, default: 0] &+= 1
         }
-        let nextCodexStamp = incoming.codexTokenHistory.versionStamp
+        let nextCodexStamp = resolved.codexTokenHistory.versionStamp
         if nextCodexStamp != codexTokenStamp {
             codexTokenStamp = nextCodexStamp
             codexTokenDataVersion &+= 1
         }
-        let nextClaudeStamp = incoming.claudeHistory.versionStamp
+        let nextClaudeStamp = resolved.claudeHistory.versionStamp
         if nextClaudeStamp != claudeStamp {
             claudeStamp = nextClaudeStamp
             claudeDataVersion &+= 1
         }
-        let nextAgyStamp = incoming.agyTokenHistory.versionStamp
+        let nextAgyStamp = resolved.agyTokenHistory.versionStamp
         if nextAgyStamp != agyTokenStamp {
             agyTokenStamp = nextAgyStamp
             agyTokenDataVersion &+= 1
         }
-        snapshot = incoming
+        snapshot = resolved
         if let selectedSource = selectedDetailSidebar.sourceKind,
-           !incoming.sourceAvailability.isActive(selectedSource) {
+           !resolved.sourceAvailability.isActive(selectedSource) {
             selectedDetailSidebar = .overview
         }
         if let filterSource = detailOverviewSourceFilter.sourceKind,
-           !incoming.sourceAvailability.isActive(filterSource) {
+           !resolved.sourceAvailability.isActive(filterSource) {
             detailOverviewSourceFilter = .all
         }
-        focusStatus = incoming.focusStatus(preferences: preferences)
+        focusStatus = resolved.focusStatus(preferences: preferences)
         if isDetailWindowOpen {
             ensureActiveDetailReportCurrent()
         }
@@ -1162,11 +1170,53 @@ final class AppStore {
             let activePanelRange: UsageRange = (selectedTab == .quota) ? .today : selectedUsageRange
             ensurePanelOverviewCurrent(for: activePanelRange)
         }
-        if panelOverviewCache.hasAnyCachedEntry(for: .today) {
+        if !isWaitingForInitialData && (needsInitialTodayOverview || panelOverviewCache.hasAnyCachedEntry(for: .today)) {
+            needsInitialTodayOverview = false
             ensurePanelOverviewCurrent(for: .today)
         }
-        desktopWidgets.schedule(snapshot: incoming, preferences: preferences, timeZone: currentTimeZone())
+        desktopWidgets.schedule(snapshot: resolved, preferences: preferences, timeZone: currentTimeZone())
         companionSync.stateDidChange()
+    }
+
+    private static func makeInitialLoadingSnapshot(preferences: UserPreferences) -> CoordinatorSnapshot {
+        var snapshot = CoordinatorSnapshot()
+        snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
+        snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.agyPollIntervalSeconds)
+        applyingInitialRefreshingFlags(to: &snapshot)
+        snapshot.applyingDisabledSources(preferences.disabledSources)
+        return snapshot
+    }
+
+    private static func applyingInitialRefreshingFlags(to snapshot: inout CoordinatorSnapshot) {
+        snapshot.ocxAccounts.isRefreshing = true
+        snapshot.agyAccounts.isRefreshing = true
+        snapshot.ocxUsageToday.isRefreshing = true
+        snapshot.ocxUsage7d.isRefreshing = true
+        snapshot.ocxUsage30d.isRefreshing = true
+        snapshot.ocxUsageAll.isRefreshing = true
+        snapshot.codexTokenHistory.isRefreshing = true
+        snapshot.claudeHistory.isRefreshing = true
+        snapshot.agyTokenHistory.isRefreshing = true
+    }
+
+    private static func hasAnyCachedContent(_ snapshot: CoordinatorSnapshot) -> Bool {
+        snapshot.ocxAccounts.value != nil
+            || snapshot.ocxAccounts.lastError != nil
+            || snapshot.ocxAccounts.fetchedAt != nil
+            || snapshot.agyAccounts.value != nil
+            || snapshot.agyAccounts.lastError != nil
+            || snapshot.agyAccounts.fetchedAt != nil
+            || !snapshot.agyExtraAccounts.isEmpty
+            || snapshot.ocxUsageToday.value != nil
+            || snapshot.ocxUsageToday.lastError != nil
+            || snapshot.ocxUsageToday.fetchedAt != nil
+            || snapshot.ocxUsage7d.value != nil
+            || snapshot.ocxUsage30d.value != nil
+            || snapshot.ocxUsageAll.value != nil
+            || snapshot.codexTokenHistory.value != nil
+            || snapshot.claudeHistory.value != nil
+            || snapshot.agyTokenHistory.value != nil
+            || snapshot.cursorHistory.value != nil
     }
 }
 

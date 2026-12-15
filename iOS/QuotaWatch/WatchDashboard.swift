@@ -36,7 +36,7 @@ private struct WatchReadings: View {
 
     var body: some View {
         let updated = summary.quotaUpdatedAt ?? summary.generatedAt
-        let stale = now.timeIntervalSince(updated) >= 1800
+        let stale = now.timeIntervalSince(updated) >= CompanionSnapshot.staleAge
         VStack(spacing: 5) {
             ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
                 let ring = summary.rings.first { $0.family == family }
@@ -83,9 +83,17 @@ private struct WatchReadings: View {
                 LabeledContent("请求", value: MetricFormatters.formatTokensExact(Int64(requests)))
                 LabeledContent("缓存命中", value: MetricFormatters.formatPercent(summary.cacheHitRate))
                 if let date = summary.usageUpdatedAt {
-                    Text(date, format: .dateTime.month().day().hour().minute())
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    let usageStale = now.timeIntervalSince(date) >= CompanionSnapshot.staleAge
+                    HStack(spacing: 4) {
+                        if usageStale {
+                            Image(systemName: "clock.badge.exclamationmark")
+                            Text(MetricFormatters.formatRelativeAge(since: date, now: now))
+                        } else {
+                            Text(date, format: .dateTime.month().day().hour().minute())
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(usageStale ? Color.orange : .secondary)
                 }
             }
         }

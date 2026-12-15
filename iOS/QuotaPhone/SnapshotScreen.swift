@@ -2,9 +2,15 @@ import QuotaDesign
 import QuotaShared
 import SwiftUI
 
+enum SnapshotFreshnessMetric {
+    case quota
+    case usage
+}
+
 struct SnapshotScreen<Content: View>: View {
     let title: String
     let store: CompanionStore
+    let freshnessMetric: SnapshotFreshnessMetric
     @ViewBuilder let content: (CompanionSnapshot, Date) -> Content
 
     var body: some View {
@@ -16,7 +22,12 @@ struct SnapshotScreen<Content: View>: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                                 Spacer(minLength: 6)
-                                FreshnessBanner(store: store, snapshot: snapshot, now: context.date)
+                                FreshnessBanner(
+                                    store: store,
+                                    snapshot: snapshot,
+                                    metric: freshnessMetric,
+                                    now: context.date
+                                )
                             }
                             .padding(.horizontal, 4)
                             .padding(.top, QuotaStyle.small)
@@ -101,6 +112,7 @@ extension CompanionSyncStatus {
 struct FreshnessBanner: View {
     let store: CompanionStore
     let snapshot: CompanionSnapshot
+    let metric: SnapshotFreshnessMetric
     let now: Date
 
     var body: some View {
@@ -125,14 +137,21 @@ struct FreshnessBanner: View {
         if store.showsDemoSnapshot {
             return ("sparkles", "示例数据", false)
         }
-        let freshness = snapshot.freshnessText(now: now)
+        let freshness = switch metric {
+        case .quota: snapshot.quotaFreshnessText(now: now)
+        case .usage: snapshot.usageFreshnessText(now: now)
+        }
+        let isStale = switch metric {
+        case .quota: snapshot.isQuotaStale(now: now)
+        case .usage: snapshot.isUsageStale(now: now)
+        }
         switch store.status {
         case .needsAppUpdate:
             return ("arrow.down.app", "请更新 Quota", true)
         case .unreadable, .noAccount, .restricted, .offline, .unavailable:
             return ("exclamationmark.icloud", "\(store.status.title) · \(freshness)", true)
         case .idle, .synced, .nothingSynced:
-            if snapshot.isStale(now: now) {
+            if isStale {
                 return ("exclamationmark.triangle.fill", freshness, true)
             }
             return ("clock", freshness, false)

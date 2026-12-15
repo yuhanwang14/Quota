@@ -1,0 +1,23 @@
+name: Verify Quota
+description: Build, test, audit read-only boundaries, and check comments
+runs:
+  using: composite
+  steps:
+    - name: Build with warnings as errors
+      shell: bash
+      run: swift build -Xswiftc -warnings-as-errors
+    - name: Run unit tests
+      shell: bash
+      run: swift test --no-parallel
+    - name: Run read-only static audit
+      shell: bash
+      run: ./scripts/audit-readonly.sh
+    - name: Self-test release guard
+      shell: bash
+      run: python3 scripts/release-guard.py --self-test
+    - name: Self-test comment linter
+      shell: bash
+      run: python3 scripts/lint-comments.py --self-test
+    - name: Check zero-comment baseline
+      shell: bash
+      run: python3 scripts/lint-comments.py

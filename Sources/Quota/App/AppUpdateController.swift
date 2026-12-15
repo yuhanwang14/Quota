@@ -54,6 +54,8 @@ final class AppUpdateController {
     private var activeOperationTask: Task<Void, Never>?
     @ObservationIgnored
     private var isStarted = false
+    @ObservationIgnored
+    private var needsStartupEligibilityRefresh = false
 
     init(
         defaults: UserDefaults = .standard,
@@ -105,12 +107,16 @@ final class AppUpdateController {
         guard !isStarted else { return }
         isStarted = true
         launchedAt = nowProvider()
-        refreshEligibility()
+        if needsStartupEligibilityRefresh {
+            needsStartupEligibilityRefresh = false
+            refreshEligibility()
+        }
         rescheduleBackgroundLoop()
     }
 
     func stop() {
         isStarted = false
+        needsStartupEligibilityRefresh = true
         scheduleTask?.cancel()
         scheduleTask = nil
         activeOperationTask?.cancel()
@@ -120,6 +126,15 @@ final class AppUpdateController {
 
     func refreshEligibility() {
         eligibility = eligibilityProvider()
+    }
+
+    private func refreshEligibilityAsync() async {
+        let provider = eligibilityProvider
+        let updated = await Task.detached(priority: .utility) {
+            provider()
+        }.value
+        guard !Task.isCancelled else { return }
+        eligibility = updated
     }
 
     func onPreferencesChanged() {
@@ -138,7 +153,6 @@ final class AppUpdateController {
     }
 
     func checkManually() {
-        refreshEligibility()
         guard !isBusy, activeOperationTask == nil else { return }
         launchOperation { [weak self] in
             await self?.performCheck(isAutomatic: false)
@@ -146,11 +160,6 @@ final class AppUpdateController {
     }
 
     func installManually() {
-        refreshEligibility()
-        guard eligibility.isEligible else {
-            status = .idle
-            return
-        }
         guard !isBusy, activeOperationTask == nil else { return }
 
         if let staged = stagedDownload {
@@ -160,6 +169,10 @@ final class AppUpdateController {
             return
         }
 
+        guard eligibility.isEligible else {
+            status = .idle
+            return
+        }
         guard let release = latestRelease else { return }
         launchOperation { [weak self] in
             guard let self else { return }
@@ -196,9 +209,7 @@ final class AppUpdateController {
         }
     }
 
-    private func evaluateScheduledTick() async {
-        refreshEligibility()
-
+    func evaluateScheduledTick() async {
         if let staged = stagedDownload,
            UpdateSchedulePolicy.shouldInstallAutomatically(
                automaticallyChecksForUpdates: automaticallyChecksProvider(),
@@ -288,9 +299,13 @@ final class AppUpdateController {
                 }
 
                 clearStagedDownload()
-                refreshEligibility()
                 if eligibility.isEligible && automaticallyChecksProvider() && automaticallyInstallsProvider() {
-                    guard let downloaded = await performDownload(release: release) else { return }
+                    guard let downloaded = await performDownload(release: release) else {
+                        if case .available = status {
+                            markCheckSucceeded(checkTime)
+                        }
+                        return
+                    }
                     markCheckSucceeded(checkTime)
                     if isAutomatic {
                         await autoInstallIfAllowed(from: downloaded)
@@ -334,6 +349,14 @@ final class AppUpdateController {
                 try? FileManager.default.removeItem(at: downloaded.directoryURL)
                 return nil
             }
+            await refreshEligibilityAsync()
+            guard !Task.isCancelled, eligibility.isEligible else {
+                try? FileManager.default.removeItem(at: downloaded.directoryURL)
+                if !Task.isCancelled {
+                    status = .available(release.version)
+                }
+                return nil
+            }
             stagedDownload = downloaded
             status = .readyToInstall(release.version)
             return downloaded
@@ -349,7 +372,8 @@ final class AppUpdateController {
     }
 
     private func performInstall(from staged: StagedUpdateDownload) async {
-        refreshEligibility()
+        await refreshEligibilityAsync()
+        guard !Task.isCancelled else { return }
         guard eligibility.isEligible else {
             clearStagedDownload()
             status = .available(staged.release.version)

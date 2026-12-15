@@ -30,10 +30,10 @@ struct QuotaTimelineProvider: TimelineProvider {
         var entryDates = stride(from: 0, to: Self.refreshInterval, by: Self.entrySpacing).map { offset in
             now.addingTimeInterval(offset)
         }
-        if let staleAt = snapshot?.staleAt, staleAt > now {
-            entryDates.append(staleAt)
-        }
         if let snapshot {
+            for staleAt in [snapshot.quotaStaleAt, snapshot.usageStaleAt] where staleAt > now {
+                entryDates.append(staleAt)
+            }
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
             if let midnight = calendar.dateInterval(of: .day, for: now)?.end,

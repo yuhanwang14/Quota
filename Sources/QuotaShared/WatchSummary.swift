@@ -26,9 +26,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     }
 
     public func isToday(at date: Date) -> Bool {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
-        return calendar.isDate(usageUpdatedAt ?? generatedAt, inSameDayAs: date)
+        CompanionSnapshot.isSameMacDay(generatedAt, as: date, timeZoneIdentifier: timeZoneIdentifier)
     }
 
     public static func context(snapshot: CompanionSnapshot?, isExample: Bool) throws -> [String: Data] {
