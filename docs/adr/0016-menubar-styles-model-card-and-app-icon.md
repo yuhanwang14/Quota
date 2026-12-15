@@ -11,9 +11,9 @@ The old menu bar icon was two tracks and a percentage. It did not show which pro
 ## Decision
 
 1. The menu bar has three styles. The user picks one of them in Settings, and each option has a preview next to it drawn from current real data.
-   - 三色圆环 (Three-color rings). Claude, GPT, and Gemini get one ring each, in the same colors as the model colors in the panel, followed by the average remaining quota of the three.
-   - 圆环内数字 (Numbers in rings). Three rings, each with that provider's remaining percentage written in its center.
-   - 图标与今日 token (Icon and today's tokens). A segmented ring like the app icon, where the number of lit segments represents the average remaining quota of the three providers. It is followed by the average remaining quota and today's total tokens.
+   - Three-Color Rings. Claude, GPT, and Gemini get one ring each, in the same colors as the model colors in the panel, followed by the average remaining quota of the three.
+   - Numbers in Rings. Three rings, each with that provider's remaining percentage written in its center.
+   - Icon & Today's Tokens. A segmented ring like the app icon, where the number of lit segments represents the average remaining quota of the three providers. It is followed by the average remaining quota and today's total tokens.
 2. The value of each provider is weighted by plan capacity. For one provider, the same kind of quota window (5-hour, weekly, model-specific quota, and so on) across all watched accounts forms one pool. The remaining value of a pool is the sum of each account's remaining ratio times its capacity multiplier, divided by the sum of the multipliers. The provider shows the lowest of its pools, because the window that runs out first decides whether the provider can still be used. Accounts without a given window do not take part in that window's pool. The two Anthropic account pools are combined under Claude. The average across the three providers is taken per provider, with equal weight for each. The alert dot and hover tooltip still judge by the tightest single account, because an alert is about which account is about to run out.
    - `PlanCapacity` derives the capacity multiplier from the plan identifier that ocx reports, with Claude Pro and ChatGPT Plus as 1. The table lists the values as of 2026-12-08. The sources are the help centers of each provider and public statements by the Codex lead.
 
@@ -43,4 +43,4 @@ The old menu bar icon was two tracks and a percentage. It did not show which pro
 
 ## Consequences
 
-The menu bar shows the remaining quota of each of the three providers at a glance. The old "图标 + 数值" (Icon + value), "双数值" (Two values), and "仅图标" (Icon only) styles have been removed from Settings. Preferences that saved these values now read as 三色圆环. The content and position of the card are fixed when hovering starts. If data refreshes or the panel scrolls during hovering, the card does not change. Moving away and hovering again shows the latest data.
+The menu bar shows the remaining quota of each of the three providers at a glance. The old "Icon + Value", "Two Values", and "Icon Only" styles have been removed from Settings. Preferences that saved these values now read as Three-Color Rings. The content and position of the card are fixed when hovering starts. If data refreshes or the panel scrolls during hovering, the card does not change. Moving away and hovering again shows the latest data.

@@ -9,7 +9,7 @@ Official releases signed with the iCloud entitlement sync to the Quota iPhone ap
 - The summary contains masked account names, account pool labels and slot tags, plan titles and levels, star flags, account status, quota window labels with remaining fractions, reset times and alert levels, per-family ring fractions, the overall alert level, request and token counts, cache hit rates, API-equivalent cost estimates, daily token totals split by model family, model display names, the Mac's time zone identifier and refresh times.
 - Emails, API keys, masked key fragments, local paths, raw account ids, account id prefixes, local agy account folder names, ocx labels, conversation content, caches, preferences, diagnostics and the `--dump-snapshot` output never leave the Mac. Sources turned off in settings are left out. Where the Mac names an account after part of its id or its local folder, the summary uses the plan or provider name with a short code derived from a hash of the account id.
 - Every string in the summary is checked against `CompanionSnapshotCodec` rules before upload. Text that looks like an email, a key, a masked key or a path is masked or dropped.
-- Turning off 自动同步 under 同步到 iPhone in settings stops publishing. 删除云端数据 turns sync off and deletes this Mac's record. Local ad-hoc builds never sync.
+- Turning off Automatic Sync under Sync to iPhone in Settings stops publishing. Delete iCloud Data turns sync off and deletes this Mac's record. Local ad-hoc builds never sync.
 
 [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md) records the design.
 

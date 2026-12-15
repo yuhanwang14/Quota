@@ -12,7 +12,7 @@ Quota handles error summaries, paths, and account identifiers that come from ext
 
 1. Text redaction boundaries (`TextSanitizer`)
    - `TextSanitizer.sanitizeErrorSummary(_:maxLength:)` runs full redaction first and only then collapses whitespace and truncates the length. This prevents a truncated email or key prefix from slipping past regex matching.
-   - `TextSanitizer.safeAccountIDComponent(_:)` keeps valid hexadecimal or UUID values unchanged. For any other raw account ID that is sensitive or contains a path, it computes a deterministic SHA256 prefix hash (`id-...`). This prevents multiple sensitive accounts from all colliding into `[已隐藏]` (hidden) when merged or used as keys.
+   - `TextSanitizer.safeAccountIDComponent(_:)` keeps valid hexadecimal or UUID values unchanged. For any other raw account ID that is sensitive or contains a path, it computes a deterministic SHA256 prefix hash (`id-...`). This prevents multiple sensitive accounts from all colliding into a single redacted placeholder (`TextSanitizer.redactedPlaceholder`) when merged or used as keys.
    - If `TextSanitizer.isLikelyStandaloneLocalPath(_:)` meets another path root prefix after whitespace, it hands the text to segment-by-segment free-text redaction.
    - The free-text path scan keeps English apostrophes inside single quotes (such as `Alice's` and `O'Brien`). When a scan inside an unclosed quote reaches a clause separator (`:` or `,`) followed by whitespace or end of line, it truncates the path so the trailing error message is kept. Network URL schemes other than `file://` (such as `https://`) pass through without local path replacement.
 2. Read-only tool discovery and validation (`ToolLocator`)

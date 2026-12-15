@@ -14,10 +14,11 @@ Run builds and tests one at a time. On a shared machine, you can serialise these
 | Unit tests, all passing | `swift test --no-parallel` |
 | Read-only red line audit | `./scripts/audit-readonly.sh` |
 | Comment ratchet check | `python3 scripts/lint-comments.py` |
+| String localization check | `python3 scripts/lint-strings.py` |
 | Snapshot of real data on this machine | `.build/debug/Quota --dump-snapshot` |
 | Packaging | `./scripts/build-app.sh --debug` or `--release`, add `--install` to install into /Applications. Set `QUOTA_PROVISIONING_PROFILE` to a Developer ID provisioning profile and pass `--sign` with a Developer ID identity to sign with the CloudKit entitlements |
 
-The first four checks must all pass before you commit. The snapshot output must not contain `@`, `sk-`, `****` or `/Users/`. Tests run serially because several of them check process-wide state such as open file descriptors and child processes. CI publishes a release on any push to `main` whose `VERSION` has no tag yet, and local manual releases use `./scripts/release.sh` as described in docs/releasing.md.
+The first five checks must all pass before you commit. The snapshot output must not contain `@`, `sk-`, `****` or `/Users/`. Tests run serially because several of them check process-wide state such as open file descriptors and child processes. CI publishes a release on any push to `main` whose `VERSION` has no tag yet, and local manual releases use `./scripts/release.sh` as described in docs/releasing.md.
 
 When a change affects counts or costs, verify the results with synthetic fixtures. Maintainers can also compare snapshots from before and after the change on their own machine with the same data. Snapshots contain personal usage. Do not commit them to the repository.
 
@@ -41,7 +42,7 @@ Violating any of these rules is a severe defect. `scripts/audit-readonly.sh` che
 - In Cursor's state.vscdb, query only keys in `cursorDiskKV` that start with `composerData:`.
 - Only `CodexRolloutReader` reads `~/.codex/sessions` and `~/.codex/archived_sessions`. It locates files through the threads table in `state_*.sqlite` and opens them level by level with `openat` from a root directory descriptor. It parses only the token metadata in `session_meta`, `turn_context` and `event_msg/token_count` lines. Conversation content, cwd and instruction text are never read, cached or displayed.
 - Zero networking has exactly two exceptions, the GitHub updater and the iPhone companion publisher. The publisher is the only network write.
-- Updater network calls are allowed only in `Sources/QuotaCore/Updater/UpdateNetworkClient.swift`, supported by `Sources/QuotaCore/Updater/UpdateFeed.swift`, `Sources/QuotaCore/Updater/UpdateInstaller.swift` and `Sources/Quota/App/AppUpdateController.swift`. It uses an ephemeral `URLSession` (no cookies, no URL cache) with HTTPS GET only, sends no user data (only `Accept: application/vnd.github+json` and `User-Agent: Quota/<current version>`), fetches only `https://api.github.com/repos/yuhanwang14/Quota/releases/latest` and assets matching `https://github.com/yuhanwang14/Quota/releases/download/...`, and allows redirects only over HTTPS to `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`. Nothing happens over the network when `automaticallyChecksForUpdates` is off unless the user presses `检查更新` or `检查更新…`.
+- Updater network calls are allowed only in `Sources/QuotaCore/Updater/UpdateNetworkClient.swift`, supported by `Sources/QuotaCore/Updater/UpdateFeed.swift`, `Sources/QuotaCore/Updater/UpdateInstaller.swift` and `Sources/Quota/App/AppUpdateController.swift`. It uses an ephemeral `URLSession` (no cookies, no URL cache) with HTTPS GET only, sends no user data (only `Accept: application/vnd.github+json` and `User-Agent: Quota/<current version>`), fetches only `https://api.github.com/repos/yuhanwang14/Quota/releases/latest` and assets matching `https://github.com/yuhanwang14/Quota/releases/download/...`, and allows redirects only over HTTPS to `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`. Nothing happens over the network when `automaticallyChecksForUpdates` is off unless the user presses `Check for Updates` or `Check for Updates…`.
 - In `Sources/`, only `Sources/Quota/Sync/CompanionCloudSync.swift` imports CloudKit or names CloudKit types. It writes one record per Mac to the private database of `iCloud.com.yuhanwang.quota`, keeps the payload in `encryptedValues`, and creates `CKContainer` only after `CompanionSyncEligibility` confirms that the running binary carries the iCloud container entitlement. Local ad-hoc builds never sync. Publishing stops when `companionSyncEnabled` is off. See [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md).
 - The companion payload is a `CompanionSnapshot` built by `CompanionSnapshotProjector` and encoded by `CompanionSnapshotCodec`. Never sync `CoordinatorSnapshot`, the `--dump-snapshot` output, caches, preferences, diagnostics, local paths, emails, API keys, masked key fragments, account id prefixes or local agy account folder names. Account names are masked email names, vendor names or companion labels built from the plan or provider and a hash of the account id. Disabled and not-installed sources stay out of the payload. Text that fails codec validation is masked, truncated or dropped.
 - All other source files make no network calls (`URLSession`, `NWConnection`, CloudKit and similar). The app has no entry point that opens the ocx console.
@@ -69,12 +70,15 @@ Do not write comments in code. Express intent through naming, types and structur
 ### Documentation
 
 - Documentation is written in English. This covers README.md, docs/, ADRs, CONTRIBUTING.md, SECURITY.md, AGENTS.md, skill files and GitHub templates.
+- Use English UI names in English documentation and Simplified Chinese UI names in README.zh-CN.md and docs/privacy.zh-CN.md. Follow the terminology in [docs/glossary.md](docs/glossary.md), which is the only bilingual document. Do not add bilingual parentheticals.
 - README.zh-CN.md is the Simplified Chinese README. Whenever README.md changes, update README.zh-CN.md in the same change.
 - Keep sentences short. Do not use semicolons.
 
 ### UI copy
 
-- UI copy in the app stays Simplified Chinese. Keep it short and do not use semicolons.
+- Put every new or changed user-facing string in the target's String Catalog (`Localizable.xcstrings`) with `en` as the development language, and translate both `en` and `zh-Hans` with state `translated`. Follow the terminology in [docs/glossary.md](docs/glossary.md).
+- Do not put Chinese string literals in non-test Swift files under `Sources/` or `iOS/`. Only the centralized exact-match allowlist in `scripts/lint-strings.py` is permitted for legacy snapshot label compatibility.
+- Keep UI copy short in both languages and do not use semicolons.
 - Show tokens in K, M and B units.
 - Do not show small hint, reminder or metric-definition text. Build the information into the design instead, for example with colour, segmented bars, status icons, the ~ before estimated amounts, or a hover tooltip. Only errors, data source read failures, quota alerts and empty states appear directly as text.
 - Use orange only for quota alerts and errors. Claude's brand orange is a data colour. The star on starred accounts keeps its current colour.

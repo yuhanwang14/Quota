@@ -38,7 +38,7 @@ The agy-accounts launcher can read each account's plan from the agy status line 
 4. Names
    - An ocx account that is not an API key is named by the masked local part of its `email`, with the masking `TextSanitizer` already uses. When `email` is missing and `label` is itself an email, the label's local part is masked instead. Otherwise the account is named by its vendor. Custom labels are never shown.
    - Accounts in the same provider group that end up with the same name get the first six characters of the account id as their disambiguator. API keys keep `<Vendor> API`.
-   - An agy pool is named by its account. The name is `maskedEmail` from the plan file, or `agy` for the primary and the account name for an extra account when there is none. The pool (`Gemini` or `Claude 与 GPT`) moves to the disambiguator, so every row reads as name, badge and pool. Two agy accounts with the same masked email become `<masked> · main` and `<masked> · <name>`.
+   - An agy pool is named by its account. The name is `maskedEmail` from the plan file, or `agy` for the primary and the account name for an extra account when there is none. The pool (`Gemini` or `Claude & GPT`) moves to the disambiguator, so every row reads as name, badge and pool. Two agy accounts with the same masked email become `<masked> · main` and `<masked> · <name>`.
    - The panel, the settings star and multiplier list, the hover cards and the Cursor account list in the detail window use these names. Error banners keep `agy · <name>`, because they name the launcher account when no data exists.
    - The account pool table in the detail window keeps the log labels from `ocx usage` (`main`, `p…`, `o…`, `k…`). Most of them are random ids kept in the ocx configuration, which Quota must not read, so they cannot be matched to accounts.
 5. Badge (`PlanBadge`, `PlanBadgeView`)
@@ -46,7 +46,7 @@ The agy-accounts launcher can read each account's plan from the agy status line 
    - The level comes from the plan's own multiplier. Entry is 1 or less, middle is above 1 and below 10, and top is 10 or more. For agy the Gemini multiplier sets the level of both pools, so an Ultra account looks the same in each. Overrides do not change the level.
    - The capsule has the size of the slot tag. Entry is neutral with a light fill and a hairline outline, so it differs from the filled slot tags. Middle has a soft blue tint. Top has an indigo to purple gradient. Orange is never used.
    - Reduce Transparency doubles the fill. Increase Contrast draws a 1pt outline and uses the primary text colour for entry badges. Differentiate Without Color adds one chevron to middle badges and two to top badges. The flags come from `NSWorkspace` like the other accessibility flags of `AppStore`.
-   - The hover card of a quota row adds one line with the badge title and the multiplier in use, for example "Ultra · 容量 ×20". The panel shows no other hint text.
+   - The hover card of a quota row adds one line with the badge title and the multiplier in use, for example "Ultra · Capacity ×20". The panel shows no other hint text.
 
 ## Consequences
 

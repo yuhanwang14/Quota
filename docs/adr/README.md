@@ -26,3 +26,5 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0022](0022-iphone-companion-cloudkit.md) | iPhone companion through the CloudKit private database |
 | [0023](0023-iphone-cache-and-history.md) | iPhone account isolation, snapshot selection and chart dates |
 | [0024](0024-apple-watch-summary.md) | Paired Apple Watch summary and invalidation |
+| [0025](0025-widget-and-live-activity.md) | Desktop widgets, controls and Live Activities |
+| [0026](0026-localization.md) | Bilingual localization and in-app language switching |

@@ -4,13 +4,14 @@ You need macOS 26 or later, the Swift 6.2 toolchain and Python 3. The project ha
 
 ## Build and test
 
-Run the four pre-commit checks in order from the repository root. The build should produce zero warnings, and the tests and both audits should all pass.
+Run the five pre-commit checks in order from the repository root. The build should produce zero warnings, and the tests and audits should all pass.
 
 ```sh
 swift build
 swift test --no-parallel
 ./scripts/audit-readonly.sh
 python3 scripts/lint-comments.py
+python3 scripts/lint-strings.py
 ```
 
 ## Changing code
@@ -21,4 +22,4 @@ python3 scripts/lint-comments.py
 
 ## Commits and pull requests
 
-Create your branch from main. Write commit messages in English, as one line that summarises the change. Keep each PR focused on one problem. Explain why the change is needed, what changes for users and the results of the four checks. Link the related issue when there is one.
+Create your branch from main. Write commit messages in English, as one line that summarises the change. Keep each PR focused on one problem. Explain why the change is needed, what changes for users and the results of the five checks. Link the related issue when there is one.

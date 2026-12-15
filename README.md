@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  Read-only macOS menu bar app that shows the quota, token usage and API-equivalent cost of every AI coding tool you use in one place (UI in Chinese).
+  Read-only macOS menu bar app that shows the quota, token usage and API-equivalent cost of every AI coding tool you use in one place.
 </p>
 
 <p align="center">
@@ -34,10 +34,11 @@ Quota collects data from every account behind the opencodex (ocx) proxy, Antigra
 ## Features
 
 - **Menu bar.** Remaining quota for Claude, GPT and Gemini across your starred accounts, weighted by plan capacity (a Claude Max account counts as five Pro accounts, and an Antigravity Google AI Ultra account counts as 20 Pro accounts for Gemini while Pro counts as one). Four styles: provider rings with the average, rings with each provider's percentage inside, dual rings showing five-hour and weekly windows with the bottleneck percentage inside, or the segmented logo gauge with today's token total. A coloured dot appears when an account is close to its limit.
-- **Panel.** Drops down from the menu bar in Liquid Glass. The quota tab lists every account's 5-hour, weekly and monthly windows with reset times, grouped by Codex, Claude, Antigravity and others, under a one-line summary of today's requests, tokens and cost. Signed-in accounts show masked email names and plan tier badges, and extra `agy` accounts under `~/.agy-accounts` appear alongside the primary account. The usage tab covers today, 7 days, 30 days and all time, with a 7-day average on the 30-day chart and a GitHub-style activity calendar for all time that switches to weekly bars with a 4-week average. Each bar is labelled with its total, and the `…` menu includes `检查更新…`.
-- **Detail window.** An overview across all sources with metric cards (requests, tokens, API estimate, cache hit rate), a stats strip, daily activity and sortable, searchable breakdowns by model, provider, account pool and app. Each source has its own page on the same template, plus data source diagnostics and settings.
+- **Panel.** Drops down from the menu bar in Liquid Glass. The quota tab lists every account's 5-hour, weekly and monthly windows with reset times, grouped by Codex, Claude, Antigravity and others, under a one-line summary of today's requests, tokens and cost. Signed-in accounts show masked email names and plan tier badges, and extra `agy` accounts under `~/.agy-accounts` appear alongside the primary account. The usage tab covers today, 7 days, 30 days and all time, with a 7-day average on the 30-day chart and a GitHub-style activity calendar for all time that switches to weekly bars with a 4-week average. Each bar is labelled with its total, and the `…` menu includes `Check for Updates…`.
+- **Detail window.** An overview across all sources with metric cards (requests, tokens, API estimate, cache hit rate), a stats strip, daily activity and sortable, searchable breakdowns by model, provider, account pool and app. Each source has its own page on the same template, plus source diagnostics and settings.
 - **Merged models.** The same model is merged across account pools and providers, for example Claude Opus 5.5 used through two Anthropic pools. Tokens use K, M and B.
 - **Hover cards.** Every tooltip is a Liquid Glass card that follows the cursor. Model rows open a card with a per-source breakdown of requests, tokens and cost.
+- **Languages.** English and Simplified Chinese. Switch in Settings on Mac, or use the system per-app language setting on iPhone.
 - **Automatic updates.** Official notarized releases check GitHub Releases automatically, verify SHA-256 checksums and Developer ID signatures, and install updates in the background once the panel and detail window are closed.
 - **iPhone companion.** The Mac publishes an encrypted summary to your own iCloud so the Quota iPhone app and its widgets can show the same rings, accounts and usage. See [iPhone](#iphone).
 
@@ -51,23 +52,23 @@ Launch at login requires the app to be in /Applications and is turned on in sett
 
 ## Widgets and controls
 
-On a Mac with the signed widget build or an iPhone, edit widgets and search for **Quota**. Choose **剩余额度** for the three gauges or **用量趋势** for tokens, requests, cache hit rate and the seven-day chart. The large quota widget links to both screens. iPhone also supports circular, rectangular and inline Lock Screen widgets.
+On a Mac with the signed widget build or an iPhone, edit widgets and search for **Quota**. Choose **Remaining Quota** for the three gauges or **Usage Trend** for tokens, requests, cache hit rate and the seven-day chart. The large quota widget links to both screens. iPhone also supports circular, rectangular and inline Lock Screen widgets.
 
-Add **用量周期** and **隐藏小组件数据** in Control Center on either device. They switch the usage widget between today and seven days and hide widget readings on this device. On iPhone, **查看用量** opens today's report directly.
+Add **Usage Period** and **Hide Widget Data** in Control Center on either device. They switch the usage widget between today and seven days and hide widget readings on this device. On iPhone, **View Usage** opens today's report directly.
 
-For a Live Activity, open **设置 → 实时活动 → 开启** on iPhone after the first sync. Touch and hold the Dynamic Island to expand it, or view it on the Lock Screen. Tap the stop button to end the session. Readings update when the phone syncs. A clock indicates stale data. The widget privacy switch is separate from the Live Activity. See [ADR 0025](docs/adr/0025-widget-and-live-activity.md).
+For a Live Activity, open **Settings → Live Activities → Start** on iPhone after the first sync. Touch and hold the Dynamic Island to expand it, or view it on the Lock Screen. Tap the stop button to end the session. Readings update when the phone syncs. A clock indicates stale data. The widget privacy switch is separate from the Live Activity. See [ADR 0025](docs/adr/0025-widget-and-live-activity.md).
 
 ## iPhone
 
 The Quota iPhone app and its widgets read a summary that the Mac publishes. It covers the menu bar's Claude, GPT and Gemini rings and alert level, each account's windows with reset times, plan badges and stars, and usage for today, 7 days, 30 days and all time with daily totals by model family and the top models.
 
-On the iPhone, open Usage → All time for the daily heatmap. Tap a day to see its token total or switch to weekly bars with a four-week average. The 30-day chart includes a seven-day average. Charts show up to 400 days of detail. The all-time total covers the entire history.
+On the iPhone, open Usage → All for the daily heatmap. Tap a day to see its token total or switch to weekly bars with a four-week average. The 30-day chart includes a seven-day average. Charts show up to 400 days of detail. The all-time total covers the entire history.
 
 Official releases with the iCloud profile sync to iPhone by default. Each Mac writes one small record to the private CloudKit database of your own iCloud account, and the iPhone reads it from there. Quota has no server of its own. CloudKit encrypts the summary on the Mac with keys from your iCloud Keychain before upload.
 
 Accounts appear under the masked email names the panel shows, such as o***e. Where the panel tells accounts apart by part of an account id or a local account folder name, the iPhone shows the plan or provider with a short code derived from a hash instead. Emails, API keys, local paths and conversation content never leave the Mac, and sources you turned off in settings are left out.
 
-To stop syncing, open settings (⌘,) and turn off 自动同步 under 同步到 iPhone. 删除云端数据 turns sync off and deletes this Mac's record from iCloud. Builds from source show 本地构建，无法同步 and never sync. [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md) lists every field that leaves the Mac.
+To stop syncing, open Settings (⌘,) and turn off Automatic Sync under Sync to iPhone. Delete iCloud Data turns sync off and deletes this Mac's record from iCloud. Builds from source show Local build, sync unavailable and never sync. [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md) lists every field that leaves the Mac.
 
 ## Apple Watch
 
@@ -109,6 +110,7 @@ Amounts are API-equivalent costs that show the scale of usage. Subscriptions are
 | How each data source is read | [docs/data-sources.md](docs/data-sources.md) |
 | Cost rules and price table upkeep | [docs/cost-estimates.md](docs/cost-estimates.md) |
 | Architecture decision records | [docs/adr/](docs/adr/README.md) |
+| UI glossary | [docs/glossary.md](docs/glossary.md) |
 | Release notes | [CHANGELOG.md](CHANGELOG.md) |
 | Contributing, agents and security | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) |
 

@@ -38,6 +38,7 @@
 - **详情窗口。**总览汇总全部来源，包括指标卡（请求数、Token 总数、API 估算、缓存命中）、统计条、每日活动，以及可排序、可搜索的明细表（模型、提供方、账号池、应用）。每个来源有自己的页面，用同一个模板。还有数据源诊断和设置。
 - **模型合并。**同一个模型在不同账号池和提供方下的用量合并成一行，例如两个 Anthropic 账号池里的 Claude Opus 5.5。token 用 K、M、B 单位显示。
 - **悬停卡片。**所有悬停提示都是跟着鼠标走的毛玻璃卡片。鼠标停在模型上会弹出各来源的次数、token 和费用。
+- **语言支持。**支持 English 和简体中文。Mac 可在设置里切换，iPhone 跟随系统的按 App 语言设置。
 - **自动更新。**正式公证版本会自动检查 GitHub Releases，校验 SHA-256 与 Developer ID 签名，并在面板和详情窗口关闭后于后台完成更新与重启。
 - **iPhone 伴侣。**Mac 把加密的摘要发布到你自己的 iCloud，Quota iPhone 应用和小组件据此显示同样的圆环、账号和用量。见 [iPhone](#iphone)。
 
@@ -109,10 +110,11 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 | 每个数据源的读取方式 | [docs/data-sources.md](docs/data-sources.md) |
 | 费用规则和价格表维护 | [docs/cost-estimates.md](docs/cost-estimates.md) |
 | 架构决策记录 | [docs/adr/](docs/adr/README.md) |
+| 界面术语表 | [docs/glossary.md](docs/glossary.md) |
 | 更新日志 | [CHANGELOG.md](CHANGELOG.md) |
 | 参与开发、agent 规则和安全 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) |
 
-以上文档都是英文。问题和功能建议提交到 [Issues](../../issues)。安全问题请按 [SECURITY.md](SECURITY.md) 私下反馈。
+除界面术语表为中英对照外，以上文档都是英文。问题和功能建议提交到 [Issues](../../issues)。安全问题请按 [SECURITY.md](SECURITY.md) 私下反馈。
 
 ## 从源码构建
 

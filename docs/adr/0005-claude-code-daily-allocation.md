@@ -17,4 +17,4 @@ The implementation is in `ClaudeHistoryReader`.
 ## Consequences
 
 - Daily figures are estimates. Totals and total cost are exact.
-- On the Claude Code page, the request count, 已计量 (Metered), and output speed show —.
+- On the Claude Code page, the request count, Metered, and output speed show —.

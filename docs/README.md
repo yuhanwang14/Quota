@@ -6,6 +6,7 @@
 - [Data sources](data-sources.md) — the commands and files each source reads, field mapping, deduplication and how double counting across sources is avoided.
 - [Cost estimates](cost-estimates.md) — API-equivalent cost rules, cache and long-context tiers, actual spend, unpriced tokens and how to update the price table.
 - [Privacy policy](privacy.md) — what Quota for Mac and the iPhone app read, store and send. [简体中文](privacy.zh-CN.md)
+- [UI glossary](glossary.md) — bilingual Simplified Chinese and English UI terminology across all targets.
 - [Changelog](../CHANGELOG.md) — release history and notable changes.
 
 ## Architecture
@@ -15,7 +16,7 @@
 
 ## Contribute
 
-- [Contributing](../CONTRIBUTING.md) — local build, tests, the four pre-commit checks and pull request conventions.
+- [Contributing](../CONTRIBUTING.md) — local build, tests, the five pre-commit checks and pull request conventions.
 - [Releasing](releasing.md) — signing, notarizing and packaging the release DMG for maintainers.
 - [Agent instructions](../AGENTS.md) — read-only rules, code style and verification steps for Codex, agy and Claude Code.
 - [Security](../SECURITY.md) — how to report a vulnerability privately.

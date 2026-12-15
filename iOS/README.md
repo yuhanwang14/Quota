@@ -27,9 +27,9 @@ All three targets link the QuotaShared and [QuotaDesign](../docs/design-system.m
 | Situation | Behaviour |
 | --- | --- |
 | Signed out, restricted or switched accounts | The app cancels the old refresh, drops its local snapshot, resets the subscription marker and requests new widget timelines. |
-| Zone not found, or a complete fetch finds no `MacSnapshot` records | The app clears the cache and shows the empty state with a button that turns on 示例数据. |
-| Newer schema version from the Mac | The app keeps the last readable snapshot and shows 请更新 Quota. |
-| Newest record has no readable payload | The app keeps the last readable snapshot and shows 数据无法读取. |
+| Zone not found, or a complete fetch finds no `MacSnapshot` records | The app clears the cache and shows the empty state with a button that turns on Sample Data. |
+| Newer schema version from the Mac | The app keeps the last readable snapshot and shows Update Quota. |
+| Newest record has no readable payload | The app keeps the last readable snapshot and shows Unable to Read Data. |
 | Network, service or record-level errors | A previously verified, same-account snapshot stays available. A cold start hides the cache until the app verifies its owner. |
 | Snapshot older than 30 minutes | The freshness banner and the Home Screen widgets switch to an orange warning. Lock Screen widgets dim their values and show a small clock. |
 
@@ -56,7 +56,7 @@ xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Quota
 xcrun simctl launch booted com.yuhanwang.quota.ios --demo-data --tab usage
 ```
 
-`--demo-data` shows `CompanionSnapshot.demo` for the session without changing the saved 示例数据 setting. `--tab` accepts `quota`, `usage` or `settings`. Simulators have no iCloud account by default, so the settings tab reports 未登录 iCloud.
+`--demo-data` shows `CompanionSnapshot.demo` for the session without changing the saved Sample Data setting. `--tab` accepts `quota`, `usage` or `settings`. Simulators have no iCloud account by default, so the settings tab reports Not Signed In to iCloud.
 
 In Xcode, open `iOS/QuotaPhone.xcodeproj` and run the `QuotaPhone` scheme. The project uses automatic signing with team `H757XFW8A9`. Use the `QuotaWidgets` scheme to debug the widget extension.
 

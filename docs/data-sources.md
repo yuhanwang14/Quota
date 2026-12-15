@@ -14,7 +14,7 @@ ocx (opencodex) is a local proxy that connects multiple accounts to Codex. Most 
 - Quota results map to `QuotaAccount`. This includes the used fraction and reset time of each quota window, the account pool and whether the account is in use. The labels and masked strings of API key accounts are neither displayed nor cached.
 - Accounts other than API keys are named by the masked local part of their email. Custom labels set in ocx are not shown. See [ADR 0019](adr/0019-plan-tier-badges-and-agy-plan-files.md).
 - Usage results have summary, days (with a per-day per-model breakdown), models, providers, apps and accounts layers, and Quota keeps all of them. At every layer, the amount ocx reports is stored unchanged as the native amount. Quota computes supplements and actual spend separately. See [cost-estimates.md](cost-estimates.md).
-- Coverage equals the requests ocx has metered divided by total requests. Requests for which upstream reported no tokens count as 未上报 (Unreported). Requests that ocx estimated count as 估算 (Estimated).
+- Coverage equals the requests ocx has metered divided by total requests. Requests for which upstream reported no tokens count as Unreported. Requests that ocx estimated count as Estimated.
 - Output speed uses `throughputOutputTokens` and `throughputDurationMs` from the summary. When a model row has only a speed, Quota divides the output tokens by the speed to derive the timed seconds, which then enter the weighting.
 - 7-day and 30-day reports record the date and time zone they were generated in. After midnight passes or the time zone changes, they count as expired and are queried again.
 
@@ -96,7 +96,7 @@ Native Codex and ocx record different periods of the same Codex requests. They m
 - Without an ocx all-time report, the last known cutoff from the cache is used. When there is none at all, all Codex usage is counted.
 - When the start of ocx history moves later, the cutoff moves with it and an incremental scan runs automatically. The scan reads only the threads that newly fall into range and reuses the cache for files that were already parsed.
 
-When zstd cannot be found, the Codex 原生 (Native Codex) page shows the cumulative thread tokens from the threads table instead. This number includes repeated context and has no input and output split. It is not included in the overview totals.
+When zstd cannot be found, the Native Codex page shows the cumulative thread tokens from the threads table instead. This number includes repeated context and has no input and output split. It is not included in the overview totals.
 
 ## Claude Code
 
@@ -119,7 +119,7 @@ Cursor has been renamed Grok Build. Only counts exist locally, with no token rec
 
 Every data source is optional. A source counts as not installed when its CLI tool (`ocx`, `agy`) cannot be found or its local data root (`~/.codex`, `~/.claude`, Cursor's `~/Library/Application Support/Cursor` and `~/.cursor`, or `~/.gemini/antigravity*` for Antigravity history when `agy` is also missing) does not exist. Not-installed sources produce no error banners or offline badges and are hidden from panels, averages, sidebars, and overview totals. Detection runs again on later refreshes so newly installed tools appear without a restart, while installed sources that fail still show their errors.
 
-Users can disable any source from the `数据来源` section in Settings (`UserPreferences.disabledSources`). A disabled source runs no subprocess and reads no files, drops its cached values from the live snapshot, and stays hidden like a not-installed source while showing `已关闭` in Settings and Diagnostics.
+Users can disable any source from the `Data Sources` section in Settings (`UserPreferences.disabledSources`). A disabled source runs no subprocess and reads no files, drops its cached values from the live snapshot, and stays hidden like a not-installed source while showing `Off` in Settings and Source Diagnostics.
 
 Disabled and not-installed sources are also left out of the iPhone summary. While iPhone sync is on, Quota asks the coordinator for the four usage ranges every 5 minutes through the same entry point the panel uses, so each source keeps its own refresh limits and file stamp checks.
 
@@ -129,4 +129,4 @@ Disabled and not-installed sources are also left out of the iPhone summary. Whil
 - In the provider table, native Codex is merged into OpenAI and Claude Code into Anthropic. Antigravity has its own row.
 - Total tokens equal input plus output. Input includes cache reads. For ocx and Claude Code it also includes cache writes. Antigravity lists cache writes separately. Thinking tokens are already part of output and are not added again.
 - When rows are merged, output speed is weighted as Σ timed output ÷ Σ timed seconds.
-- Cache hit rate equals cache reads divided by observable input. The ocx model and provider rows use the observable input that ocx reports. Account pool rows use input including cache. App rows have no cache data and show —. Antigravity, native Codex and Claude Code each use their own input including cache. When several rows are merged, only the parts with known observable input are added up, so the numerator and the denominator use the same basis. Every row of the breakdown tables in the detail window has a 命中率 (Hit Rate) column. Hovering over it shows cache reads, cache writes and observable input.
+- Cache hit rate equals cache reads divided by observable input. The ocx model and provider rows use the observable input that ocx reports. Account pool rows use input including cache. App rows have no cache data and show —. Antigravity, native Codex and Claude Code each use their own input including cache. When several rows are merged, only the parts with known observable input are added up, so the numerator and the denominator use the same basis. Every row of the breakdown tables in the detail window has a Hit Rate column. Hovering over it shows cache reads, cache writes and observable input.

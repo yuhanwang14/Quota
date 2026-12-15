@@ -60,7 +60,7 @@ Keep the chosen `<profile>` name for future manual releases.
 
 ### Local release steps
 
-1. Run the four pre-commit checks described in [AGENTS.md](../AGENTS.md) and confirm every check passes.
+1. Run the five pre-commit checks described in [AGENTS.md](../AGENTS.md) and confirm every check passes.
 2. Update `VERSION` and [CHANGELOG.md](../CHANGELOG.md), then commit the changes on `main`. `scripts/release.sh` refuses to run when the working tree has uncommitted changes.
 3. Build, sign, notarize, staple and package the DMG using either the keychain profile or API key variables:
 

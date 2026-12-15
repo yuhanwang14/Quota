@@ -28,9 +28,9 @@ Quota aggregates data from five sources: `ocx`, Antigravity (`agy`), native Code
    - Enabling `disabledSources` cancels matching in-flight tasks, clears cached snapshot data immediately in memory and on disk, and re-enabling triggers a fresh refresh.
 
 4. UI and diagnostics visibility
-   - Add a `数据来源` section near the top of `SettingsView` with each source's logo, name, short status (`已连接`, `未安装`, `已关闭`, or short error text), and an immediate toggle.
+   - Add a `Data Sources` section near the top of `SettingsView` with each source's logo, name, short status (`Connected`, `Not Installed`, `Off`, or short error text), and an immediate toggle.
    - Hide not-installed and disabled sources from `FocusAggregator`, the menu bar averages, panel views, detail sidebar navigation, overview totals, timelines, and source summary cards.
-   - Show calm empty states when all quota sources are missing or disabled, and report `未安装` or `已关闭` without error styling on the diagnostics page.
+   - Show calm empty states when all quota sources are missing or disabled, and report `Not Installed` or `Off` without error styling on the diagnostics page.
 
 ## Consequences
 

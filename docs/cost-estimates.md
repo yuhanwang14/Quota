@@ -35,7 +35,7 @@ ocx computes an amount itself for the requests it can price, and Quota reuses th
 4. When filtering by 7 days, 30 days or a date, the summary, models and providers are all summed again from the daily data that remains, so the amounts agree across layers.
 5. The calculation is idempotent. Calculating a cached report again gives the same result. The algorithm has a version number. When the version changes, Quota recalculates from the native amounts in the cache.
 
-DeepSeek shows 实付 (Actual Spend), which equals the sum of the native amounts of DeepSeek rows and never exceeds the estimate.
+DeepSeek shows Actual Spend, which equals the sum of the native amounts of DeepSeek rows and never exceeds the estimate.
 
 ### Claude Code
 

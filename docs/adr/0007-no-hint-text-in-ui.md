@@ -6,7 +6,7 @@ Accepted (2026-12-07)
 
 ## Context
 
-The early UI had a lot of small text explaining how figures were counted, for example "订阅非实付" (subscription, no actual payment), "已跨池合并" (merged across pools), and "线程累计口径（不可与 ocx 相加）" (thread cumulative basis, cannot be added to ocx). It also had orange explanatory text. Users already know this information. Showing it permanently only takes up space and distracts.
+The early UI had a lot of small text explaining how figures were counted, for example "subscription, not actual spend", "merged across pools", and "thread cumulative basis (cannot be added to ocx)". It also had orange explanatory text. Users already know this information. Showing it permanently only takes up space and distracts.
 
 ## Decision
 

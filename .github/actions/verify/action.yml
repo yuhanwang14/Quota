@@ -1,5 +1,5 @@
 name: Verify Quota
-description: Build, test, audit read-only boundaries, and check comments
+description: Build, test, audit read-only boundaries, and check comments and strings
 runs:
   using: composite
   steps:
@@ -21,3 +21,9 @@ runs:
     - name: Check zero-comment baseline
       shell: bash
       run: python3 scripts/lint-comments.py
+    - name: Self-test string linter
+      shell: bash
+      run: python3 scripts/lint-strings.py --self-test
+    - name: Check string localization rules
+      shell: bash
+      run: python3 scripts/lint-strings.py
