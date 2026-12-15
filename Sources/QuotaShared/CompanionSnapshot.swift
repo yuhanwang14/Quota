@@ -277,6 +277,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     public let name: String
     public let isUnclassifiedName: Bool?
     public let poolLabel: String?
+    public let isUnclassifiedPoolLabel: Bool?
     public let poolKind: CompanionPoolKind?
     public let slotTag: String?
     public let slotKind: CompanionSlotKind?
@@ -291,6 +292,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
         name: String,
         isUnclassifiedName: Bool? = nil,
         poolLabel: String?,
+        isUnclassifiedPoolLabel: Bool? = nil,
         poolKind: CompanionPoolKind? = nil,
         slotTag: String?,
         slotKind: CompanionSlotKind? = nil,
@@ -304,6 +306,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
         self.name = name
         self.isUnclassifiedName = isUnclassifiedName
         self.poolLabel = poolLabel
+        self.isUnclassifiedPoolLabel = isUnclassifiedPoolLabel
         self.poolKind = poolKind
         self.slotTag = slotTag
         self.slotKind = slotKind
@@ -315,34 +318,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     }
 
     public func localizedName(locale: Locale = .current) -> String {
-        if isUnclassifiedName == false {
-            return name
-        }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let zhUnclassified = AppLocalization.string("common.unclassified", bundle: .module, languageCode: "zh-Hans")
-        let localized = AppLocalization.string("common.unclassified", bundle: .module, locale: locale)
-        if trimmed == zhUnclassified || trimmed.caseInsensitiveCompare("Unclassified") == .orderedSame {
-            return localized
-        }
-        for prefix in ["\(zhUnclassified) API", "Unclassified API"] {
-            if trimmed.count >= prefix.count,
-               trimmed.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame {
-                let remainder = trimmed.dropFirst(prefix.count)
-                if remainder.isEmpty || remainder.hasPrefix(" #") || remainder.hasPrefix(" · ") {
-                    return "\(localized) API\(remainder)"
-                }
-            }
-        }
-        for prefix in [zhUnclassified, "Unclassified"] {
-            if trimmed.count >= prefix.count,
-               trimmed.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame {
-                let remainder = trimmed.dropFirst(prefix.count)
-                if remainder.hasPrefix(" · ") {
-                    return "\(localized)\(remainder)"
-                }
-            }
-        }
-        return name
+        Self.localizedUnclassifiedText(name, isUnclassified: isUnclassifiedName, locale: locale)
     }
 
     public func localizedSlotTag(locale: Locale = .current) -> String? {
@@ -350,7 +326,12 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     }
 
     public func localizedPoolLabel(locale: Locale = .current) -> String? {
-        Self.localizedPoolLabel(poolKind: poolKind, legacyLabel: poolLabel, locale: locale)
+        Self.localizedPoolLabel(
+            poolKind: poolKind,
+            legacyLabel: poolLabel,
+            isUnclassifiedPoolLabel: isUnclassifiedPoolLabel,
+            locale: locale
+        )
     }
 
     public static func localizedSlotTag(
@@ -378,6 +359,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     public static func localizedPoolLabel(
         poolKind: CompanionPoolKind?,
         legacyLabel: String?,
+        isUnclassifiedPoolLabel: Bool? = nil,
         locale: Locale = .current
     ) -> String? {
         if let poolKind {
@@ -387,7 +369,42 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
         if let matched = CompanionPoolKind.matchingLegacyLabel(legacyLabel) {
             return matched.localizedLabel(locale: locale)
         }
-        return legacyLabel
+        return localizedUnclassifiedText(legacyLabel, isUnclassified: isUnclassifiedPoolLabel, locale: locale)
+    }
+
+    private static func localizedUnclassifiedText(
+        _ rawText: String,
+        isUnclassified: Bool?,
+        locale: Locale
+    ) -> String {
+        if isUnclassified == false {
+            return rawText
+        }
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let zhUnclassified = AppLocalization.string("common.unclassified", bundle: .module, languageCode: "zh-Hans")
+        let localized = AppLocalization.string("common.unclassified", bundle: .module, locale: locale)
+        if trimmed == zhUnclassified || trimmed.caseInsensitiveCompare("Unclassified") == .orderedSame {
+            return localized
+        }
+        for prefix in ["\(zhUnclassified) API", "Unclassified API"] {
+            if trimmed.count >= prefix.count,
+               trimmed.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame {
+                let remainder = trimmed.dropFirst(prefix.count)
+                if remainder.isEmpty || remainder.hasPrefix(" #") || remainder.hasPrefix(" · ") {
+                    return "\(localized) API\(remainder)"
+                }
+            }
+        }
+        for prefix in [zhUnclassified, "Unclassified"] {
+            if trimmed.count >= prefix.count,
+               trimmed.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame {
+                let remainder = trimmed.dropFirst(prefix.count)
+                if remainder.hasPrefix(" · ") {
+                    return "\(localized)\(remainder)"
+                }
+            }
+        }
+        return rawText
     }
 }
 

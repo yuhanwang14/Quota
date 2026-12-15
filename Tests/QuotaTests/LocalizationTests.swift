@@ -259,6 +259,67 @@ struct QuotaAppLocalizationTests {
         #expect(QuotaL10n.format("detail.overview.notice.loading_ocx_range", table: "Detail", locale: en, "Last 7 Days") == "Loading ocx data (Last 7 Days)…")
         #expect(QuotaL10n.format("quota.today.tooltip.ocx_cached_other_day", locale: en, "Dec 14") == "Using ocx cache from Dec 14, not counted today")
     }
+
+    @Test("Round 5 M3: Widget and iOS views localize CompanionAccount names instead of reading raw account.name")
+    func widgetAndCompanionViewsLocalizeAccountNames() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let widgetViews = try String(
+            contentsOf: repoRoot.appendingPathComponent("iOS/QuotaWidgets/QuotaWidgetViews.swift"),
+            encoding: .utf8
+        )
+        #expect(widgetViews.contains("rankedWindow.account.localizedName(locale: locale)"))
+        #expect(!widgetViews.contains("rankedWindow.account.name"))
+
+        let phoneQuotaScreen = try String(
+            contentsOf: repoRoot.appendingPathComponent("iOS/QuotaPhone/QuotaScreen.swift"),
+            encoding: .utf8
+        )
+        #expect(phoneQuotaScreen.contains("account.localizedName(locale: locale)"))
+        #expect(phoneQuotaScreen.contains("account.localizedPoolLabel(locale: locale)"))
+        #expect(!phoneQuotaScreen.contains("Text(account.name)"))
+
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+        let now = Date(timeIntervalSince1970: 1_797_076_800)
+        let plannedUnknown = QuotaAccount(
+            id: "ocx:unknown:widget-planned",
+            source: .ocx,
+            provider: .unknown,
+            accountKind: .oauth,
+            displayName: "Unclassified",
+            displayNameKind: .vendor,
+            plan: "pro",
+            isActive: true,
+            health: .healthy,
+            primaryWindows: [
+                QuotaWindow(
+                    id: "weekly",
+                    label: "week",
+                    kind: .weekly,
+                    metric: .utilization(usedFraction: 0.85),
+                    resetAt: now.addingTimeInterval(3_600)
+                )
+            ]
+        )
+        let projected = CompanionSnapshotProjector.project(
+            snapshot: CoordinatorSnapshot(ocxAccounts: SourceFetchState(value: [plannedUnknown], fetchedAt: now)),
+            preferences: UserPreferences(),
+            usageReports: [:],
+            now: now,
+            timeZone: TimeZone(identifier: "UTC")!
+        )
+        let widgetAccount = try #require(projected.groups.first { $0.group == .other }?.accounts.first)
+        let widgetWindow = try #require(widgetAccount.windows.first)
+
+        #expect(widgetAccount.localizedName(locale: en) == "Unclassified")
+        #expect(widgetAccount.localizedName(locale: zh) == "未归类")
+        #expect(widgetWindow.localizedLabel(locale: en) == "Week")
+        #expect(widgetWindow.localizedLabel(locale: zh) == "周")
+    }
 }
 
 private struct CatalogDocument: Decodable {

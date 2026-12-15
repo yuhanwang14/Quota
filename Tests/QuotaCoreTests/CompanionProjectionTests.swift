@@ -829,4 +829,173 @@ struct CompanionProjectionTests {
         #expect(projectedModel.localizedDisplayName(locale: en) == "Unclassified")
         #expect(projectedModel.localizedDisplayName(locale: zh) == "未归类")
     }
+
+    @Test("Round 5 M3: Unknown accounts with plans and duplicate unknown disambiguators localize in en and zh-Hans")
+    func unknownAccountsWithPlansAndDuplicateDisambiguatorsLocalize() throws {
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+
+        let plannedUnknown = QuotaAccount(
+            id: "ocx:unknown:planned-oauth",
+            source: .ocx,
+            provider: .unknown,
+            accountKind: .oauth,
+            displayName: "Unclassified",
+            displayNameKind: .vendor,
+            plan: "pro",
+            isActive: true,
+            health: .healthy,
+            primaryWindows: [weeklyWindow(remaining: 0.25)]
+        )
+        let plannedUnknownAPI = QuotaAccount(
+            id: "ocx:unknown:planned-api",
+            source: .ocx,
+            provider: .unknown,
+            accountKind: .apiKey,
+            displayName: "Unclassified API",
+            displayNameKind: .vendorAPIKey,
+            plan: "pro",
+            isActive: false,
+            health: .healthy,
+            primaryWindows: [weeklyWindow(remaining: 0.65)]
+        )
+        let unsafePlannedUnknown = QuotaAccount(
+            id: "ocx:unknown:planned-unsafe",
+            source: .ocx,
+            provider: .unknown,
+            accountKind: .oauth,
+            displayName: "team@",
+            plan: "pro",
+            isActive: false,
+            health: .healthy,
+            primaryWindows: [weeklyWindow(remaining: 0.85)]
+        )
+
+        let plannedSnapshot = CoordinatorSnapshot(
+            ocxAccounts: SourceFetchState(
+                value: [plannedUnknown, plannedUnknownAPI, unsafePlannedUnknown],
+                fetchedAt: now
+            )
+        )
+        let plannedProjected = try CompanionSnapshotCodec.decode(
+            try CompanionSnapshotCodec.encode(
+                CompanionSnapshotProjector.project(
+                    snapshot: plannedSnapshot,
+                    preferences: UserPreferences(),
+                    usageReports: [:],
+                    now: now,
+                    timeZone: utc
+                )
+            )
+        )
+        let plannedAccounts = try #require(plannedProjected.groups.first { $0.group == .other }?.accounts)
+        #expect(plannedAccounts.count == 3)
+
+        #expect(plannedAccounts[0].planTitle == "Pro")
+        #expect(plannedAccounts[0].name == "未归类")
+        #expect(plannedAccounts[0].isUnclassifiedName == true)
+        #expect(plannedAccounts[0].localizedName(locale: en) == "Unclassified")
+        #expect(plannedAccounts[0].localizedName(locale: zh) == "未归类")
+
+        #expect(plannedAccounts[1].planTitle == "Pro")
+        #expect(plannedAccounts[1].name == "未归类 API")
+        #expect(plannedAccounts[1].isUnclassifiedName == true)
+        #expect(plannedAccounts[1].localizedName(locale: en) == "Unclassified API")
+        #expect(plannedAccounts[1].localizedName(locale: zh) == "未归类 API")
+
+        let unsafeSuffix = String(plannedAccounts[2].id.prefix(4))
+        #expect(plannedAccounts[2].planTitle == "Pro")
+        #expect(plannedAccounts[2].name == "Pro · \(unsafeSuffix)")
+        #expect(plannedAccounts[2].isUnclassifiedName == false)
+        #expect(plannedAccounts[2].localizedName(locale: en) == "Pro · \(unsafeSuffix)")
+        #expect(plannedAccounts[2].localizedName(locale: zh) == "Pro · \(unsafeSuffix)")
+
+        let duplicateJSON = """
+        {"accounts": [
+          {"provider": "unknown", "type": "oauth", "id": "unknown-alpha", "active": true, "quota": {"weeklyPercent": 20}},
+          {"provider": "unknown", "type": "oauth", "id": "unknown-beta", "active": false, "quota": {"weeklyPercent": 70}}
+        ]}
+        """
+        let mappedDuplicates = try OcxQuotaMapper.map(jsonData: Data(duplicateJSON.utf8))
+        #expect(mappedDuplicates.count == 2)
+        #expect(mappedDuplicates.allSatisfy { $0.disambiguator != nil })
+
+        let maskedDuplicate = QuotaAccount(
+            id: "ocx:unknown:masked-dup",
+            source: .ocx,
+            provider: .unknown,
+            accountKind: .oauth,
+            displayName: "q***z",
+            displayNameKind: .explicit,
+            disambiguator: "masked1",
+            isActive: false,
+            health: .healthy,
+            primaryWindows: [weeklyWindow(remaining: 0.45)]
+        )
+        let plannedDuplicate = QuotaAccount(
+            id: "ocx:unknown:planned-dup",
+            source: .ocx,
+            provider: .unknown,
+            accountKind: .oauth,
+            displayName: "Unclassified",
+            displayNameKind: .vendor,
+            disambiguator: "planned1",
+            plan: "pro",
+            isActive: false,
+            health: .healthy,
+            primaryWindows: [weeklyWindow(remaining: 0.55)]
+        )
+
+        var dupSnapshot = CoordinatorSnapshot(
+            ocxAccounts: SourceFetchState(
+                value: mappedDuplicates + [maskedDuplicate, plannedDuplicate],
+                fetchedAt: now
+            )
+        )
+        dupSnapshot.sourceAvailability.availability[.agy] = .notInstalled
+        let dupProjectedData = try CompanionSnapshotCodec.encode(
+            CompanionSnapshotProjector.project(
+                snapshot: dupSnapshot,
+                preferences: UserPreferences(),
+                usageReports: [:],
+                now: now,
+                timeZone: utc
+            )
+        )
+        let dupText = try encodedText(dupProjectedData)
+        for leaked in ["unknown-alpha", "unknown-beta", "masked1", "planned1"] {
+            #expect(!dupText.contains(leaked))
+        }
+
+        let dupCompanion = try CompanionSnapshotCodec.decode(dupProjectedData)
+        let dupAccounts = try #require(dupCompanion.groups.first { $0.group == .other }?.accounts)
+        #expect(dupAccounts.count == 4)
+
+        for account in dupAccounts.prefix(2) {
+            let suffix = String(account.id.prefix(4))
+            #expect(account.isUnclassifiedName == true)
+            #expect(account.isUnclassifiedPoolLabel == true)
+            #expect(account.poolLabel == "未归类 · \(suffix)")
+            #expect(account.localizedName(locale: en) == "Unclassified")
+            #expect(account.localizedName(locale: zh) == "未归类")
+            #expect(account.localizedPoolLabel(locale: en) == "Unclassified · \(suffix)")
+            #expect(account.localizedPoolLabel(locale: zh) == "未归类 · \(suffix)")
+        }
+
+        let maskedSuffix = String(dupAccounts[2].id.prefix(4))
+        #expect(dupAccounts[2].isUnclassifiedName == false)
+        #expect(dupAccounts[2].isUnclassifiedPoolLabel == true)
+        #expect(dupAccounts[2].localizedName(locale: en) == "q***z")
+        #expect(dupAccounts[2].localizedName(locale: zh) == "q***z")
+        #expect(dupAccounts[2].localizedPoolLabel(locale: en) == "Unclassified · \(maskedSuffix)")
+        #expect(dupAccounts[2].localizedPoolLabel(locale: zh) == "未归类 · \(maskedSuffix)")
+
+        let plannedDupSuffix = String(dupAccounts[3].id.prefix(4))
+        #expect(dupAccounts[3].isUnclassifiedName == true)
+        #expect(dupAccounts[3].isUnclassifiedPoolLabel == false)
+        #expect(dupAccounts[3].localizedName(locale: en) == "Unclassified")
+        #expect(dupAccounts[3].localizedName(locale: zh) == "未归类")
+        #expect(dupAccounts[3].localizedPoolLabel(locale: en) == "Pro · \(plannedDupSuffix)")
+        #expect(dupAccounts[3].localizedPoolLabel(locale: zh) == "Pro · \(plannedDupSuffix)")
+    }
 }

@@ -148,7 +148,7 @@ struct LowWindowRow: View {
         let alertColor = rankedWindow.window.alertLevel.color
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Text(rankedWindow.account.name)
+                Text(rankedWindow.account.localizedName(locale: locale))
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                 Text(rankedWindow.window.localizedLabel(locale: locale))

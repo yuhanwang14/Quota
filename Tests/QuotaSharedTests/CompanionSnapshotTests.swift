@@ -499,4 +499,149 @@ struct CompanionSnapshotTests {
         #expect(rtModels[1].localizedDisplayName(locale: en) == "Unclassified")
         #expect(rtModels[1].localizedDisplayName(locale: zh) == "Unclassified")
     }
+
+    @Test("Round 5 M3: Unclassified pool disambiguators and widget lowest-window account names localize in en and zh-Hans")
+    func unclassifiedPoolLabelsAndWidgetLowestWindowLocalization() throws {
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+
+        let legacyPoolJSON = """
+        {
+          "schemaVersion": 1,
+          "generatedAt": "2026-04-06T12:00:00Z",
+          "timeZoneIdentifier": "UTC",
+          "rings": [],
+          "overallAlertLevel": 0,
+          "groups": [
+            {
+              "group": "other",
+              "accounts": [
+                {
+                  "id": "p1",
+                  "name": "未归类",
+                  "isUnclassifiedName": true,
+                  "poolLabel": "未归类 · ab12",
+                  "slotTag": null,
+                  "planTitle": null,
+                  "planLevel": null,
+                  "isStarred": false,
+                  "status": "normal",
+                  "windows": []
+                },
+                {
+                  "id": "p2",
+                  "name": "q***z",
+                  "isUnclassifiedName": false,
+                  "poolLabel": "Unclassified · cd34",
+                  "isUnclassifiedPoolLabel": false,
+                  "slotTag": null,
+                  "planTitle": null,
+                  "planLevel": null,
+                  "isStarred": false,
+                  "status": "normal",
+                  "windows": []
+                }
+              ]
+            }
+          ],
+          "usage": []
+        }
+        """
+        let decodedLegacy = try CompanionSnapshotCodec.decode(
+            try (Data(legacyPoolJSON.utf8) as NSData).compressed(using: .lzfse) as Data
+        )
+        let legacyAccounts = try #require(decodedLegacy.groups.first?.accounts)
+        #expect(legacyAccounts[0].isUnclassifiedPoolLabel == nil)
+        #expect(legacyAccounts[0].localizedPoolLabel(locale: en) == "Unclassified · ab12")
+        #expect(legacyAccounts[0].localizedPoolLabel(locale: zh) == "未归类 · ab12")
+        #expect(legacyAccounts[1].isUnclassifiedPoolLabel == false)
+        #expect(legacyAccounts[1].localizedPoolLabel(locale: en) == "Unclassified · cd34")
+        #expect(legacyAccounts[1].localizedPoolLabel(locale: zh) == "Unclassified · cd34")
+
+        let now = Date(timeIntervalSince1970: 1_797_076_800)
+        let structured = CompanionSnapshot(
+            generatedAt: now,
+            timeZoneIdentifier: "UTC",
+            quotaUpdatedAt: now,
+            usageUpdatedAt: nil,
+            rings: [],
+            overallAlertLevel: .amber,
+            groups: [
+                CompanionAccountGroup(group: .other, accounts: [
+                    CompanionAccount(
+                        id: "w1",
+                        name: "未归类",
+                        isUnclassifiedName: true,
+                        poolLabel: "未归类 · zz11",
+                        isUnclassifiedPoolLabel: true,
+                        slotTag: nil,
+                        planTitle: "Pro",
+                        planLevel: .entry,
+                        isStarred: false,
+                        status: .normal,
+                        windows: [
+                            CompanionWindow(
+                                label: "周",
+                                kind: .weekly,
+                                remainingFraction: 0.12,
+                                resetsAt: now.addingTimeInterval(2 * 3600),
+                                isDisabled: false,
+                                alertLevel: .amber
+                            )
+                        ]
+                    ),
+                    CompanionAccount(
+                        id: "w2",
+                        name: "未归类 API",
+                        isUnclassifiedName: true,
+                        poolLabel: "未归类 API · yy22",
+                        isUnclassifiedPoolLabel: true,
+                        slotTag: nil,
+                        planTitle: nil,
+                        planLevel: nil,
+                        isStarred: false,
+                        status: .normal,
+                        windows: [
+                            CompanionWindow(
+                                label: "5h",
+                                kind: .fiveHour,
+                                remainingFraction: 0.45,
+                                resetsAt: now.addingTimeInterval(3600),
+                                isDisabled: false,
+                                alertLevel: .none
+                            )
+                        ]
+                    )
+                ])
+            ],
+            usage: []
+        )
+
+        let rt = try CompanionSnapshotCodec.decode(try CompanionSnapshotCodec.encode(structured))
+        let rtAccounts = try #require(rt.groups.first?.accounts)
+        #expect(rtAccounts[0].isUnclassifiedPoolLabel == true)
+        #expect(rtAccounts[0].localizedPoolLabel(locale: en) == "Unclassified · zz11")
+        #expect(rtAccounts[0].localizedPoolLabel(locale: zh) == "未归类 · zz11")
+        #expect(rtAccounts[1].isUnclassifiedPoolLabel == true)
+        #expect(rtAccounts[1].localizedPoolLabel(locale: en) == "Unclassified API · yy22")
+        #expect(rtAccounts[1].localizedPoolLabel(locale: zh) == "未归类 API · yy22")
+
+        let lowest = try #require(
+            rt.groups
+                .flatMap { group in
+                    group.accounts.flatMap { account in
+                        account.windows.compactMap { window -> (account: CompanionAccount, window: CompanionWindow, remaining: Double)? in
+                            guard !window.isDisabled, let remaining = window.remainingFraction else { return nil }
+                            return (account, window, remaining)
+                        }
+                    }
+                }
+                .min { $0.remaining < $1.remaining }
+        )
+        #expect(lowest.account.id == "w1")
+        #expect(lowest.account.localizedName(locale: en) == "Unclassified")
+        #expect(lowest.account.localizedName(locale: zh) == "未归类")
+        #expect(lowest.window.localizedLabel(locale: en) == "Week")
+        #expect(lowest.window.localizedLabel(locale: zh) == "周")
+    }
 }

@@ -197,12 +197,17 @@ public enum CompanionSnapshotProjector {
         let label = companionLabel(for: account, planTitle: badge?.title, suffix: suffix)
         let slotTag = account.localizedSlotTag(locale: legacyLocale).flatMap(allowedText)
         let resolvedName = accountName(account, label: label, suffix: suffix, legacyLocale: legacyLocale)
-        let isUnclassifiedName = account.provider == .unknown && badge == nil && account.displayNameKind != .explicit && !AgyPlanRecord.isValidMaskedEmail(resolvedName)
+        let isUnclassifiedName = isSystemUnclassifiedName(resolvedName, for: account, legacyLocale: legacyLocale)
+        let resolvedPoolLabel = poolLabel(account, label: label)
+        let isUnclassifiedPoolLabel = resolvedPoolLabel.map {
+            isSystemUnclassifiedPoolLabel($0, for: account, hasPlanBadge: badge != nil, legacyLocale: legacyLocale)
+        }
         return CompanionAccount(
             id: opaqueAccountID(account.id),
             name: resolvedName,
             isUnclassifiedName: isUnclassifiedName,
-            poolLabel: poolLabel(account, label: label),
+            poolLabel: resolvedPoolLabel,
+            isUnclassifiedPoolLabel: isUnclassifiedPoolLabel,
             poolKind: account.poolKind,
             slotTag: slotTag,
             slotKind: account.slotKind,
@@ -212,6 +217,44 @@ public enum CompanionSnapshotProjector {
             status: accountStatus(account),
             windows: windows(account)
         )
+    }
+
+    private static func isSystemUnclassifiedName(
+        _ resolvedName: String,
+        for account: QuotaAccount,
+        legacyLocale: Locale
+    ) -> Bool {
+        let unclassified = CoreL10n.string("common.unclassified", locale: legacyLocale)
+        guard account.displayNameKind != .explicit,
+              !AgyPlanRecord.isValidMaskedEmail(resolvedName),
+              account.provider.vendorDisplayName(locale: legacyLocale) == unclassified
+        else {
+            return false
+        }
+        return matchesSystemUnclassifiedText(resolvedName, unclassified: unclassified)
+    }
+
+    private static func isSystemUnclassifiedPoolLabel(
+        _ resolvedPoolLabel: String,
+        for account: QuotaAccount,
+        hasPlanBadge: Bool,
+        legacyLocale: Locale
+    ) -> Bool {
+        let unclassified = CoreL10n.string("common.unclassified", locale: legacyLocale)
+        guard !hasPlanBadge,
+              account.source != .agy,
+              account.provider.vendorDisplayName(locale: legacyLocale) == unclassified
+        else {
+            return false
+        }
+        return matchesSystemUnclassifiedText(resolvedPoolLabel, unclassified: unclassified)
+    }
+
+    private static func matchesSystemUnclassifiedText(_ text: String, unclassified: String) -> Bool {
+        text == unclassified
+            || text == "\(unclassified) API"
+            || text.hasPrefix("\(unclassified)\(nameSeparator)")
+            || text.hasPrefix("\(unclassified) API\(nameSeparator)")
     }
 
     private static func nameSuffix(for account: QuotaAccount) -> String {
