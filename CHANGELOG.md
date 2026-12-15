@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-15
+
+### Security
+
+- **No local paths in caches.** History file stamps now store a SHA-256 digest of the path instead of the path itself, so `snapshot.json` no longer contains the macOS user name. Older caches are cleaned on load and re-read once. Modification times keep sub-second precision across restarts, so unchanged files are not read again.
+- **Disabled sources leave nothing behind.** Turning off Codex or Antigravity clears their per-file history caches, and those caches are neither saved nor loaded while the source is off.
+- **History files are read in place.** Claude Code, Codex and Cursor history is read only from regular files inside each app's own directory. Symbolic links and other file types below that directory are refused, and the directory itself may still be a symbolic link. SQLite files are checked without opening a separate descriptor, and their `-wal`, `-shm` and `-journal` files must be absent or regular files. `scripts/audit-readonly.sh` checks the new file guard.
+
+### Fixed
+
+- **Plan multipliers.** Out-of-range or non-finite capacity multipliers fall back to the default instead of crashing.
+
 ## [1.1.5] - 2026-12-15
 
 ### Fixed
@@ -86,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.1.6]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.6
 [1.1.5]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.5
 [1.1.4]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.4
 [1.1.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.3
