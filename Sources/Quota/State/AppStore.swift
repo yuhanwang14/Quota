@@ -100,10 +100,20 @@ final class AppStore {
 
     @ObservationIgnored
     var onOpenDetailWindow: ((DetailSidebarItem?) -> Void)?
+    @ObservationIgnored
+    var onLanguageDidChange: (() -> Void)?
 
     var preferences: UserPreferences
     var snapshot: CoordinatorSnapshot
     var focusStatus: FocusStatus
+
+    var resolvedLanguageCode: String {
+        preferences.appLanguage.resolvedLanguageCode()
+    }
+
+    var locale: Locale {
+        Locale(identifier: resolvedLanguageCode)
+    }
 
     var selectedTab: PanelTabKind = .quota
     var selectedUsageRange: UsageRange = .today
@@ -318,6 +328,7 @@ final class AppStore {
         updatePowerCondition()
         updateController.start()
         companionSync.start()
+        desktopWidgets.syncLanguageCode(resolvedLanguageCode, forceReload: false)
         desktopWidgets.start { [weak self] in
             guard let self else { return }
             await coordinator.onUsageRangeSelected(.today)
@@ -626,6 +637,25 @@ final class AppStore {
     func setMenuBarMode(_ mode: MenuBarMode) {
         commitPreferences { prefs in
             prefs.menuBarMode = mode
+        }
+    }
+
+    func setAppLanguage(_ language: AppLanguage) {
+        let previousLanguageCode = resolvedLanguageCode
+        commitPreferences { prefs in
+            prefs.appLanguage = language
+        }
+        let nextLanguageCode = resolvedLanguageCode
+        desktopWidgets.syncLanguageCode(nextLanguageCode, forceReload: true)
+        if nextLanguageCode != previousLanguageCode {
+            onLanguageDidChange?()
+        }
+    }
+
+    func syncSystemLocaleChange() {
+        desktopWidgets.syncLanguageCode(resolvedLanguageCode, forceReload: false)
+        if preferences.appLanguage == .system {
+            onLanguageDidChange?()
         }
     }
 

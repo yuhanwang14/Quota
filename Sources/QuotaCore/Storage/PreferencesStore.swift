@@ -19,8 +19,10 @@ public final class PreferencesStore: @unchecked Sendable {
         guard var decoded = try? JSONDecoder().decode(UserPreferences.self, from: data) else {
             return UserPreferences()
         }
-        let presence = try? JSONDecoder().decode(PollIntervalPresence.self, from: data)
-        let hadValidRawKeys = presence?.ocxPollIntervalSeconds != nil && presence?.agyPollIntervalSeconds != nil
+        let presence = try? JSONDecoder().decode(MigrationPresence.self, from: data)
+        let hadValidRawKeys = presence?.ocxPollIntervalSeconds != nil
+            && presence?.agyPollIntervalSeconds != nil
+            && presence?.appLanguage != nil
         let didMigrateValues = decoded.migratePollIntervals()
         if didMigrateValues || !hadValidRawKeys {
             saveLocked(decoded)
@@ -40,19 +42,22 @@ public final class PreferencesStore: @unchecked Sendable {
         }
     }
 
-    private struct PollIntervalPresence: Decodable {
+    private struct MigrationPresence: Decodable {
         let ocxPollIntervalSeconds: TimeInterval?
         let agyPollIntervalSeconds: TimeInterval?
+        let appLanguage: AppLanguage?
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.ocxPollIntervalSeconds = (try? c.decodeIfPresent(TimeInterval.self, forKey: .ocxPollIntervalSeconds)) ?? nil
             self.agyPollIntervalSeconds = (try? c.decodeIfPresent(TimeInterval.self, forKey: .agyPollIntervalSeconds)) ?? nil
+            self.appLanguage = (try? c.decodeIfPresent(AppLanguage.self, forKey: .appLanguage)) ?? nil
         }
 
         private enum CodingKeys: String, CodingKey {
             case ocxPollIntervalSeconds
             case agyPollIntervalSeconds
+            case appLanguage
         }
     }
 }

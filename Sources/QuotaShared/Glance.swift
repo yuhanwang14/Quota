@@ -72,6 +72,7 @@ public extension CompanionSnapshot {
 #if os(macOS)
 public enum DesktopWidgetCache {
     public static let group = "H757XFW8A9.com.yuhanwang.quota.widgets"
+    public static let languageKey = "appLanguage"
 
     private static var location: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
@@ -86,6 +87,14 @@ public enum DesktopWidgetCache {
     public static func write(_ snapshot: CompanionSnapshot) throws {
         guard let location else { throw CocoaError(.fileNoSuchFile) }
         try CompanionSnapshotCodec.encode(snapshot.desktopProjection()).write(to: location, options: .atomic)
+    }
+
+    public static func readLanguageCode(defaults: UserDefaults? = UserDefaults(suiteName: group)) -> String? {
+        defaults?.string(forKey: languageKey)
+    }
+
+    public static func writeLanguageCode(_ code: String, defaults: UserDefaults? = UserDefaults(suiteName: group)) {
+        defaults?.set(code, forKey: languageKey)
     }
 }
 #endif

@@ -108,15 +108,15 @@ public enum MetricFormatters {
         return "\(formatHugeIntegerOrScientific(scaled))%"
     }
 
-    public static func formatCountdown(until resetAt: Date?, now: Date = Date()) -> String {
+    public static func formatCountdown(until resetAt: Date?, now: Date = Date(), locale: Locale = .current) -> String {
         guard let resetAt else { return "—" }
         let interval = resetAt.timeIntervalSince(now)
         guard interval.isFinite else { return "—" }
         if interval <= 0 {
-            return "等待刷新"
+            return AppLocalization.string("metric.countdown.awaiting_refresh", bundle: .module, locale: locale)
         }
         if interval < 60 {
-            return "即将重置"
+            return AppLocalization.string("metric.countdown.resets_soon", bundle: .module, locale: locale)
         }
         if interval < 3_600 {
             let minutes = Int(interval) / 60
@@ -132,24 +132,32 @@ public enum MetricFormatters {
             return "\(hours)h \(minutes)m"
         }
         let dayValue = (interval / 86_400.0).rounded()
-        return "\(formatHugeIntegerOrScientific(max(1, dayValue))) 天后"
+        let dayText = formatHugeIntegerOrScientific(max(1, dayValue))
+        return AppLocalization.format("metric.countdown.in_days", bundle: .module, locale: locale, dayText)
     }
 
-    public static func formatRelativeAge(since date: Date?, now: Date = Date()) -> String {
-        guard let date else { return "未更新" }
+    public static func formatRelativeAge(since date: Date?, now: Date = Date(), locale: Locale = .current) -> String {
+        guard let date else {
+            return AppLocalization.string("metric.relative.not_updated", bundle: .module, locale: locale)
+        }
         let interval = max(0, now.timeIntervalSince(date))
-        guard interval.isFinite else { return "未更新" }
+        guard interval.isFinite else {
+            return AppLocalization.string("metric.relative.not_updated", bundle: .module, locale: locale)
+        }
         if interval < 60 {
-            return "刚刚"
+            return AppLocalization.string("metric.relative.just_now", bundle: .module, locale: locale)
         }
         if interval < 3_600 {
-            return "\(Int(interval) / 60) 分钟前"
+            let minutes = Int64(Int(interval) / 60)
+            return AppLocalization.format("metric.relative.minutes_ago", bundle: .module, locale: locale, minutes)
         }
         if interval < 86_400 {
-            return "\(Int(interval) / 3_600) 小时前"
+            let hours = Int64(Int(interval) / 3_600)
+            return AppLocalization.format("metric.relative.hours_ago", bundle: .module, locale: locale, hours)
         }
         let days = (interval / 86_400.0).rounded(.towardZero)
-        return "\(formatHugeIntegerOrScientific(max(1, days))) 天前"
+        let dayText = formatHugeIntegerOrScientific(max(1, days))
+        return AppLocalization.format("metric.relative.days_ago", bundle: .module, locale: locale, dayText)
     }
 
     private static let safeInt64Threshold: Double = 9_000_000_000_000_000_000.0

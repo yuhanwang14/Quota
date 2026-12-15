@@ -64,6 +64,7 @@ struct DetailWindowRootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 720, idealWidth: 940, minHeight: 500, idealHeight: 620)
+        .environment(\.locale, store.locale)
     }
 
     @ViewBuilder

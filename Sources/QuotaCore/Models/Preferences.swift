@@ -341,6 +341,48 @@ public struct SourceInstallationState: Equatable, Codable, Sendable {
     }
 }
 
+public enum AppLanguage: String, CaseIterable, Codable, Sendable {
+    case system
+    case english
+    case simplifiedChinese
+
+    public static func resolveSystemLanguageCode(
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> String {
+        AppLocalization.resolveLanguageCode(preferredLanguages: preferredLanguages)
+    }
+
+    public func resolvedLanguageCode(
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> String {
+        switch self {
+        case .system:
+            return Self.resolveSystemLanguageCode(preferredLanguages: preferredLanguages)
+        case .english:
+            return "en"
+        case .simplifiedChinese:
+            return "zh-Hans"
+        }
+    }
+
+    public func resolvedLocale(
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> Locale {
+        Locale(identifier: resolvedLanguageCode(preferredLanguages: preferredLanguages))
+    }
+
+    public func displayTitle(in languageCode: String) -> String {
+        switch self {
+        case .system:
+            return AppLocalization.string("settings.language.system", bundle: .module, languageCode: languageCode)
+        case .english:
+            return AppLocalization.string("settings.language.english", bundle: .module, languageCode: languageCode)
+        case .simplifiedChinese:
+            return AppLocalization.string("settings.language.simplified_chinese", bundle: .module, languageCode: languageCode)
+        }
+    }
+}
+
 public enum QuotaDisplayDirection: String, CaseIterable, Codable, Sendable {
     case remaining
     case used
@@ -389,6 +431,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
     public var disabledSources: Set<DataSourceKind>
     public var companionSyncEnabled: Bool
     public var companionDeviceID: String?
+    public var appLanguage: AppLanguage
 
     public init(
         displayDirection: QuotaDisplayDirection = .remaining,
@@ -405,7 +448,8 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         automaticallyInstallsUpdates: Bool = true,
         disabledSources: Set<DataSourceKind> = [],
         companionSyncEnabled: Bool = true,
-        companionDeviceID: String? = nil
+        companionDeviceID: String? = nil,
+        appLanguage: AppLanguage = .system
     ) {
         self.displayDirection = displayDirection
         self.menuBarMode = menuBarMode
@@ -422,6 +466,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.disabledSources = disabledSources
         self.companionSyncEnabled = companionSyncEnabled
         self.companionDeviceID = companionDeviceID.flatMap(Self.normalizedCompanionDeviceID)
+        self.appLanguage = appLanguage
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -440,6 +485,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         case disabledSources
         case companionSyncEnabled
         case companionDeviceID
+        case appLanguage
     }
 
     public init(from decoder: Decoder) throws {
@@ -461,6 +507,11 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.companionSyncEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .companionSyncEnabled)) ?? true
         self.companionDeviceID = ((try? c.decodeIfPresent(String.self, forKey: .companionDeviceID)) ?? nil)
             .flatMap(Self.normalizedCompanionDeviceID)
+        if c.contains(.appLanguage) {
+            self.appLanguage = (try? c.decodeIfPresent(AppLanguage.self, forKey: .appLanguage)) ?? .system
+        } else {
+            self.appLanguage = .simplifiedChinese
+        }
     }
 
     public var companionRecordName: String? {

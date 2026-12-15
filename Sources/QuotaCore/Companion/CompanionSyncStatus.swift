@@ -75,7 +75,7 @@ public enum CompanionSyncStatus: Equatable, Sendable {
         case .notSignedIn:
             return "未登录 iCloud"
         case .synced(let date):
-            return "已同步 · \(MetricFormatters.formatRelativeAge(since: date, now: now))"
+            return "已同步 · \(MetricFormatters.formatRelativeAge(since: date, now: now, locale: Locale(identifier: "zh-Hans")))"
         case .failed(let failure):
             return failure.shortChineseDescription
         case .deleting:

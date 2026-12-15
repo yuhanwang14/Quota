@@ -120,7 +120,7 @@ enum MenuBarIconRenderer {
         }
         lines.append(contentsOf: focus.backupHints)
         if let updatedAt {
-            lines.append("更新于 \(MetricFormatters.formatRelativeAge(since: updatedAt, now: now))")
+            lines.append("更新于 \(MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: Locale(identifier: "zh-Hans")))")
         }
         return lines.joined(separator: "\n")
     }
@@ -141,7 +141,7 @@ enum MenuBarIconRenderer {
         }
         lines.append(contentsOf: backupHints)
         if let updatedAt {
-            lines.append("更新：\(MetricFormatters.formatRelativeAge(since: updatedAt, now: now))")
+            lines.append("更新：\(MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: Locale(identifier: "zh-Hans")))")
         }
         return lines.joined(separator: "\n")
     }

@@ -59,16 +59,46 @@ struct MetricFormattersTests {
         #expect(MetricFormatters.formatPercent(1.05) == "105%")
     }
 
-    @Test("Countdown formatting covers all 6 states")
+    @Test("Countdown formatting covers all 6 states in zh-Hans and en")
     func countdownFormatting() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(MetricFormatters.formatCountdown(until: nil, now: now) == "—")
-        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(-10), now: now) == "等待刷新")
-        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(45), now: now) == "即将重置")
-        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(42 * 60), now: now) == "42m")
-        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(4 * 3600 + 21 * 60), now: now) == "4h 21m")
-        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(12 * 3600), now: now) == "12h")
-        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(3 * 86400 + 3600), now: now) == "3 天后")
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
+
+        #expect(MetricFormatters.formatCountdown(until: nil, now: now, locale: zh) == "—")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(-10), now: now, locale: zh) == "等待刷新")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(45), now: now, locale: zh) == "即将重置")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(42 * 60), now: now, locale: zh) == "42m")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(4 * 3600 + 21 * 60), now: now, locale: zh) == "4h 21m")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(12 * 3600), now: now, locale: zh) == "12h")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(3 * 86400 + 3600), now: now, locale: zh) == "3 天后")
+
+        #expect(MetricFormatters.formatCountdown(until: nil, now: now, locale: en) == "—")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(-10), now: now, locale: en) == "Awaiting refresh")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(45), now: now, locale: en) == "Resets soon")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(42 * 60), now: now, locale: en) == "42m")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(4 * 3600 + 21 * 60), now: now, locale: en) == "4h 21m")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(12 * 3600), now: now, locale: en) == "12h")
+        #expect(MetricFormatters.formatCountdown(until: now.addingTimeInterval(3 * 86400 + 3600), now: now, locale: en) == "in 3d")
+    }
+
+    @Test("Relative age formatting covers all ranges in zh-Hans and en")
+    func relativeAgeFormatting() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
+
+        #expect(MetricFormatters.formatRelativeAge(since: nil, now: now, locale: zh) == "未更新")
+        #expect(MetricFormatters.formatRelativeAge(since: now.addingTimeInterval(-30), now: now, locale: zh) == "刚刚")
+        #expect(MetricFormatters.formatRelativeAge(since: now.addingTimeInterval(-5 * 60), now: now, locale: zh) == "5 分钟前")
+        #expect(MetricFormatters.formatRelativeAge(since: now.addingTimeInterval(-2 * 3600), now: now, locale: zh) == "2 小时前")
+        #expect(MetricFormatters.formatRelativeAge(since: now.addingTimeInterval(-3 * 86400 - 10), now: now, locale: zh) == "3 天前")
+
+        #expect(MetricFormatters.formatRelativeAge(since: nil, now: now, locale: en) == "Not Updated")
+        #expect(MetricFormatters.formatRelativeAge(since: now.addingTimeInterval(-30), now: now, locale: en) == "Just now")
+        #expect(MetricFormatters.formatRelativeAge(since: now.addingTimeInterval(-5 * 60), now: now, locale: en) == "5m ago")
+        #expect(MetricFormatters.formatRelativeAge(since: now.addingTimeInterval(-2 * 3600), now: now, locale: en) == "2h ago")
+        #expect(MetricFormatters.formatRelativeAge(since: now.addingTimeInterval(-3 * 86400 - 10), now: now, locale: en) == "3d ago")
     }
 
     @Test("Huge finite doubles and dates format safely without integer overflow traps")
@@ -88,8 +118,13 @@ struct MetricFormattersTests {
 
         let extremeDate = Date(timeIntervalSince1970: 1e20)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(MetricFormatters.formatCountdown(until: extremeDate, now: now).hasSuffix("天后"))
-        #expect(MetricFormatters.formatRelativeAge(since: now, now: extremeDate).hasSuffix("天前"))
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
+        #expect(MetricFormatters.formatCountdown(until: extremeDate, now: now, locale: zh).hasSuffix("天后"))
+        #expect(MetricFormatters.formatRelativeAge(since: now, now: extremeDate, locale: zh).hasSuffix("天前"))
+        #expect(MetricFormatters.formatCountdown(until: extremeDate, now: now, locale: en).hasPrefix("in "))
+        #expect(MetricFormatters.formatCountdown(until: extremeDate, now: now, locale: en).hasSuffix("d"))
+        #expect(MetricFormatters.formatRelativeAge(since: now, now: extremeDate, locale: en).hasSuffix("d ago"))
     }
 
     @Test("A3-1 & P1: Double-to-integer chart axis formatting and saturating subtraction handle extreme inputs without trapping")

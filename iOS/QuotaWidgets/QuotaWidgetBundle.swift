@@ -71,5 +71,18 @@ struct GlanceView: View {
         }
         .widgetURL(destination == .usage && entry.weekly ? GlanceDestination.week.url : destination.url)
         .containerBackground(.fill.tertiary, for: .widget)
+        .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
+    }
+}
+
+private struct WidgetLocaleModifier: ViewModifier {
+    let languageCode: String?
+
+    func body(content: Content) -> some View {
+        if let languageCode {
+            content.environment(\.locale, Locale(identifier: languageCode))
+        } else {
+            content
+        }
     }
 }

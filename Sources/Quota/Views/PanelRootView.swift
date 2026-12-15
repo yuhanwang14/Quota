@@ -40,6 +40,7 @@ struct PanelRootView: View {
         }
         .frame(width: PanelMetrics.panelWidth)
         .background(Color.clear)
+        .environment(\.locale, store.locale)
         .offset(y: store.panelContentOffsetY)
         .onChange(of: headerHeight + bodyHeight + footerHeight) { _, total in
             onIdealHeightChange(total)
@@ -63,7 +64,7 @@ struct PanelRootView: View {
                             }
                         }
                     } label: {
-                        Text(tab.displayTitle)
+                        tabTitleText(for: tab)
                             .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                             .foregroundStyle(isSelected ? .primary : .secondary)
                             .frame(maxWidth: .infinity)
@@ -74,7 +75,7 @@ struct PanelRootView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("tab-\(tab.rawValue)")
-                    .accessibilityLabel(tab.displayTitle)
+                    .accessibilityLabel(tabTitleText(for: tab))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
@@ -91,6 +92,15 @@ struct PanelRootView: View {
         .padding(.horizontal, PanelMetrics.outerPadding)
         .padding(.top, 12)
         .padding(.bottom, 6)
+    }
+
+    private func tabTitleText(for tab: PanelTabKind) -> Text {
+        switch tab {
+        case .quota:
+            Text("panel.tab.quota", bundle: .module)
+        case .usage:
+            Text("panel.tab.usage", bundle: .module)
+        }
     }
 
     @ViewBuilder

@@ -49,7 +49,7 @@ final class DetailWindowController: NSObject, NSWindowDelegate {
         newWindow.tabbingMode = .disallowed
         newWindow.delegate = self
 
-        let hosting = NSHostingController(rootView: DetailWindowRootView(store: store))
+        let hosting = NSHostingController(rootView: LocalizedRootView(store: store) { DetailWindowRootView(store: self.store) })
         hosting.sizingOptions = []
         newWindow.contentViewController = hosting
 

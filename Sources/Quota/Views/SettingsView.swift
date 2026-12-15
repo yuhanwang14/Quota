@@ -25,6 +25,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .frame(maxWidth: 680)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .environment(\.locale, store.locale)
         .onAppear {
             store.clearAllToolPathErrors()
             store.refreshLaunchAtLoginStatus()
@@ -345,6 +346,18 @@ struct SettingsView: View {
 
     private var launchAtLoginSection: some View {
         Section("系统") {
+            Picker(selection: Binding(
+                get: { store.preferences.appLanguage },
+                set: { store.setAppLanguage($0) }
+            )) {
+                ForEach(AppLanguage.allCases, id: \.self) { language in
+                    languageOptionText(for: language)
+                        .tag(language)
+                }
+            } label: {
+                Text("settings.language.title", bundle: .module)
+            }
+
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("开机启动", isOn: Binding(
                     get: { store.launchAtLoginEnabled },
@@ -357,6 +370,17 @@ struct SettingsView: View {
                         .foregroundStyle(store.launchAtLoginRequiresApproval ? .orange : .red)
                 }
             }
+        }
+    }
+
+    private func languageOptionText(for language: AppLanguage) -> Text {
+        switch language {
+        case .system:
+            Text("settings.language.system", bundle: .module)
+        case .english:
+            Text("settings.language.english", bundle: .module)
+        case .simplifiedChinese:
+            Text("settings.language.simplified_chinese", bundle: .module)
         }
     }
 

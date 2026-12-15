@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Quota",
+    defaultLocalization: "en",
     platforms: [
         .macOS(.v26),
         .iOS(.v26),
@@ -24,15 +25,27 @@ let package = Package(
         )
     ],
     targets: [
-        .target(name: "QuotaDesign", dependencies: ["QuotaShared"]),
+        .target(
+            name: "QuotaDesign",
+            dependencies: ["QuotaShared"],
+            resources: [
+                .process("Resources")
+            ]
+        ),
         .target(
             name: "QuotaShared",
-            path: "Sources/QuotaShared"
+            path: "Sources/QuotaShared",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .target(
             name: "QuotaCore",
             dependencies: ["QuotaShared"],
             path: "Sources/QuotaCore",
+            resources: [
+                .process("Resources")
+            ],
             linkerSettings: [
                 .linkedLibrary("sqlite3")
             ]
@@ -40,7 +53,10 @@ let package = Package(
         .executableTarget(
             name: "Quota",
             dependencies: ["QuotaCore", "QuotaDesign"],
-            path: "Sources/Quota"
+            path: "Sources/Quota",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .testTarget(
             name: "QuotaCoreTests",

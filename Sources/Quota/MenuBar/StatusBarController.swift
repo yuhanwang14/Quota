@@ -98,6 +98,24 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         )
     }
 
+    private func l(_ key: String) -> String {
+        AppLocalization.string(key, bundle: .module, languageCode: store.resolvedLanguageCode)
+    }
+
+    func refreshLocalization() {
+        updateTooltipOnly()
+        if let menu = statusItem.menu {
+            let rebuilt = buildActionMenu()
+            for item in menu.items {
+                menu.removeItem(item)
+            }
+            for item in rebuilt.items {
+                rebuilt.removeItem(item)
+                menu.addItem(item)
+            }
+        }
+    }
+
     private func updateTooltipOnly() {
         guard let button = statusItem.button else { return }
         updateTooltipAndAccessibility(
@@ -117,7 +135,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             focus: focus,
             updatedAt: store.snapshot.lastQuotaUpdatedAt
         )
-        button.setAccessibilityLabel("Quota AI 额度")
+        button.setAccessibilityLabel(l("status_bar.accessibility.label"))
         button.setAccessibilityValue(summary)
     }
 
@@ -149,9 +167,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func buildActionMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        let languageCode = store.resolvedLanguageCode
 
         let refreshItem = NSMenuItem(
-            title: "立即刷新",
+            title: AppLocalization.string("menu.status.refresh_now", bundle: .module, languageCode: languageCode),
             action: #selector(triggerNormalRefresh(_:)),
             keyEquivalent: "r"
         )
@@ -163,9 +182,14 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let deepTitle: String
         if cooldown > 0 {
             let remaining = max(0, SaturatingMath.clampedInt(from: ceil(max(0, cooldown))))
-            deepTitle = "深度探测上游（冷却 \(remaining)s）"
+            deepTitle = AppLocalization.format(
+                "menu.status.deep_probe_cooldown",
+                bundle: .module,
+                languageCode: languageCode,
+                Int64(remaining)
+            )
         } else {
-            deepTitle = "深度探测上游"
+            deepTitle = AppLocalization.string("menu.status.deep_probe", bundle: .module, languageCode: languageCode)
         }
         let deepItem = NSMenuItem(
             title: deepTitle,
@@ -180,7 +204,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
 
         let detailItem = NSMenuItem(
-            title: "打开详情",
+            title: AppLocalization.string("menu.status.open_details", bundle: .module, languageCode: languageCode),
             action: #selector(openDetailSettings(_:)),
             keyEquivalent: ","
         )
@@ -191,7 +215,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
 
         let quitItem = NSMenuItem(
-            title: "退出",
+            title: AppLocalization.string("menu.status.quit", bundle: .module, languageCode: languageCode),
             action: #selector(quitApp(_:)),
             keyEquivalent: "q"
         )

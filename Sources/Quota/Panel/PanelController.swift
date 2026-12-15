@@ -13,7 +13,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let store: AppStore
     private var panel: QuotaPanel?
     private var glassView: NSGlassEffectView?
-    private var hostingView: NSHostingView<PanelRootView>?
+    private var hostingView: NSHostingView<LocalizedRootView<PanelRootView>>?
 
     private var idealContentHeight: CGFloat = defaultIdealHeight
     private var requestedFrame: NSRect?
@@ -172,7 +172,7 @@ final class PanelController: NSObject, NSWindowDelegate {
                 self?.showMoreMenu(from: view)
             }
         )
-        let hosting = NSHostingView(rootView: rootView)
+        let hosting = NSHostingView(rootView: LocalizedRootView(store: store) { rootView })
         hosting.frame = glass.bounds
         hosting.autoresizingMask = [.width, .height]
         hosting.wantsLayer = true

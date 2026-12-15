@@ -21,6 +21,7 @@ final class HoverCardPresenter {
     private var ownerID: UUID?
     private weak var anchorView: NSView?
     private var contentProvider: (@MainActor () -> AnyView?)?
+    var localeProvider: (@MainActor () -> Locale)?
 
     func hoverBegan(ownerID: UUID, anchor: NSView, content: @escaping @MainActor () -> AnyView?) {
         self.ownerID = ownerID
@@ -143,7 +144,11 @@ final class HoverCardPresenter {
     }
 
     private func wrappedContent(_ content: AnyView, size: CGSize?) -> AnyView {
-        AnyView(HoverCardOverlay(content: content, cornerRadius: Self.cornerRadius, size: size))
+        let locale = localeProvider?() ?? .current
+        return AnyView(
+            HoverCardOverlay(content: content, cornerRadius: Self.cornerRadius, size: size)
+                .environment(\.locale, locale)
+        )
     }
 
     private func ensureCardWindow() -> (NSPanel, NSHostingController<AnyView>) {
@@ -261,19 +266,23 @@ private struct HoverCardModifier: ViewModifier {
 
     @State private var ownerID = UUID()
     @State private var anchorBox = HoverCardAnchorBox()
+    @Environment(\.locale) private var locale
 
     func body(content: Content) -> some View {
+        let localizedCard: @MainActor () -> AnyView? = {
+            card().map { AnyView($0.environment(\.locale, locale)) }
+        }
         content
             .background(HoverCardAnchor(box: anchorBox))
             .onHover { isHovering in
                 if isHovering, let anchorView = anchorBox.view {
-                    HoverCardPresenter.shared.hoverBegan(ownerID: ownerID, anchor: anchorView, content: card)
+                    HoverCardPresenter.shared.hoverBegan(ownerID: ownerID, anchor: anchorView, content: localizedCard)
                 } else {
                     HoverCardPresenter.shared.hoverEnded(ownerID: ownerID)
                 }
             }
             .onChange(of: contentKey) {
-                HoverCardPresenter.shared.contentChanged(ownerID: ownerID, content: card)
+                HoverCardPresenter.shared.contentChanged(ownerID: ownerID, content: localizedCard)
             }
             .onDisappear {
                 HoverCardPresenter.shared.hoverEnded(ownerID: ownerID)

@@ -66,6 +66,17 @@ final class DesktopWidgetPublisher {
         }
     }
 
+    func syncLanguageCode(_ code: String, forceReload: Bool) {
+        guard enabled else { return }
+        let previous = DesktopWidgetCache.readLanguageCode()
+        if previous != code {
+            DesktopWidgetCache.writeLanguageCode(code)
+            WidgetCenter.shared.reloadAllTimelines()
+        } else if forceReload {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
     func stop() {
         refresh?.cancel()
         refresh = nil

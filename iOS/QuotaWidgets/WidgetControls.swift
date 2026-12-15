@@ -21,6 +21,13 @@ enum WidgetOptions {
         get { defaults?.bool(forKey: "hideWidgetMetrics") ?? false }
         set { defaults?.set(newValue, forKey: "hideWidgetMetrics") }
     }
+
+    static var appLanguage: String? {
+        guard let raw = defaults?.string(forKey: "appLanguage"), !raw.isEmpty else {
+            return nil
+        }
+        return raw
+    }
 }
 
 struct WidgetPrivacyControl: ControlWidget {

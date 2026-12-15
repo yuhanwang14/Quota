@@ -160,6 +160,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/QuotaWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Quota;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.yuhanwang.quota.ios;
 				INFOPLIST_KEY_WKApplication = YES;
@@ -179,6 +180,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/QuotaWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Quota;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.yuhanwang.quota.ios;
 				INFOPLIST_KEY_WKApplication = YES;
@@ -347,9 +349,10 @@
 				};
 			};
 			buildConfigurationList = A10000000000000000000070;
-			developmentRegion = "zh-Hans";
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				en,
 				"zh-Hans",
 				Base,
 			);

@@ -96,6 +96,36 @@ chmod +x "$MACOS_DIR/Quota"
 cp "$ROOT_DIR/Assets/ocx-logo-light.svg" "$ROOT_DIR/Assets/ocx-logo-dark.svg" "$RESOURCES_DIR/"
 cp "$ROOT_DIR/Assets/AppIcon.icns" "$RESOURCES_DIR/"
 cp "$ROOT_DIR/LICENSE" "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$RESOURCES_DIR/"
+
+for BUNDLE_PATH in "$BIN_DIR"/*_*.bundle; do
+    [[ -d "$BUNDLE_PATH" ]] || continue
+    BUNDLE_NAME="$(basename "$BUNDLE_PATH")"
+    if [[ "$BUNDLE_NAME" == *Tests.bundle ]]; then
+        continue
+    fi
+    ditto "$BUNDLE_PATH" "$RESOURCES_DIR/$BUNDLE_NAME"
+    rm -rf "$RESOURCES_DIR/$BUNDLE_NAME/Contents/_CodeSignature"
+done
+
+REQUIRED_RESOURCE_BUNDLES=(
+    "Quota_Quota.bundle"
+    "Quota_QuotaCore.bundle"
+    "Quota_QuotaDesign.bundle"
+    "Quota_QuotaShared.bundle"
+)
+for REQUIRED_BUNDLE in "${REQUIRED_RESOURCE_BUNDLES[@]}"; do
+    BUNDLED_PATH="$RESOURCES_DIR/$REQUIRED_BUNDLE"
+    if [[ ! -d "$BUNDLED_PATH" ]] || [[ ! -f "$BUNDLED_PATH/Contents/Info.plist" ]]; then
+        echo "Error: Missing required resource bundle at $BUNDLED_PATH" >&2
+        exit 1
+    fi
+    for LOC_CODE in en zh-Hans; do
+        if [[ ! -f "$BUNDLED_PATH/Contents/Resources/${LOC_CODE}.lproj/Localizable.strings" ]]; then
+            echo "Error: Missing ${LOC_CODE}.lproj/Localizable.strings in $BUNDLED_PATH" >&2
+            exit 1
+        fi
+    done
+done
 if [[ -n "$PROVISIONING_PROFILE" ]]; then
     cp "$PROVISIONING_PROFILE" "$CONTENTS_DIR/embedded.provisionprofile"
     WIDGET_DIR="$CONTENTS_DIR/PlugIns/QuotaMacWidgets.appex"
@@ -126,7 +156,12 @@ cat > "$CONTENTS_DIR/Info.plist" << PLIST
         </dict>
     </array>
     <key>CFBundleDevelopmentRegion</key>
-    <string>zh_CN</string>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+    </array>
     <key>CFBundleDisplayName</key>
     <string>Quota</string>
     <key>CFBundleExecutable</key>
@@ -169,6 +204,30 @@ else
     codesign --force --options runtime --timestamp ${CODESIGN_ENTITLEMENT_ARGS[@]+"${CODESIGN_ENTITLEMENT_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$APP_DIR"
 fi
 
+codesign --verify --deep --strict "$APP_DIR"
+
+swift -e '
+import Foundation
+let appURL = URL(fileURLWithPath: CommandLine.arguments[1])
+guard let appBundle = Bundle(url: appURL), let resURL = appBundle.resourceURL else {
+    fputs("Error: could not resolve Bundle.resourceURL for app\n", stderr)
+    exit(1)
+}
+for name in ["Quota_Quota", "Quota_QuotaCore", "Quota_QuotaDesign", "Quota_QuotaShared"] {
+    let url = resURL.appendingPathComponent(name + ".bundle")
+    guard let modBundle = Bundle(url: url) else {
+        fputs("Error: failed to load resource bundle \(url.path)\n", stderr)
+        exit(1)
+    }
+    for loc in ["en", "zh-Hans"] {
+        guard modBundle.url(forResource: loc, withExtension: "lproj") != nil else {
+            fputs("Error: missing \(loc).lproj in \(name).bundle\n", stderr)
+            exit(1)
+        }
+    }
+}
+' "$APP_DIR"
+
 if [[ -n "$PROVISIONING_PROFILE" ]]; then
     SIGNED_ENTITLEMENTS="$(codesign -d --entitlements - --xml "$APP_DIR" 2>/dev/null || true)"
     if ! grep -qF "$CONTAINER_IDENTIFIER" <<< "$SIGNED_ENTITLEMENTS"; then
@@ -188,6 +247,7 @@ rm -rf "$OUTPUT_APP"
 mkdir -p "$ROOT_DIR/build"
 ditto "$APP_DIR" "$OUTPUT_APP"
 xattr -cr "$OUTPUT_APP"
+codesign --verify --deep --strict "$OUTPUT_APP"
 
 if [[ "$INSTALL" -eq 1 ]]; then
     TARGET_APP="/Applications/Quota.app"

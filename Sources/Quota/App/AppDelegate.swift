@@ -13,6 +13,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var defaultObservers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        HoverCardPresenter.shared.localeProvider = { [weak self] in
+            self?.store.locale ?? .current
+        }
+        store.onLanguageDidChange = { [weak self] in
+            self?.handleLanguageDidChange()
+        }
         NSApp.mainMenu = buildMinimalMainMenu()
 
         let panelController = PanelController(store: store)
@@ -193,15 +199,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         )
+
+        defaultObservers.append(
+            NotificationCenter.default.addObserver(
+                forName: NSLocale.currentLocaleDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.store.syncSystemLocaleChange()
+                }
+            }
+        )
+    }
+
+    private func handleLanguageDidChange() {
+        NSApp.mainMenu = buildMinimalMainMenu()
+        statusBarController?.refreshLocalization()
+    }
+
+    private func sidebarMenuKey(for item: DetailSidebarItem) -> String {
+        switch item {
+        case .overview: return "sidebar.overview"
+        case .ocx: return "sidebar.ocx"
+        case .codex: return "sidebar.codex"
+        case .claude: return "sidebar.claude"
+        case .antigravity: return "sidebar.antigravity"
+        case .cursor: return "sidebar.cursor"
+        case .diagnostics: return "sidebar.diagnostics"
+        case .settings: return "menu.app.settings"
+        }
     }
 
     private func buildMinimalMainMenu() -> NSMenu {
+        let languageCode = store.resolvedLanguageCode
+        func l(_ key: String) -> String {
+            AppLocalization.string(key, bundle: .module, languageCode: languageCode)
+        }
+
         let mainMenu = NSMenu()
 
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu(title: "Quota")
         let settingsMenuItem = NSMenuItem(
-            title: "设置…",
+            title: l("menu.app.settings"),
             action: #selector(openDetailSettings(_:)),
             keyEquivalent: ","
         )
@@ -211,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(NSMenuItem.separator())
 
         let quitItem = NSMenuItem(
-            title: "退出 Quota",
+            title: l("menu.app.quit"),
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
@@ -221,27 +262,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.addItem(appMenuItem)
 
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "编辑")
+        let editMenu = NSMenu(title: l("menu.edit.title"))
         let editCutMenuItem = NSMenuItem(
-            title: "剪切",
+            title: l("menu.edit.cut"),
             action: #selector(NSText.cut(_:)),
             keyEquivalent: "x"
         )
         editCutMenuItem.keyEquivalentModifierMask = [.command]
         let editCopyMenuItem = NSMenuItem(
-            title: "拷贝",
+            title: l("menu.edit.copy"),
             action: #selector(NSText.copy(_:)),
             keyEquivalent: "c"
         )
         editCopyMenuItem.keyEquivalentModifierMask = [.command]
         let editPasteMenuItem = NSMenuItem(
-            title: "粘贴",
+            title: l("menu.edit.paste"),
             action: #selector(NSText.paste(_:)),
             keyEquivalent: "v"
         )
         editPasteMenuItem.keyEquivalentModifierMask = [.command]
         let editSelectAllMenuItem = NSMenuItem(
-            title: "全选",
+            title: l("menu.edit.select_all"),
             action: #selector(NSText.selectAll(_:)),
             keyEquivalent: "a"
         )
@@ -254,9 +295,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.addItem(editMenuItem)
 
         let windowMenuItem = NSMenuItem()
-        let windowMenu = NSMenu(title: "窗口")
+        let windowMenu = NSMenu(title: l("menu.window.title"))
         let detailMenuItem = NSMenuItem(
-            title: "打开详情窗口",
+            title: l("menu.window.open_details"),
             action: #selector(openDetailWindow(_:)),
             keyEquivalent: ""
         )
@@ -267,7 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for (idx, item) in DetailSidebarItem.allCases.enumerated() {
             guard item != .settings else { continue }
             let sectionItem = NSMenuItem(
-                title: item.title,
+                title: l(sidebarMenuKey(for: item)),
                 action: #selector(selectDetailSidebarSection(_:)),
                 keyEquivalent: "\(shortcutNumber)"
             )
@@ -279,7 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         windowMenu.addItem(NSMenuItem.separator())
         let closeItem = NSMenuItem(
-            title: "关闭",
+            title: l("menu.window.close"),
             action: #selector(NSWindow.performClose(_:)),
             keyEquivalent: "w"
         )
