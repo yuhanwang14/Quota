@@ -70,7 +70,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func statusCardText() -> String {
         let content = store.menuBarContent()
         let direction = store.preferences.displayDirection
-        var lines = [direction == .remaining ? "AI 额度剩余（按套餐容量加权）" : "AI 额度已用（按套餐容量加权）"]
+        var lines = [direction == .remaining ? "AI 额度剩余" : "AI 额度已用"]
         for provider in MenuBarIconRenderer.providerGroups {
             lines.append("\(provider.label)：\(MetricFormatters.formatPercent(content.providerFractions[provider.group]))")
         }

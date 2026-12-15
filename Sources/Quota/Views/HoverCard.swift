@@ -9,12 +9,11 @@ final class HoverCardPresenter {
     private static let hideDelay: Duration = .milliseconds(80)
     private static let maxCardWidth: CGFloat = 340
     private static let cornerRadius: CGFloat = 12
-    private static let shadowPadding: CGFloat = 28
+    private static let maskCapInset: CGFloat = 19
     private static let cursorGap = CGSize(width: 12, height: 20)
 
     private var cardWindow: NSPanel?
     private var hostingController: NSHostingController<AnyView>?
-    private var shadowView: NSView?
     private var pendingTask: Task<Void, Never>?
     private var followTimer: Timer?
     private var cardSize: CGSize = .zero
@@ -81,19 +80,17 @@ final class HoverCardPresenter {
             return
         }
         let (window, controller) = ensureCardWindow()
-        cardSize = fittedSize(controller, content: content)
+        let previousSize = cardSize
+        let nextSize = fittedSize(controller, content: content)
+        cardSize = nextSize
 
         let cursor = NSEvent.mouseLocation
-        let padding = Self.shadowPadding
-        window.setFrame(NSRect(origin: windowOrigin(for: cursor), size: cardSize).insetBy(dx: -padding, dy: -padding), display: true)
+        window.setFrame(NSRect(origin: windowOrigin(for: cursor), size: nextSize), display: true)
         lastCursor = cursor
-        shadowView?.layer?.shadowPath = CGPath(
-            roundedRect: CGRect(origin: CGPoint(x: padding, y: padding), size: cardSize),
-            cornerWidth: Self.cornerRadius,
-            cornerHeight: Self.cornerRadius,
-            transform: nil
-        )
         window.orderFront(nil)
+        if nextSize != previousSize {
+            window.invalidateShadow()
+        }
         startFollowingCursor()
     }
 
@@ -107,8 +104,8 @@ final class HoverCardPresenter {
             ? rightOfCursorX
             : cursor.x - Self.cursorGap.width - cardSize.width
         return NSPoint(
-            x: min(max(preferredX, visibleFrame.minX), visibleFrame.maxX - cardSize.width) - Self.shadowPadding,
-            y: min(max(preferredY, visibleFrame.minY), visibleFrame.maxY - cardSize.height) - Self.shadowPadding
+            x: min(max(preferredX, visibleFrame.minX), visibleFrame.maxX - cardSize.width),
+            y: min(max(preferredY, visibleFrame.minY), visibleFrame.maxY - cardSize.height)
         )
     }
 
@@ -131,14 +128,22 @@ final class HoverCardPresenter {
     }
 
     private func fittedSize(_ controller: NSHostingController<AnyView>, content: AnyView) -> CGSize {
-        controller.rootView = content
+        var resolvedContent = content
+        controller.rootView = wrappedContent(resolvedContent, size: nil)
         let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         var size = controller.sizeThatFits(in: unbounded)
         if size.width > Self.maxCardWidth {
-            controller.rootView = AnyView(content.environment(\.hoverCardCompact, true))
+            resolvedContent = AnyView(content.environment(\.hoverCardCompact, true))
+            controller.rootView = wrappedContent(resolvedContent, size: nil)
             size = controller.sizeThatFits(in: CGSize(width: Self.maxCardWidth, height: .greatestFiniteMagnitude))
         }
-        return CGSize(width: ceil(size.width), height: ceil(size.height))
+        let fitted = CGSize(width: ceil(size.width), height: ceil(size.height))
+        controller.rootView = wrappedContent(resolvedContent, size: fitted)
+        return fitted
+    }
+
+    private func wrappedContent(_ content: AnyView, size: CGSize?) -> AnyView {
+        AnyView(HoverCardOverlay(content: content, cornerRadius: Self.cornerRadius, size: size))
     }
 
     private func ensureCardWindow() -> (NSPanel, NSHostingController<AnyView>) {
@@ -153,7 +158,7 @@ final class HoverCardPresenter {
         )
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.hasShadow = false
+        window.hasShadow = true
         window.level = .popUpMenu
         window.ignoresMouseEvents = true
         window.hidesOnDeactivate = false
@@ -163,41 +168,66 @@ final class HoverCardPresenter {
         let controller = NSHostingController(rootView: AnyView(EmptyView()))
         controller.sizingOptions = []
 
-        let glass = NSGlassEffectView(frame: window.contentLayoutRect)
-        glass.style = .clear
-        glass.tintColor = NSColor.windowBackgroundColor.withAlphaComponent(0.35)
-        glass.cornerRadius = Self.cornerRadius
-        glass.autoresizingMask = [.width, .height]
-        controller.view.frame = glass.bounds
+        let effectView = NSVisualEffectView(frame: window.contentLayoutRect)
+        effectView.material = .popover
+        effectView.blendingMode = .behindWindow
+        effectView.state = .active
+        effectView.maskImage = Self.makeMaskImage()
+        effectView.autoresizingMask = [.width, .height]
+
+        controller.view.frame = effectView.bounds
         controller.view.autoresizingMask = [.width, .height]
-        glass.contentView = controller.view
-
-        let padding = Self.shadowPadding
-        let outer = NSView(frame: window.contentLayoutRect)
-        outer.wantsLayer = true
-        outer.layer?.masksToBounds = false
-        outer.layer?.shadowColor = NSColor.black.cgColor
-        outer.layer?.shadowOpacity = 0.55
-        outer.layer?.shadowRadius = 20
-        outer.layer?.shadowOffset = CGSize(width: 0, height: -8)
-
-        let container = NSView(frame: outer.bounds.insetBy(dx: padding, dy: padding))
-        container.wantsLayer = true
-        container.layer?.cornerRadius = Self.cornerRadius
-        container.layer?.cornerCurve = .continuous
-        container.layer?.masksToBounds = true
-        container.layer?.borderWidth = 0.5
-        container.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
-        container.autoresizingMask = [.width, .height]
-        glass.frame = container.bounds
-        container.addSubview(glass)
-        outer.addSubview(container)
-        window.contentView = outer
+        effectView.addSubview(controller.view)
+        window.contentView = effectView
 
         cardWindow = window
         hostingController = controller
-        shadowView = outer
         return (window, controller)
+    }
+
+    private static func makeMaskImage() -> NSImage {
+        let inset = maskCapInset
+        let side = inset * 2 + 1
+        let size = NSSize(width: side, height: side)
+        let path = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .path(in: CGRect(origin: .zero, size: size))
+            .cgPath
+        let image = NSImage(size: size, flipped: false) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.setFillColor(CGColor.black)
+            context.addPath(path)
+            context.fillPath()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
+        image.resizingMode = .stretch
+        return image
+    }
+}
+
+private struct HoverCardOverlay: View {
+    let content: AnyView
+    let cornerRadius: CGFloat
+    let size: CGSize?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    var body: some View {
+        content
+            .frame(width: size?.width, height: size?.height)
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: borderWidth)
+            }
+    }
+
+    private var borderColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.10)
+    }
+
+    private var borderWidth: CGFloat {
+        colorSchemeContrast == .increased ? 1 : 0.5
     }
 }
 
@@ -285,8 +315,8 @@ struct TooltipCardView: View {
     var body: some View {
         lineList(pairsInColumns: !isCompact)
         .font(.system(size: 12))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     private func lineList(pairsInColumns: Bool) -> some View {
@@ -296,8 +326,9 @@ struct TooltipCardView: View {
                 case .title(let title):
                     GridRow {
                         Text(title)
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 2)
                             .gridCellColumns(2)
                     }
                 case .plain(let plain):

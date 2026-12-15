@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-15
+
+### Fixed
+
+- **Hover cards.** Hover cards in the menu bar, panel and detail window use the native popover material with the system window shadow. The custom shadow no longer shows through the card as a grey haze, and the blurred frame around the card is gone. A hairline border adapts to light and dark appearance and thickens with Increase Contrast. The menu bar card title is now `AI 额度剩余` or `AI 额度已用`.
+
 ## [1.1.4] - 2026-12-15
 
 ### Fixed
@@ -80,6 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.1.5]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.5
 [1.1.4]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.4
 [1.1.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.3
 [1.1.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.2
