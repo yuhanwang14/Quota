@@ -43,26 +43,72 @@ private struct FamilyRingsCard: View {
             if size >= .xxLarge {
                 ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
                     let ring = snapshot.ring(for: family)
-                    HStack {
-                        QuotaDial(fraction: ring?.remainingFraction, tint: family.color)
-                            .frame(width: 36, height: 36)
-                        Text(family.displayName)
-                        Spacer(minLength: 2)
-                        if let symbol = ring?.alertLevel.symbolName {
-                            Image(systemName: symbol).foregroundStyle(ring?.alertLevel.color ?? .secondary)
-                        }
-                        Text(MetricFormatters.formatPercent(ring?.remainingFraction))
-                            .font(QuotaStyle.number(.headline))
+                    let dual = ring?.dualLayerRemaining
+                    let valueText: String = if let dual {
+                        "5h \(MetricFormatters.formatPercent(dual.fiveHour)) · 周 \(MetricFormatters.formatPercent(dual.weekly))"
+                    } else {
+                        MetricFormatters.formatPercent(ring?.remainingFraction)
                     }
-                    .accessibilityElement(children: .combine)
+                    let accessibilityValueText: String = if let dual {
+                        "5 小时剩余 \(MetricFormatters.formatPercent(dual.fiveHour))，每周剩余 \(MetricFormatters.formatPercent(dual.weekly))"
+                    } else {
+                        "剩余 \(MetricFormatters.formatPercent(ring?.remainingFraction))"
+                    }
+                    let alert = ring?.alertLevel ?? .none
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            QuotaDial(
+                                fraction: dual?.fiveHour ?? ring?.remainingFraction,
+                                innerFraction: dual?.weekly,
+                                tint: family.color
+                            )
+                            .frame(width: 36, height: 36)
+                            Text(family.displayName)
+                            Spacer(minLength: 2)
+                            if let symbol = ring?.alertLevel.symbolName {
+                                Image(systemName: symbol).foregroundStyle(ring?.alertLevel.color ?? .secondary)
+                            }
+                            Text(valueText)
+                                .font(QuotaStyle.number(.headline))
+                                .lineLimit(1)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                QuotaDial(
+                                    fraction: dual?.fiveHour ?? ring?.remainingFraction,
+                                    innerFraction: dual?.weekly,
+                                    tint: family.color
+                                )
+                                .frame(width: 36, height: 36)
+                                Text(family.displayName)
+                                Spacer(minLength: 2)
+                                if let symbol = ring?.alertLevel.symbolName {
+                                    Image(systemName: symbol).foregroundStyle(ring?.alertLevel.color ?? .secondary)
+                                }
+                            }
+                            Text(valueText)
+                                .font(QuotaStyle.number(.headline))
+                                .padding(.leading, 44)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(family.displayName)
+                    .accessibilityValue("\(accessibilityValueText)\(alert == .none ? "" : "，额度不足")")
                 }
             } else {
                 HStack(spacing: 12) {
                     ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
                         let ring = snapshot.ring(for: family)
-                        QuotaInstrument(family: family, fraction: ring?.remainingFraction, alert: ring?.alertLevel ?? .none)
-                            .frame(maxWidth: 120)
-                            .frame(maxWidth: .infinity)
+                        let dual = ring?.dualLayerRemaining
+                        QuotaInstrument(
+                            family: family,
+                            fraction: ring?.remainingFraction,
+                            fiveHourFraction: dual?.fiveHour,
+                            weeklyFraction: dual?.weekly,
+                            alert: ring?.alertLevel ?? .none
+                        )
+                        .frame(maxWidth: 120)
+                        .frame(maxWidth: .infinity)
                     }
                 }
             }

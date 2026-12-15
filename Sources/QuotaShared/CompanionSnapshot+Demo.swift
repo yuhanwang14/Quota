@@ -57,8 +57,8 @@ public extension CompanionSnapshot {
             quotaUpdatedAt: now.addingTimeInterval(-90),
             usageUpdatedAt: now.addingTimeInterval(-240),
             rings: [
-                CompanionRing(family: .claude, remainingFraction: 0.62, alertLevel: .none),
-                CompanionRing(family: .gpt, remainingFraction: 0.41, alertLevel: .none),
+                CompanionRing(family: .claude, remainingFraction: 0.62, alertLevel: .none, fiveHourRemaining: 0.88, weeklyRemaining: 0.62),
+                CompanionRing(family: .gpt, remainingFraction: 0.41, alertLevel: .none, fiveHourRemaining: 0.70, weeklyRemaining: 0.41),
                 CompanionRing(family: .gemini, remainingFraction: 0.18, alertLevel: .amber)
             ],
             overallAlertLevel: .amber,

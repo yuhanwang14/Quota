@@ -54,6 +54,11 @@ let package = Package(
             name: "QuotaSharedTests",
             dependencies: ["QuotaShared"],
             path: "Tests/QuotaSharedTests"
+        ),
+        .testTarget(
+            name: "QuotaTests",
+            dependencies: ["Quota", "QuotaCore", "QuotaDesign"],
+            path: "Tests/QuotaTests"
         )
     ],
     swiftLanguageModes: [.v6]

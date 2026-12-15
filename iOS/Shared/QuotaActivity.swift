@@ -14,12 +14,30 @@ struct QuotaActivity: ActivityAttributes, Sendable {
         let gemini: Double?
         let tokens: Int64?
         let requests: Int?
+        let claudeFiveHour: Double?
+        let claudeWeekly: Double?
+        let gptFiveHour: Double?
+        let gptWeekly: Double?
+        let geminiFiveHour: Double?
+        let geminiWeekly: Double?
 
         init(_ snapshot: CompanionSnapshot, at now: Date) {
             generatedAt = snapshot.generatedAt
-            claude = snapshot.ring(for: .claude)?.remainingFraction
-            gpt = snapshot.ring(for: .gpt)?.remainingFraction
-            gemini = snapshot.ring(for: .gemini)?.remainingFraction
+            let claudeRing = snapshot.ring(for: .claude)
+            let gptRing = snapshot.ring(for: .gpt)
+            let geminiRing = snapshot.ring(for: .gemini)
+            claude = claudeRing?.remainingFraction
+            gpt = gptRing?.remainingFraction
+            gemini = geminiRing?.remainingFraction
+            let claudeDual = claudeRing?.dualLayerRemaining
+            let gptDual = gptRing?.dualLayerRemaining
+            let geminiDual = geminiRing?.dualLayerRemaining
+            claudeFiveHour = claudeDual?.fiveHour
+            claudeWeekly = claudeDual?.weekly
+            gptFiveHour = gptDual?.fiveHour
+            gptWeekly = gptDual?.weekly
+            geminiFiveHour = geminiDual?.fiveHour
+            geminiWeekly = geminiDual?.weekly
             let today = snapshot.currentDay(at: now)
             tokens = today?.totalTokens
             requests = today?.requests
@@ -31,6 +49,22 @@ struct QuotaActivity: ActivityAttributes, Sendable {
             case .gpt: gpt
             case .gemini: gemini
             case .other: nil
+            }
+        }
+
+        func dualLayerRemaining(_ family: CompanionModelFamily) -> (fiveHour: Double, weekly: Double)? {
+            switch family {
+            case .claude:
+                guard let claudeFiveHour, let claudeWeekly else { return nil }
+                return (claudeFiveHour, claudeWeekly)
+            case .gpt:
+                guard let gptFiveHour, let gptWeekly else { return nil }
+                return (gptFiveHour, gptWeekly)
+            case .gemini:
+                guard let geminiFiveHour, let geminiWeekly else { return nil }
+                return (geminiFiveHour, geminiWeekly)
+            case .other:
+                return nil
             }
         }
     }

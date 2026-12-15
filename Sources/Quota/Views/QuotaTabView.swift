@@ -42,9 +42,9 @@ struct QuotaTabView: View {
                 emptyOrLoadingCard(ocxState: ocxState, agyState: mergedAgyState)
             } else {
                 VStack(spacing: QuotaStyle.small) {
-                    let fractions = store.menuBarContent().providerFractions
-                    if !fractions.isEmpty {
-                        PanelDials(fractions: fractions, direction: store.preferences.displayDirection)
+                    let readings = store.menuBarContent().providerReadings
+                    if !readings.isEmpty {
+                        PanelDials(readings: readings, direction: store.preferences.displayDirection)
                     }
                     todaySummaryStrip(now: now)
                 }

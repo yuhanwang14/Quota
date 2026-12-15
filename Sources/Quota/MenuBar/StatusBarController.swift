@@ -68,21 +68,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     private func statusCardText() -> String {
-        let content = store.menuBarContent()
-        let direction = store.preferences.displayDirection
-        var lines = [direction == .remaining ? "AI 额度剩余" : "AI 额度已用"]
-        for provider in MenuBarIconRenderer.providerGroups {
-            lines.append("\(provider.label)：\(MetricFormatters.formatPercent(content.providerFractions[provider.group]))")
-        }
-        lines.append("三家平均：\(MetricFormatters.formatPercent(content.averageFraction))")
-        if let todayTokens = content.todayTokens {
-            lines.append("今日 token：\(MetricFormatters.formatTokens(todayTokens))")
-        }
-        lines.append(contentsOf: store.focusStatus.backupHints)
-        if let updatedAt = store.snapshot.lastQuotaUpdatedAt {
-            lines.append("更新：\(MetricFormatters.formatRelativeAge(since: updatedAt, now: Date()))")
-        }
-        return lines.joined(separator: "\n")
+        MenuBarIconRenderer.statusCardText(
+            content: store.menuBarContent(),
+            backupHints: store.focusStatus.backupHints,
+            updatedAt: store.snapshot.lastQuotaUpdatedAt
+        )
     }
 
     func render() {
@@ -103,8 +93,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         button.title = MenuBarIconRenderer.title(for: mode, content: content)
         updateTooltipAndAccessibility(
             button: button,
-            focus: store.focusStatus,
-            direction: store.preferences.displayDirection
+            content: content,
+            focus: store.focusStatus
         )
     }
 
@@ -112,18 +102,19 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         updateTooltipAndAccessibility(
             button: button,
-            focus: store.focusStatus,
-            direction: store.preferences.displayDirection
+            content: store.menuBarContent(),
+            focus: store.focusStatus
         )
     }
 
     private func updateTooltipAndAccessibility(
         button: NSStatusBarButton,
-        focus: FocusStatus,
-        direction: QuotaDisplayDirection
+        content: MenuBarContent,
+        focus: FocusStatus
     ) {
-        let summary = focus.summaryText(
-            direction: direction,
+        let summary = MenuBarIconRenderer.accessibilityValue(
+            content: content,
+            focus: focus,
             updatedAt: store.snapshot.lastQuotaUpdatedAt
         )
         button.setAccessibilityLabel("Quota AI 额度")

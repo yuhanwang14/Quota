@@ -322,12 +322,14 @@ public enum QuotaDisplayDirection: String, CaseIterable, Codable, Sendable {
 public enum MenuBarMode: String, CaseIterable, Codable, Sendable {
     case providerRings
     case numberedRings
+    case dualRings
     case logoAndTokens
 
     public var displayTitle: String {
         switch self {
         case .providerRings: return "三色圆环"
         case .numberedRings: return "圆环内数字"
+        case .dualRings: return "双层圆环"
         case .logoAndTokens: return "图标与今日 token"
         }
     }

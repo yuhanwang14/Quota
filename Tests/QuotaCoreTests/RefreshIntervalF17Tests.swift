@@ -30,6 +30,11 @@ struct RefreshIntervalF17Tests {
         #expect(decodedRetired.pinnedAccountIDs == ["ocx:openai:1"])
         #expect(decodedRetired.capacityMultiplierOverrides.isEmpty)
 
+        let dualRingsMode = #"{"menuBarMode":"dualRings"}"#
+        let decodedDualRings = try JSONDecoder().decode(UserPreferences.self, from: Data(dualRingsMode.utf8))
+        #expect(decodedDualRings.menuBarMode == .dualRings)
+        #expect(MenuBarMode.allCases == [.providerRings, .numberedRings, .dualRings, .logoAndTokens])
+
         let withOverride = UserPreferences(capacityMultiplierOverrides: ["ocx:anthropic2:team": 6.25])
         let roundTripped = try JSONDecoder().decode(UserPreferences.self, from: JSONEncoder().encode(withOverride))
         #expect(roundTripped.capacityMultiplierOverrides == ["ocx:anthropic2:team": 6.25])

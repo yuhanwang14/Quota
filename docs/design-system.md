@@ -31,3 +31,13 @@ The compact usage widget stacks four bands. A plain period title, the token figu
 Medium layouts place the seven-day chart beside the daily figure, or pair account windows with the gauges. The large dashboard uses two separate tap targets for quota and usage. Each stacked bar follows the same Claude, GPT, Gemini and other color order as the main report. Use the Mac calendar for daily labels. A missing reading stays a dash.
 
 The Dynamic Island keeps family order stable around the camera cutout. The expanded and Lock Screen views use the same three compact instruments. The stop control ends the session. Stale content switches from a daily figure to a clock and timestamp. [ADR 0025](adr/0025-widget-and-live-activity.md) covers the data boundary and refresh policy.
+
+## Dual-layer rings
+
+When a model family has both five-hour and weekly quota windows and neither is outranked by a tighter primary window, the instrument splits into two concentric layers using the same family colour, 270° bottom opening and start angle.
+
+- **Outer layer.** The existing ticked ring (or rounded arc below 50 pt) tracks the five-hour window at full family opacity.
+- **Inner layer.** A continuous thin arc inside a 0.03 d gap tracks the weekly window at 75% opacity, rising to 100% under increased contrast. In the Mac menu bar `dualRings` mode, both layers use full circles with 1.25 pt strokes separated by a 1 pt gap inside a 20 pt diameter.
+- **Centre figure and direction.** The centre percentage and alert level still come from the tightest primary window. Switching to the used direction inverts both layers together.
+- **Single-layer fallback.** The ring renders as a single layer showing the bottleneck value when only one window is present, when the five-hour window is disabled, or when another primary window such as monthly or model-scoped quota is tighter than both.
+- **Surface scope.** Dual layers appear in the Mac menu bar `dualRings` style, the Mac panel dials, the iPhone quota header (including XXL labelled rows), the medium gauge-only and large widgets, and expanded Live Activities. Small widgets, the medium account-list widget, Lock Screen accessory widgets, compact and minimal Dynamic Island views, and Apple Watch keep a single layer.

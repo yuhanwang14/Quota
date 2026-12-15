@@ -84,8 +84,15 @@ private struct LiveDials: View {
     var body: some View {
         HStack(spacing: 14) {
             ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
-                QuotaInstrument(family: family, fraction: state.remaining(family), compact: true)
-                    .frame(maxWidth: .infinity)
+                let dual = state.dualLayerRemaining(family)
+                QuotaInstrument(
+                    family: family,
+                    fraction: state.remaining(family),
+                    fiveHourFraction: dual?.fiveHour,
+                    weeklyFraction: dual?.weekly,
+                    compact: true
+                )
+                .frame(maxWidth: .infinity)
             }
         }
         .frame(height: 78)

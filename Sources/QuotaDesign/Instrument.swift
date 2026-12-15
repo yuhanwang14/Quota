@@ -15,18 +15,47 @@ public enum QuotaStyle {
 }
 
 public struct QuotaDial: View, Animatable {
+    private nonisolated static let outerRadiusFactor: CGFloat = 0.49
+    private nonisolated static let edgeTickLengthFactor: CGFloat = 0.164
+    private nonisolated static let smallOuterRadiusFactor: CGFloat = 0.42
+    private nonisolated static let smallOuterLineWidthFactor: CGFloat = 0.145
+    private nonisolated static let innerGapFactor: CGFloat = 0.03
+    private nonisolated static let innerLineWidthFactor: CGFloat = 0.032
+
     private var value: Double
+    private var innerValue: Double
+    private let hasInner: Bool
     private let color: Color
     @Environment(\.colorSchemeContrast) private var contrast
 
-    public init(fraction: Double?, tint: Color) {
+    public init(fraction: Double?, innerFraction: Double? = nil, tint: Color) {
         value = fraction.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? 0
+        hasInner = innerFraction != nil
+        innerValue = innerFraction.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? 0
         color = tint
     }
 
-    public nonisolated var animatableData: Double {
-        get { value }
-        set { value = newValue }
+    public nonisolated var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(value, innerValue) }
+        set {
+            value = newValue.first
+            innerValue = newValue.second
+        }
+    }
+
+    public nonisolated static func innerClearDiameter(for diameter: CGFloat) -> CGFloat {
+        innerMetrics(for: diameter).clearDiameter
+    }
+
+    private nonisolated static func innerMetrics(for d: CGFloat) -> (radius: CGFloat, lineWidth: CGFloat, clearDiameter: CGFloat) {
+        guard d > 0 else { return (0, 0, 0) }
+        let innerLineWidth = d < 50 ? max(1.5, d * innerLineWidthFactor) : d * innerLineWidthFactor
+        let outerInnerEdge = d < 50
+            ? d * (smallOuterRadiusFactor - smallOuterLineWidthFactor / 2)
+            : d * (outerRadiusFactor - edgeTickLengthFactor)
+        let innerRadius = max(1, outerInnerEdge - d * innerGapFactor - innerLineWidth / 2)
+        let clearRadius = max(0, innerRadius - innerLineWidth / 2)
+        return (innerRadius, innerLineWidth, clearRadius * 2)
     }
 
     public var body: some View {
@@ -37,11 +66,30 @@ public struct QuotaDial: View, Animatable {
             let track = Color.primary.opacity(strong ? 0.25 : 0.105)
             let start = 135.0
             let span = 270.0
+            if hasInner {
+                let metrics = Self.innerMetrics(for: d)
+                let innerStyle = StrokeStyle(lineWidth: metrics.lineWidth, lineCap: .round)
+                func innerArc(_ progress: Double) -> Path {
+                    Path { path in
+                        path.addArc(
+                            center: center,
+                            radius: metrics.radius,
+                            startAngle: .degrees(start),
+                            endAngle: .degrees(start + span * progress),
+                            clockwise: false
+                        )
+                    }
+                }
+                context.stroke(innerArc(1), with: .color(track), style: innerStyle)
+                if innerValue > 0 {
+                    context.stroke(innerArc(innerValue), with: .color(color.opacity(strong ? 1 : 0.75)), style: innerStyle)
+                }
+            }
             if d < 50 {
-                let style = StrokeStyle(lineWidth: d * 0.145, lineCap: .round)
+                let style = StrokeStyle(lineWidth: d * Self.smallOuterLineWidthFactor, lineCap: .round)
                 func arc(_ progress: Double) -> Path {
                     Path { path in
-                        path.addArc(center: center, radius: d * 0.42, startAngle: .degrees(start),
+                        path.addArc(center: center, radius: d * Self.smallOuterRadiusFactor, startAngle: .degrees(start),
                                     endAngle: .degrees(start + span * progress), clockwise: false)
                     }
                 }
@@ -59,8 +107,8 @@ public struct QuotaDial: View, Animatable {
                 for i in 0..<count {
                     let active = i < filled
                     let edge = i == filled - 1 && active
-                    let length = d * (edge ? 0.164 : 0.121)
-                    let rect = CGRect(x: 0.49 * d - length, y: -width / 2, width: length, height: width)
+                    let length = d * (edge ? Self.edgeTickLengthFactor : 0.121)
+                    let rect = CGRect(x: Self.outerRadiusFactor * d - length, y: -width / 2, width: length, height: width)
                     let tint = color.opacity(strong || edge ? 1 : 0.68 + Double(i) / Double(count) * 0.32)
                     context.fill(Path(roundedRect: rect, cornerRadius: width * 0.42), with: .color(active ? tint : track))
                     context.rotate(by: .degrees(step))
@@ -75,15 +123,26 @@ public struct QuotaDial: View, Animatable {
 public struct QuotaInstrument: View {
     let family: CompanionModelFamily
     let fraction: Double?
+    let fiveHourFraction: Double?
+    let weeklyFraction: Double?
     let alert: CompanionAlertLevel
     let compact: Bool
     let direction: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(family: CompanionModelFamily, fraction: Double?, alert: CompanionAlertLevel = .none,
-                compact: Bool = false, direction: String = "剩余") {
+    public init(
+        family: CompanionModelFamily,
+        fraction: Double?,
+        fiveHourFraction: Double? = nil,
+        weeklyFraction: Double? = nil,
+        alert: CompanionAlertLevel = .none,
+        compact: Bool = false,
+        direction: String = "剩余"
+    ) {
         self.family = family
         self.fraction = fraction
+        self.fiveHourFraction = fiveHourFraction
+        self.weeklyFraction = weeklyFraction
         self.alert = alert
         self.compact = compact
         self.direction = direction
@@ -91,14 +150,37 @@ public struct QuotaInstrument: View {
 
     public var body: some View {
         let text = MetricFormatters.formatPercent(fraction)
-        QuotaDial(fraction: fraction, tint: family.color)
+        let hasDual = fiveHourFraction != nil && weeklyFraction != nil
+        let outerFraction = hasDual ? fiveHourFraction : fraction
+        let innerFraction = hasDual ? weeklyFraction : nil
+        let alertSuffix = alert == .none ? "" : "，额度不足"
+        let accessibilityText: String = if let fiveHourFraction, let weeklyFraction {
+            "5 小时\(direction) \(MetricFormatters.formatPercent(fiveHourFraction))，每周\(direction) \(MetricFormatters.formatPercent(weeklyFraction))\(alertSuffix)"
+        } else {
+            "\(direction) \(text)\(alertSuffix)"
+        }
+        QuotaDial(fraction: outerFraction, innerFraction: innerFraction, tint: family.color)
             .overlay {
-                Text(text)
-                    .font(QuotaStyle.number(compact ? .title3 : .title2))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.66)
-                    .padding(.horizontal, compact ? 12 : 17)
-                    .contentTransition(.numericText())
+                if hasDual {
+                    GeometryReader { proxy in
+                        let dialDiameter = min(proxy.size.width, proxy.size.height)
+                        let clearDiameter = QuotaDial.innerClearDiameter(for: dialDiameter)
+                        Text(text)
+                            .font(QuotaStyle.number(compact ? .title3 : .title2))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                            .frame(width: max(0, clearDiameter - 6))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentTransition(.numericText())
+                    }
+                } else {
+                    Text(text)
+                        .font(QuotaStyle.number(compact ? .title3 : .title2))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.66)
+                        .padding(.horizontal, compact ? 12 : 17)
+                        .contentTransition(.numericText())
+                }
             }
             .overlay(alignment: .bottom) {
                 HStack(spacing: 3) {
@@ -114,9 +196,9 @@ public struct QuotaInstrument: View {
                 .offset(y: compact ? 4 : 6)
             }
             .padding(.bottom, compact ? 4 : 6)
-            .animation(reduceMotion ? nil : QuotaStyle.transition, value: fraction)
+            .animation(reduceMotion ? nil : QuotaStyle.transition, value: [fraction, fiveHourFraction, weeklyFraction])
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(family.displayName)
-            .accessibilityValue("\(direction) \(text)\(alert == .none ? "" : "，额度不足")")
+            .accessibilityValue(accessibilityText)
     }
 }

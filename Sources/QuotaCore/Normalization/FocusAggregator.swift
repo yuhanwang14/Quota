@@ -141,6 +141,30 @@ public struct FocusStatus: Equatable, Codable, Sendable {
     }
 }
 
+public struct GroupQuotaReading: Equatable, Sendable {
+    public let bottleneck: Double
+    public let fiveHour: Double?
+    public let weekly: Double?
+    public let bottleneckKind: QuotaWindowKind
+
+    public init(
+        bottleneck: Double,
+        fiveHour: Double?,
+        weekly: Double?,
+        bottleneckKind: QuotaWindowKind
+    ) {
+        self.bottleneck = bottleneck
+        self.fiveHour = fiveHour
+        self.weekly = weekly
+        self.bottleneckKind = bottleneckKind
+    }
+
+    public var showsDualLayer: Bool {
+        guard let fiveHour, let weekly else { return false }
+        return abs(bottleneck - min(fiveHour, weekly)) <= 1e-9
+    }
+}
+
 public enum FocusAggregator {
     private static let defaultOcxFocusProviders: Set<ProviderID> = [.openai, .anthropic, .anthropic2]
     private static let thresholdEpsilon: Double = 1e-9
@@ -238,28 +262,65 @@ public enum FocusAggregator {
         return ids
     }
 
-    public static func capacityWeightedRemainingFractionByGroup(
+    private struct WindowPoolAccumulator {
+        let kind: QuotaWindowKind
+        var remaining: Double
+        var capacity: Double
+
+        var weightedRemaining: Double {
+            remaining / capacity
+        }
+    }
+
+    public static func capacityWeightedReadingsByGroup(
         accounts: [QuotaAccount],
         focusedIDs: Set<String>,
         capacityMultiplier: (QuotaAccount) -> Double
-    ) -> [VisualProviderGroup: Double] {
-        var poolsByGroup: [VisualProviderGroup: [String: (remaining: Double, capacity: Double)]] = [:]
+    ) -> [VisualProviderGroup: GroupQuotaReading] {
+        var poolsByGroup: [VisualProviderGroup: [String: WindowPoolAccumulator]] = [:]
         for account in accounts where focusedIDs.contains(account.id) && !account.isBalanceOrUnlimitedOrDisabledOnly {
             let capacity = capacityMultiplier(account)
             guard capacity.isFinite, capacity > 0 else { continue }
             for window in account.primaryWindows {
                 guard let remaining = window.metric.remainingFraction else { continue }
                 let windowKey = "\(window.kind.rawValue):\(window.label)"
-                let pool = poolsByGroup[account.provider.visualGroup, default: [:]][windowKey] ?? (0, 0)
-                poolsByGroup[account.provider.visualGroup, default: [:]][windowKey] = (
-                    pool.remaining + remaining * capacity,
-                    pool.capacity + capacity
-                )
+                var pool = poolsByGroup[account.provider.visualGroup, default: [:]][windowKey]
+                    ?? WindowPoolAccumulator(kind: window.kind, remaining: 0, capacity: 0)
+                pool.remaining += remaining * capacity
+                pool.capacity += capacity
+                poolsByGroup[account.provider.visualGroup, default: [:]][windowKey] = pool
             }
         }
         return poolsByGroup.compactMapValues { pools in
-            pools.values.map { $0.remaining / $0.capacity }.min()
+            let sorted = pools
+                .map { (key: $0.key, kind: $0.value.kind, value: $0.value.weightedRemaining) }
+                .sorted { lhs, rhs in
+                    if lhs.value != rhs.value { return lhs.value < rhs.value }
+                    if lhs.kind.sortPriority != rhs.kind.sortPriority { return lhs.kind.sortPriority < rhs.kind.sortPriority }
+                    return lhs.key < rhs.key
+                }
+            guard let tightest = sorted.first else { return nil }
+            let fiveHour = sorted.filter { $0.kind == .fiveHour }.map(\.value).min()
+            let weekly = sorted.filter { $0.kind == .weekly }.map(\.value).min()
+            return GroupQuotaReading(
+                bottleneck: tightest.value,
+                fiveHour: fiveHour,
+                weekly: weekly,
+                bottleneckKind: tightest.kind
+            )
         }
+    }
+
+    public static func capacityWeightedRemainingFractionByGroup(
+        accounts: [QuotaAccount],
+        focusedIDs: Set<String>,
+        capacityMultiplier: (QuotaAccount) -> Double
+    ) -> [VisualProviderGroup: Double] {
+        capacityWeightedReadingsByGroup(
+            accounts: accounts,
+            focusedIDs: focusedIDs,
+            capacityMultiplier: capacityMultiplier
+        ).mapValues(\.bottleneck)
     }
 
     private static func deduplicateByID(_ accounts: [QuotaAccount]) -> [QuotaAccount] {

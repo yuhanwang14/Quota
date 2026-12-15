@@ -139,6 +139,8 @@ struct SettingsView: View {
                 Text(mode.displayTitle)
                     .font(.system(size: 11.5))
                     .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .padding(8)
             .background(

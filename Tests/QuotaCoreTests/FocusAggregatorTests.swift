@@ -270,4 +270,112 @@ struct FocusAggregatorTests {
         #expect(PlanCapacity.formatMultiplier(6.25) == "×6.25")
         #expect(PlanCapacity.formatMultiplier(5) == "×5")
     }
+
+    @Test("Capacity-weighted readings track 5h, weekly, bottleneck kind and dual-layer eligibility")
+    func capacityWeightedReadingsByGroupDualLayerCases() throws {
+        let makeWindowedAccount: (String, ProviderID, [QuotaWindow]) -> QuotaAccount = { id, provider, windows in
+            QuotaAccount(
+                id: id,
+                source: .ocx,
+                provider: provider,
+                accountKind: .oauth,
+                displayName: id,
+                isActive: true,
+                primaryWindows: windows
+            )
+        }
+
+        let bothWindows = makeWindowedAccount("both", .anthropic, [
+            QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 0.38)),
+            QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.59))
+        ])
+        let weeklyOnly = makeWindowedAccount("weekly-only", .openai, [
+            QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.40))
+        ])
+        let fiveHourOnly = makeWindowedAccount("5h-only", .antigravity, [
+            QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 0.25))
+        ])
+        let readings1 = FocusAggregator.capacityWeightedReadingsByGroup(
+            accounts: [bothWindows, weeklyOnly, fiveHourOnly],
+            focusedIDs: ["both", "weekly-only", "5h-only"],
+            capacityMultiplier: { _ in 1 }
+        )
+        let claude1 = try #require(readings1[.claude])
+        #expect(abs(claude1.bottleneck - 0.41) < 1e-9)
+        #expect(abs((claude1.fiveHour ?? 0) - 0.62) < 1e-9)
+        #expect(abs((claude1.weekly ?? 0) - 0.41) < 1e-9)
+        #expect(claude1.bottleneckKind == .weekly)
+        #expect(claude1.showsDualLayer)
+
+        let codex1 = try #require(readings1[.codex])
+        #expect(abs(codex1.bottleneck - 0.60) < 1e-9)
+        #expect(codex1.fiveHour == nil)
+        #expect(abs((codex1.weekly ?? 0) - 0.60) < 1e-9)
+        #expect(codex1.bottleneckKind == .weekly)
+        #expect(!codex1.showsDualLayer)
+
+        let gem1 = try #require(readings1[.antigravity])
+        #expect(abs(gem1.bottleneck - 0.75) < 1e-9)
+        #expect(abs((gem1.fiveHour ?? 0) - 0.75) < 1e-9)
+        #expect(gem1.weekly == nil)
+        #expect(gem1.bottleneckKind == .fiveHour)
+        #expect(!gem1.showsDualLayer)
+
+        let disabledFiveHour = makeWindowedAccount("disabled-5h", .anthropic, [
+            QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .disabled(reason: "locked")),
+            QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.50))
+        ])
+        let tighterMonthly = makeWindowedAccount("tight-monthly", .openai, [
+            QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 0.20)),
+            QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.40)),
+            QuotaWindow(id: "mo", label: "月", kind: .monthly, metric: .utilization(usedFraction: 0.80))
+        ])
+        let looserMonthly = makeWindowedAccount("loose-monthly", .antigravity, [
+            QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 0.70)),
+            QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.50)),
+            QuotaWindow(id: "mo", label: "月", kind: .monthly, metric: .utilization(usedFraction: 0.10))
+        ])
+        let readings2 = FocusAggregator.capacityWeightedReadingsByGroup(
+            accounts: [disabledFiveHour, tighterMonthly, looserMonthly],
+            focusedIDs: ["disabled-5h", "tight-monthly", "loose-monthly"],
+            capacityMultiplier: { _ in 1 }
+        )
+        let disabledReading = try #require(readings2[.claude])
+        #expect(disabledReading.fiveHour == nil)
+        #expect(abs((disabledReading.weekly ?? 0) - 0.50) < 1e-9)
+        #expect(disabledReading.bottleneckKind == .weekly)
+        #expect(!disabledReading.showsDualLayer)
+
+        let tightMonthlyReading = try #require(readings2[.codex])
+        #expect(abs(tightMonthlyReading.bottleneck - 0.20) < 1e-9)
+        #expect(abs((tightMonthlyReading.fiveHour ?? 0) - 0.80) < 1e-9)
+        #expect(abs((tightMonthlyReading.weekly ?? 0) - 0.60) < 1e-9)
+        #expect(tightMonthlyReading.bottleneckKind == .monthly)
+        #expect(!tightMonthlyReading.showsDualLayer)
+
+        let looseMonthlyReading = try #require(readings2[.antigravity])
+        #expect(abs(looseMonthlyReading.bottleneck - 0.30) < 1e-9)
+        #expect(looseMonthlyReading.bottleneckKind == .fiveHour)
+        #expect(looseMonthlyReading.showsDualLayer)
+
+        let multiA = makeWindowedAccount("m-a", .anthropic, [
+            QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 0.10)),
+            QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.80))
+        ])
+        let multiB = makeWindowedAccount("m-b", .anthropic2, [
+            QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 0.90)),
+            QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.20))
+        ])
+        let multiReadings = FocusAggregator.capacityWeightedReadingsByGroup(
+            accounts: [multiA, multiB],
+            focusedIDs: ["m-a", "m-b"],
+            capacityMultiplier: { $0.id == "m-b" ? 3 : 1 }
+        )
+        let multiClaude = try #require(multiReadings[.claude])
+        #expect(abs((multiClaude.fiveHour ?? 0) - (0.90 + 0.10 * 3) / 4) < 1e-9)
+        #expect(abs((multiClaude.weekly ?? 0) - (0.20 + 0.80 * 3) / 4) < 1e-9)
+        #expect(abs(multiClaude.bottleneck - 0.30) < 1e-9)
+        #expect(multiClaude.bottleneckKind == .fiveHour)
+        #expect(multiClaude.showsDualLayer)
+    }
 }

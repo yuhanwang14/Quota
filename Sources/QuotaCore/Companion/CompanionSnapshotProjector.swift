@@ -123,7 +123,7 @@ public enum CompanionSnapshotProjector {
         focusedIDs: Set<String>,
         preferences: UserPreferences
     ) -> [CompanionRing] {
-        let fractions = FocusAggregator.capacityWeightedRemainingFractionByGroup(
+        let readings = FocusAggregator.capacityWeightedReadingsByGroup(
             accounts: accounts,
             focusedIDs: focusedIDs,
             capacityMultiplier: { account in
@@ -131,12 +131,25 @@ public enum CompanionSnapshotProjector {
             }
         )
         return ringGroups.compactMap { entry in
-            guard let fraction = finite(fractions[entry.group]) else { return nil }
+            guard let reading = readings[entry.group], let fraction = finite(reading.bottleneck) else { return nil }
             let remaining = min(max(fraction, 0), 1)
+            let fiveHour: Double?
+            let weekly: Double?
+            if reading.showsDualLayer,
+               let rawFiveHour = finite(reading.fiveHour),
+               let rawWeekly = finite(reading.weekly) {
+                fiveHour = min(max(rawFiveHour, 0), 1)
+                weekly = min(max(rawWeekly, 0), 1)
+            } else {
+                fiveHour = nil
+                weekly = nil
+            }
             return CompanionRing(
                 family: entry.family,
                 remainingFraction: remaining,
-                alertLevel: CompanionAlertLevel(MenuBarAlertLevel(remainingFraction: remaining))
+                alertLevel: CompanionAlertLevel(MenuBarAlertLevel(remainingFraction: remaining)),
+                fiveHourRemaining: fiveHour,
+                weeklyRemaining: weekly
             )
         }
     }

@@ -188,6 +188,17 @@ public enum QuotaWindowKind: String, Codable, Sendable {
         case .balance: return 5
         }
     }
+
+    public var displayTitle: String {
+        switch self {
+        case .fiveHour: return "5h"
+        case .weekly: return "周"
+        case .monthly: return "月"
+        case .modelScoped: return "模型"
+        case .custom: return "自定义"
+        case .balance: return "余额"
+        }
+    }
 }
 
 public enum QuotaMetric: Equatable, Codable, Sendable {

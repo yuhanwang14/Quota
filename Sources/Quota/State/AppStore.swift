@@ -1082,16 +1082,16 @@ final class AppStore {
         let direction = preferences.displayDirection
         let accounts = snapshot.allQuotaAccounts
         let shownGroups = Set(MenuBarIconRenderer.providerGroups.map(\.group))
-        let providerFractions = FocusAggregator
-            .capacityWeightedRemainingFractionByGroup(
+        let providerReadings = FocusAggregator
+            .capacityWeightedReadingsByGroup(
                 accounts: accounts,
                 focusedIDs: focusStatus.resolvedPinnedIDs,
                 capacityMultiplier: capacityMultiplier(for:)
             )
             .filter { shownGroups.contains($0.key) }
-            .mapValues { remaining in
-                direction == .remaining ? remaining : 1 - remaining
-            }
+        let providerFractions = providerReadings.mapValues { reading in
+            direction == .remaining ? reading.bottleneck : 1 - reading.bottleneck
+        }
         let averageFraction = providerFractions.isEmpty
             ? nil
             : providerFractions.values.reduce(0, +) / Double(providerFractions.count)
@@ -1101,9 +1101,12 @@ final class AppStore {
         }
         return MenuBarContent(
             providerFractions: providerFractions,
+            providerReadings: providerReadings,
             averageFraction: averageFraction,
             todayTokens: todayTokens,
-            alertLevel: focusStatus.alertLevel
+            alertLevel: focusStatus.alertLevel,
+            direction: direction,
+            increaseContrast: increaseContrast
         )
     }
 

@@ -467,4 +467,72 @@ struct CompanionProjectionTests {
 
         #expect(CompanionStateFingerprint(snapshot: snapshot, preferences: preferences, now: now.addingTimeInterval(86_400), timeZone: utc) != base)
     }
+
+    @Test("Rings populate dual-layer fields only when both 5h and weekly determine the bottleneck")
+    func dualLayerRingProjection() throws {
+        let fiveHour = { (remaining: Double) -> QuotaWindow in
+            QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 1 - remaining))
+        }
+        let monthly = { (remaining: Double) -> QuotaWindow in
+            QuotaWindow(id: "mo", label: "月", kind: .monthly, metric: .utilization(usedFraction: 1 - remaining))
+        }
+        let claude = ocxAccount(
+            id: "ocx-claude-dual",
+            provider: .anthropic,
+            displayName: "c***1",
+            plan: "pro",
+            remaining: 0.41,
+            extraWindows: [fiveHour(0.62)]
+        )
+        let gptTightMonthly = ocxAccount(
+            id: "ocx-gpt-monthly",
+            provider: .openai,
+            displayName: "g***1",
+            plan: "plus",
+            remaining: 0.50,
+            extraWindows: [fiveHour(0.75), monthly(0.20)]
+        )
+        let geminiDisabled5h = QuotaAccount(
+            id: "agy:Gemini Models",
+            source: .agy,
+            provider: .antigravity,
+            accountKind: .modelGroup,
+            displayName: "q***z",
+            disambiguator: "Gemini",
+            plan: "Google AI Pro",
+            isActive: true,
+            health: .healthy,
+            primaryWindows: [
+                QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .disabled(reason: "locked")),
+                weeklyWindow(remaining: 0.55)
+            ]
+        )
+
+        let snapshot = CoordinatorSnapshot(
+            ocxAccounts: SourceFetchState(value: [claude, gptTightMonthly], fetchedAt: now),
+            agyAccounts: SourceFetchState(value: [geminiDisabled5h], fetchedAt: now)
+        )
+        let companion = CompanionSnapshotProjector.project(
+            snapshot: snapshot,
+            preferences: UserPreferences(),
+            usageReports: [:],
+            now: now,
+            timeZone: utc
+        )
+
+        let claudeRing = try #require(companion.rings.first { $0.family == .claude })
+        #expect(abs(claudeRing.remainingFraction - 0.41) < 1e-9)
+        #expect(abs((claudeRing.fiveHourRemaining ?? -1) - 0.62) < 1e-9)
+        #expect(abs((claudeRing.weeklyRemaining ?? -1) - 0.41) < 1e-9)
+
+        let gptRing = try #require(companion.rings.first { $0.family == .gpt })
+        #expect(abs(gptRing.remainingFraction - 0.20) < 1e-9)
+        #expect(gptRing.fiveHourRemaining == nil)
+        #expect(gptRing.weeklyRemaining == nil)
+
+        let geminiRing = try #require(companion.rings.first { $0.family == .gemini })
+        #expect(abs(geminiRing.remainingFraction - 0.55) < 1e-9)
+        #expect(geminiRing.fiveHourRemaining == nil)
+        #expect(geminiRing.weeklyRemaining == nil)
+    }
 }

@@ -54,6 +54,10 @@ public enum CompanionSnapshotCodec {
     }
 
     public static func validate(_ snapshot: CompanionSnapshot) throws {
+        for ring in snapshot.rings {
+            try checkOptionalUnitFraction(ring.fiveHourRemaining, field: "ring.fiveHourRemaining")
+            try checkOptionalUnitFraction(ring.weeklyRemaining, field: "ring.weeklyRemaining")
+        }
         let accounts = snapshot.groups.flatMap(\.accounts)
         guard accounts.count <= maximumAccounts else {
             throw CompanionSnapshotError.invalidContent(field: "accounts")
@@ -83,6 +87,13 @@ public enum CompanionSnapshotCodec {
             }
         }
         try checkText(snapshot.timeZoneIdentifier, field: "timeZoneIdentifier")
+    }
+
+    private static func checkOptionalUnitFraction(_ value: Double?, field: String) throws {
+        guard let value else { return }
+        guard value.isFinite, value >= 0, value <= 1 else {
+            throw CompanionSnapshotError.invalidContent(field: field)
+        }
     }
 
     private static func checkOptionalText(_ text: String?, field: String) throws {

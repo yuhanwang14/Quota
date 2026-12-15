@@ -17,9 +17,16 @@ struct FamilyDashboard: View {
             HStack(spacing: 12) {
                 ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
                     let ring = snapshot.ring(for: family)
-                    QuotaInstrument(family: family, fraction: ring?.remainingFraction,
-                                    alert: ring?.alertLevel ?? .none, compact: true)
-                        .frame(maxWidth: .infinity)
+                    let dual = ring?.dualLayerRemaining
+                    QuotaInstrument(
+                        family: family,
+                        fraction: ring?.remainingFraction,
+                        fiveHourFraction: dual?.fiveHour,
+                        weeklyFraction: dual?.weekly,
+                        alert: ring?.alertLevel ?? .none,
+                        compact: true
+                    )
+                    .frame(maxWidth: .infinity)
                 }
             }
             .frame(maxHeight: 92)

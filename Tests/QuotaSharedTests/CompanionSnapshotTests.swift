@@ -14,6 +14,94 @@ struct CompanionSnapshotTests {
         #expect(decoded.groups == snapshot.groups)
         #expect(decoded.usage.count == 4)
         #expect(decoded.rings.count == 3)
+        let claude = try #require(decoded.rings.first { $0.family == .claude })
+        let gpt = try #require(decoded.rings.first { $0.family == .gpt })
+        let gemini = try #require(decoded.rings.first { $0.family == .gemini })
+        #expect(claude.dualLayerRemaining != nil)
+        #expect(gpt.dualLayerRemaining != nil)
+        #expect(gemini.dualLayerRemaining == nil)
+    }
+
+    @Test("Legacy ring payloads without dual-layer fields decode and single-layer snapshots round-trip")
+    func legacyRingJSONDecodesAndSingleLayerRoundTrips() throws {
+        let legacyJSON = """
+        {
+          "schemaVersion": 1,
+          "generatedAt": "2026-12-15T00:00:00Z",
+          "timeZoneIdentifier": "UTC",
+          "rings": [
+            {"family": "claude", "remainingFraction": 0.62, "alertLevel": 0},
+            {"family": "gpt", "remainingFraction": 0.41, "alertLevel": 0},
+            {"family": "gemini", "remainingFraction": 0.18, "alertLevel": 1}
+          ],
+          "overallAlertLevel": 1,
+          "groups": [],
+          "usage": []
+        }
+        """
+        let compressedLegacy = try (Data(legacyJSON.utf8) as NSData).compressed(using: .lzfse) as Data
+        let decodedLegacy = try CompanionSnapshotCodec.decode(compressedLegacy)
+        #expect(decodedLegacy.rings.count == 3)
+        #expect(decodedLegacy.rings.allSatisfy { $0.fiveHourRemaining == nil && $0.weeklyRemaining == nil })
+
+        let reencoded = try CompanionSnapshotCodec.encode(decodedLegacy)
+        let roundTripped = try CompanionSnapshotCodec.decode(reencoded)
+        #expect(roundTripped == decodedLegacy)
+    }
+
+    @Test("Dual-layer ring fields outside 0...1 or non-finite are rejected on encode and decode")
+    func rejectsInvalidDualLayerRingFractions() throws {
+        let base = CompanionSnapshot.demo()
+        let invalidRingValues: [(fiveHour: Double?, weekly: Double?, field: String)] = [
+            (-0.01, 0.5, "ring.fiveHourRemaining"),
+            (1.01, 0.5, "ring.fiveHourRemaining"),
+            (.nan, 0.5, "ring.fiveHourRemaining"),
+            (.infinity, 0.5, "ring.fiveHourRemaining"),
+            (0.5, -0.2, "ring.weeklyRemaining"),
+            (0.5, 1.5, "ring.weeklyRemaining"),
+            (0.5, .nan, "ring.weeklyRemaining")
+        ]
+        for entry in invalidRingValues {
+            let snapshot = CompanionSnapshot(
+                generatedAt: base.generatedAt,
+                timeZoneIdentifier: base.timeZoneIdentifier,
+                quotaUpdatedAt: nil,
+                usageUpdatedAt: nil,
+                rings: [
+                    CompanionRing(
+                        family: .claude,
+                        remainingFraction: 0.5,
+                        alertLevel: .none,
+                        fiveHourRemaining: entry.fiveHour,
+                        weeklyRemaining: entry.weekly
+                    )
+                ],
+                overallAlertLevel: .none,
+                groups: [],
+                usage: []
+            )
+            #expect(throws: CompanionSnapshotError.invalidContent(field: entry.field)) {
+                try CompanionSnapshotCodec.encode(snapshot)
+            }
+        }
+
+        let outOfRangeJSON = """
+        {
+          "schemaVersion": 1,
+          "generatedAt": "2026-12-15T00:00:00Z",
+          "timeZoneIdentifier": "UTC",
+          "rings": [
+            {"family": "claude", "remainingFraction": 0.5, "alertLevel": 0, "fiveHourRemaining": 1.2, "weeklyRemaining": 0.5}
+          ],
+          "overallAlertLevel": 0,
+          "groups": [],
+          "usage": []
+        }
+        """
+        let compressedInvalid = try (Data(outOfRangeJSON.utf8) as NSData).compressed(using: .lzfse) as Data
+        #expect(throws: CompanionSnapshotError.invalidContent(field: "ring.fiveHourRemaining")) {
+            try CompanionSnapshotCodec.decode(compressedInvalid)
+        }
     }
 
     @Test("Text that looks like an email, path or key is rejected")

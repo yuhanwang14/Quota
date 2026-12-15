@@ -48,11 +48,26 @@ public struct CompanionRing: Codable, Sendable, Equatable {
     public let family: CompanionModelFamily
     public let remainingFraction: Double
     public let alertLevel: CompanionAlertLevel
+    public let fiveHourRemaining: Double?
+    public let weeklyRemaining: Double?
 
-    public init(family: CompanionModelFamily, remainingFraction: Double, alertLevel: CompanionAlertLevel) {
+    public init(
+        family: CompanionModelFamily,
+        remainingFraction: Double,
+        alertLevel: CompanionAlertLevel,
+        fiveHourRemaining: Double? = nil,
+        weeklyRemaining: Double? = nil
+    ) {
         self.family = family
         self.remainingFraction = remainingFraction
         self.alertLevel = alertLevel
+        self.fiveHourRemaining = fiveHourRemaining
+        self.weeklyRemaining = weeklyRemaining
+    }
+
+    public var dualLayerRemaining: (fiveHour: Double, weekly: Double)? {
+        guard let fiveHourRemaining, let weeklyRemaining else { return nil }
+        return (fiveHourRemaining, weeklyRemaining)
     }
 }
 
