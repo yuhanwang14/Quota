@@ -7,23 +7,30 @@ struct DetailDiagnosticsView: View {
 
     @State private var copiedRecently = false
     @State private var copyFeedbackTask: Task<Void, Never>?
+    @Environment(\.locale) private var locale
 
     var body: some View {
         DetailPageScaffold(
-            title: "数据源诊断"
+            title: QuotaL10n.resource("sidebar.diagnostics")
         ) {
             HStack(spacing: 8) {
-                Button("重新检查") {
+                Button {
                     Task {
                         await store.refreshDiagnostics(force: true)
                     }
+                } label: {
+                    Text("detail.diagnostics.recheck", tableName: "Detail", bundle: .module)
                 }
                 .controlSize(.small)
 
                 Button {
                     copySanitizedDiagnostics()
                 } label: {
-                    Label(copiedRecently ? "已拷贝" : "拷贝诊断摘要", systemImage: copiedRecently ? "checkmark" : "doc.on.doc")
+                    Label {
+                        Text(copiedRecently ? "detail.diagnostics.copied" : "detail.diagnostics.copy", tableName: "Detail", bundle: .module)
+                    } icon: {
+                        Image(systemName: copiedRecently ? "checkmark" : "doc.on.doc")
+                    }
                 }
                 .controlSize(.small)
                 .buttonStyle(.borderedProminent)
@@ -39,7 +46,7 @@ struct DetailDiagnosticsView: View {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在收集数据源诊断信息…")
+                        Text("detail.diagnostics.collecting", tableName: "Detail", bundle: .module)
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                     }
@@ -62,7 +69,7 @@ struct DetailDiagnosticsView: View {
     private func toolsSection(diag: DiagnosticsSnapshot) -> some View {
         DetailCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("命令行工具")
+                Text("detail.diagnostics.tools.title", tableName: "Detail", bundle: .module)
                     .font(.system(size: 14, weight: .semibold))
 
                 toolRow(name: "ocx", info: diag.ocxTool)
@@ -82,28 +89,31 @@ struct DetailDiagnosticsView: View {
         }
         let isDisabled = !store.isSourceEnabled(sourceKind)
         let pathText = isDisabled
-            ? "已关闭"
-            : (info.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到")
-        let methodText = isDisabled ? "已关闭" : info.method.displayTitle(locale: store.locale)
+            ? QuotaL10n.string("common.off", locale: locale)
+            : (info.resolvedPath.map { DiagnosticsFormatter.sanitizedPathDisplay($0, locale: locale) }
+                ?? QuotaL10n.string("common.not_detected", locale: locale))
+        let methodText = isDisabled
+            ? QuotaL10n.string("common.off", locale: locale)
+            : info.method.displayTitle(locale: locale)
 
         return HStack(spacing: 12) {
-            Text(name)
+            Text(verbatim: name)
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .frame(width: 44, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(pathText)
+                Text(verbatim: pathText)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(info.resolvedPath == nil || isDisabled ? .secondary : .primary)
                     .textSelection(.enabled)
-                Text("发现方式：\(methodText)")
+                Text(verbatim: QuotaL10n.format("detail.diagnostics.tools.method", table: "Detail", locale: locale, methodText))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
 
-            Button("重新探测") {
+            Button {
                 let draft: String
                 switch info.tool {
                 case .ocx:
@@ -114,6 +124,8 @@ struct DetailDiagnosticsView: View {
                     draft = ""
                 }
                 store.redetectTool(info.tool, draftPath: draft)
+            } label: {
+                Text("settings.paths.redetect", bundle: .module)
             }
             .controlSize(.small)
             .disabled(isDisabled)
@@ -126,21 +138,21 @@ struct DetailDiagnosticsView: View {
 
         return DetailCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("ocx 覆盖率与截断标志")
+                Text("detail.diagnostics.coverage.title", tableName: "Detail", bundle: .module)
                     .font(.system(size: 14, weight: .semibold))
 
                 HStack(spacing: 12) {
-                    coverageBox(title: "今日（ocx usage today）", report: today)
-                    coverageBox(title: "全部（ocx usage all）", report: all)
+                    coverageBox(titleKey: "detail.diagnostics.coverage.today", report: today)
+                    coverageBox(titleKey: "detail.diagnostics.coverage.all", report: all)
                 }
             }
         }
     }
 
     @ViewBuilder
-    private func coverageBox(title: String, report: UsageReport?) -> some View {
+    private func coverageBox(titleKey: String, report: UsageReport?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title)
+            Text(verbatim: QuotaL10n.string(titleKey, table: "Detail", locale: locale))
                 .font(.system(size: 12, weight: .medium))
 
             if let report {
@@ -152,7 +164,15 @@ struct DetailDiagnosticsView: View {
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
-                    Text("覆盖率 \(MetricFormatters.formatPercent(s.coverageRatio))（测得 \(MetricFormatters.formatTokensExact(Int64(s.measuredRequests))) / \(MetricFormatters.formatTokensExact(Int64(s.requests)))，未上报 \(MetricFormatters.formatTokensExact(Int64(s.unreportedRequests)))）")
+                    Text(verbatim: QuotaL10n.format(
+                        "detail.diagnostics.coverage.summary",
+                        table: "Detail",
+                        locale: locale,
+                        MetricFormatters.formatPercent(s.coverageRatio),
+                        MetricFormatters.formatTokensExact(Int64(s.measuredRequests)),
+                        MetricFormatters.formatTokensExact(Int64(s.requests)),
+                        MetricFormatters.formatTokensExact(Int64(s.unreportedRequests))
+                    ))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -164,14 +184,23 @@ struct DetailDiagnosticsView: View {
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
-                    Text("天数桶 \(report.days.count) · historyTruncated \(flagText(t.historyTruncated)) · entriesTruncated \(flagText(t.entriesTruncated)) · dropped \(t.entriesDropped) · usageIncomplete \(flagText(t.usageIncomplete))")
+                    Text(verbatim: QuotaL10n.format(
+                        "detail.diagnostics.coverage.flags",
+                        table: "Detail",
+                        locale: locale,
+                        Int64(report.days.count),
+                        flagText(t.historyTruncated),
+                        flagText(t.entriesTruncated),
+                        Int64(t.entriesDropped),
+                        flagText(t.usageIncomplete)
+                    ))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
-                .hoverCard(t.usageIncompleteReason.map { DiagnosticsFormatter.sanitizeDiagnosticText($0) } ?? "")
+                .hoverCard(t.usageIncompleteReason.map { DiagnosticsFormatter.sanitizedTextDisplay($0, locale: locale) } ?? "")
             } else {
-                Text("尚未读取")
+                Text("detail.diagnostics.not_loaded", tableName: "Detail", bundle: .module)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -187,17 +216,17 @@ struct DetailDiagnosticsView: View {
     private func sourcesTableSection(diag: DiagnosticsSnapshot) -> some View {
         DetailCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("最近一次采集耗时与状态")
+                Text("detail.diagnostics.sources.title", tableName: "Detail", bundle: .module)
                     .font(.system(size: 14, weight: .semibold))
 
                 Table(diag.sources) {
-                    TableColumn("数据源") { entry in
-                        Text(DiagnosticsFormatter.sanitizeDiagnosticText(entry.localizedLabel(locale: store.locale)))
+                    TableColumn(QuotaL10n.string("detail.diagnostics.sources.col.source", table: "Detail", locale: locale)) { entry in
+                        Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(entry.localizedLabel(locale: locale), locale: locale))
                             .font(.system(size: 12, weight: .medium))
                     }
                     .width(min: 125, ideal: 145)
 
-                    TableColumn("状态") { entry in
+                    TableColumn(QuotaL10n.string("detail.diagnostics.sources.col.status", table: "Detail", locale: locale)) { entry in
                         HStack(spacing: 4) {
                             if entry.isError {
                                 Image(systemName: "exclamationmark.triangle.fill")
@@ -208,28 +237,29 @@ struct DetailDiagnosticsView: View {
                                     .font(.system(size: 10))
                                     .foregroundStyle(.secondary)
                             }
-                            Text(DiagnosticsFormatter.sanitizeDiagnosticText(entry.localizedStatusText(locale: store.locale)))
+                            Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(entry.localizedStatusText(locale: locale), locale: locale))
                                 .font(.system(size: 12))
                                 .foregroundStyle(entry.isError ? Color.orange : Color.secondary)
                         }
                     }
                     .width(min: 130, ideal: 165)
 
-                    TableColumn("耗时") { entry in
-                        Text(entry.lastDurationMs.map { "\($0) ms" } ?? "—")
+                    TableColumn(QuotaL10n.string("detail.diagnostics.sources.col.duration", table: "Detail", locale: locale)) { entry in
+                        Text(verbatim: entry.lastDurationMs.map { "\($0) ms" } ?? "—")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    .width(min: 58, ideal: 68)
+                    .width(min: 64, ideal: 72)
 
-                    TableColumn("最近成功时间") { entry in
-                        Text(entry.fetchedAt.map { DetailFormatting.localDateTimeFormatter.string(from: $0) } ?? "—")
+                    TableColumn(QuotaL10n.string("detail.diagnostics.sources.col.last_updated", table: "Detail", locale: locale)) { entry in
+                        Text(verbatim: entry.fetchedAt.map { DetailFormatting.formatLocalDateTime($0, locale: locale) } ?? "—")
                             .font(.system(size: 11))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    .width(min: 130, ideal: 142)
+                    .width(min: 135, ideal: 148)
                 }
+                .id("diag-sources-\(locale.identifier)")
                 .frame(minHeight: 200, idealHeight: 230)
             }
         }
@@ -238,16 +268,16 @@ struct DetailDiagnosticsView: View {
     private func localFilesTableSection(diag: DiagnosticsSnapshot) -> some View {
         DetailCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("本地数据文件")
+                Text("detail.diagnostics.files.title", tableName: "Detail", bundle: .module)
                     .font(.system(size: 14, weight: .semibold))
 
                 Table(diag.localFiles) {
-                    TableColumn("项目") { file in
+                    TableColumn(QuotaL10n.string("detail.diagnostics.files.col.item", table: "Detail", locale: locale)) { file in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(DiagnosticsFormatter.sanitizeDiagnosticText(file.localizedLabel(locale: store.locale)))
+                            Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(file.localizedLabel(locale: locale), locale: locale))
                                 .font(.system(size: 12, weight: .medium))
-                            if let note = file.localizedNote(locale: store.locale) {
-                                Text(DiagnosticsFormatter.sanitizeDiagnosticText(note))
+                            if let note = file.localizedNote(locale: locale) {
+                                Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(note, locale: locale))
                                     .font(.system(size: 10))
                                     .foregroundStyle(.secondary)
                             }
@@ -255,9 +285,9 @@ struct DetailDiagnosticsView: View {
                     }
                     .width(min: 125, ideal: 145)
 
-                    TableColumn("路径") { file in
-                        let safeDisplay = DiagnosticsFormatter.sanitizePath(file.displayPath)
-                        Text(safeDisplay)
+                    TableColumn(QuotaL10n.string("detail.diagnostics.files.col.path", table: "Detail", locale: locale)) { file in
+                        let safeDisplay = DiagnosticsFormatter.sanitizedPathDisplay(file.displayPath, locale: locale)
+                        Text(verbatim: safeDisplay)
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(file.exists ? .secondary : .tertiary)
                             .lineLimit(1)
@@ -266,35 +296,36 @@ struct DetailDiagnosticsView: View {
                     }
                     .width(min: 170, ideal: 195)
 
-                    TableColumn("大小") { file in
-                        Text(file.exists ? DiagnosticsFormatter.formatByteSize(file.byteSize) : file.missingStatusText(locale: store.locale))
+                    TableColumn(QuotaL10n.string("detail.diagnostics.files.col.size", table: "Detail", locale: locale)) { file in
+                        Text(verbatim: file.exists ? DiagnosticsFormatter.formatByteSize(file.byteSize) : file.missingStatusText(locale: locale))
                             .font(.system(size: 11))
                             .monospacedDigit()
                             .foregroundStyle(file.isMissingError ? Color.orange : (file.exists ? Color.primary : Color.secondary))
                     }
                     .width(min: 60, ideal: 68)
 
-                    TableColumn("修改时间") { file in
-                        Text(file.modifiedAt.map { DetailFormatting.localDateTimeFormatter.string(from: $0) } ?? "—")
+                    TableColumn(QuotaL10n.string("detail.diagnostics.files.col.modified", table: "Detail", locale: locale)) { file in
+                        Text(verbatim: file.modifiedAt.map { DetailFormatting.formatLocalDateTime($0, locale: locale) } ?? "—")
                             .font(.system(size: 11))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    .width(min: 125, ideal: 135)
+                    .width(min: 135, ideal: 148)
                 }
+                .id("diag-files-\(locale.identifier)")
                 .frame(minHeight: 190, idealHeight: 220)
             }
         }
     }
 
     private func flagText(_ value: Bool) -> String {
-        value ? "是" : "否"
+        QuotaL10n.string(value ? "detail.diagnostics.flag.yes" : "detail.diagnostics.flag.no", table: "Detail", locale: locale)
     }
 
     private func copySanitizedDiagnostics() {
         Task {
             let summary = await store.buildSanitizedDiagnosticSummary()
-            let finalSummary = DiagnosticsFormatter.finalizeForClipboard(summary)
+            let finalSummary = QuotaL10n.localizeSanitized(DiagnosticsFormatter.finalizeForClipboard(summary), locale: locale)
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             pasteboard.setString(finalSummary, forType: .string)

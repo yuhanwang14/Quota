@@ -4,13 +4,14 @@ import SwiftUI
 
 struct DetailClaudeView: View {
     let store: AppStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let state = store.snapshot.claudeHistory
 
         UsageReportTemplateView(
             store: store,
-            title: "Claude Code",
+            title: QuotaL10n.resource("sidebar.claude"),
             sourceFilter: .claude,
             range: Binding(
                 get: { store.detailClaudeRange },
@@ -21,22 +22,22 @@ struct DetailClaudeView: View {
                 ? .placeholder(
                     isRefreshing: state.isRefreshing,
                     error: state.lastError,
-                    emptyMessage: "未检测到 Claude Code 本地档案",
+                    emptyMessage: QuotaL10n.string("detail.claude.empty", table: "Detail", locale: locale),
                     onRetry: { store.retrySource(.claudeHistory) }
                 )
                 : nil,
-            refreshHelp: "刷新 Claude Code 本地档案",
+            refreshHelp: QuotaL10n.string("detail.claude.refresh_help", table: "Detail", locale: locale),
             onRefresh: {
                 store.retrySource(.claudeHistory)
             }
         ) {
             if let err = state.lastError, state.value != nil {
                 DetailNoticeBanner(
-                    message: "刷新失败（\(err.shortDescription(locale: store.locale))），当前显示缓存",
+                    message: QuotaL10n.format("detail.common.refresh_failed_cached", table: "Detail", locale: locale, err.displayShortDescription(locale: locale)),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
-                    actionTitle: "重试"
+                    actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
                 ) {
                     store.retrySource(.claudeHistory)
                 }
@@ -54,17 +55,17 @@ struct DetailClaudeView: View {
 
         return HStack(spacing: 12) {
             DetailStatCard(
-                title: "会话数",
+                title: QuotaL10n.string("detail.claude.card.sessions", table: "Detail", locale: locale),
                 value: MetricFormatters.formatTokensExact(Int64(claude.totalSessions)),
                 reduceTransparency: store.reduceTransparency
             )
             DetailStatCard(
-                title: "消息数",
+                title: QuotaL10n.string("detail.claude.card.messages", table: "Detail", locale: locale),
                 value: MetricFormatters.formatTokensExact(Int64(claude.totalMessages)),
                 reduceTransparency: store.reduceTransparency
             )
             DetailStatCard(
-                title: "工具调用",
+                title: QuotaL10n.string("detail.claude.card.tool_calls", table: "Detail", locale: locale),
                 value: MetricFormatters.formatTokensExact(Int64(toolSum)),
                 reduceTransparency: store.reduceTransparency
             )
@@ -76,15 +77,23 @@ struct DetailClaudeView: View {
             ClaudeHourPoint(hour: hour, count: claude.hourCounts[hour] ?? 0)
         }
         let peak = hourPoints.max(by: { $0.count < $1.count })
+        let hourLabel = QuotaL10n.string("detail.claude.chart.hour", table: "Detail", locale: locale)
+        let sessionsLabel = QuotaL10n.string("detail.claude.card.sessions", table: "Detail", locale: locale)
 
         return DetailCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("24 小时活跃分布")
+                    Text("detail.claude.hourly.title", tableName: "Detail", bundle: .module)
                         .font(.system(size: 14, weight: .semibold))
                     Spacer()
                     if let peak, peak.count > 0 {
-                        Text("峰值 \(String(format: "%02d:00", peak.hour)) · \(MetricFormatters.formatTokensExact(Int64(peak.count)))")
+                        Text(verbatim: QuotaL10n.format(
+                            "detail.claude.hourly.peak",
+                            table: "Detail",
+                            locale: locale,
+                            String(format: "%02d:00", peak.hour),
+                            MetricFormatters.formatTokensExact(Int64(peak.count))
+                        ))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -93,8 +102,8 @@ struct DetailClaudeView: View {
 
                 Chart(hourPoints) { pt in
                     BarMark(
-                        x: .value("小时", pt.hour),
-                        y: .value("会话数", pt.count)
+                        x: .value(hourLabel, pt.hour),
+                        y: .value(sessionsLabel, pt.count)
                     )
                     .foregroundStyle(pt.hour == peak?.hour && pt.count > 0 ? Color.accentColor : Color.accentColor.opacity(0.55))
                 }

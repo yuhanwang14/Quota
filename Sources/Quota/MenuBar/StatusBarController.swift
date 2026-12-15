@@ -68,10 +68,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     private func statusCardText() -> String {
-        MenuBarIconRenderer.statusCardText(
+        let locale = store.locale
+        return MenuBarIconRenderer.statusCardText(
             content: store.menuBarContent(),
-            backupHints: store.focusStatus.localizedBackupHints(locale: Locale(identifier: "zh-Hans")),
-            updatedAt: store.snapshot.lastQuotaUpdatedAt
+            backupHints: store.focusStatus.localizedBackupHints(locale: locale),
+            updatedAt: store.snapshot.lastQuotaUpdatedAt,
+            locale: locale
         )
     }
 
@@ -130,10 +132,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         content: MenuBarContent,
         focus: FocusStatus
     ) {
+        let locale = store.locale
         let summary = MenuBarIconRenderer.accessibilityValue(
             content: content,
             focus: focus,
-            updatedAt: store.snapshot.lastQuotaUpdatedAt
+            updatedAt: store.snapshot.lastQuotaUpdatedAt,
+            locale: locale
         )
         button.setAccessibilityLabel(l("status_bar.accessibility.label"))
         button.setAccessibilityValue(summary)
@@ -229,14 +233,19 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func buildPanelMoreMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        let languageCode = store.resolvedLanguageCode
 
         let cooldown = store.snapshot.deepProbeCooldownRemaining()
         let deepTitle: String
         if cooldown > 0 {
             let remaining = max(0, SaturatingMath.clampedInt(from: ceil(max(0, cooldown))))
-            deepTitle = "深度探测上游（冷却 \(remaining)s）"
+            deepTitle = QuotaL10n.format(
+                "menu.status.deep_probe_cooldown",
+                languageCode: languageCode,
+                Int64(remaining)
+            )
         } else {
-            deepTitle = "深度探测上游"
+            deepTitle = QuotaL10n.string("menu.status.deep_probe", languageCode: languageCode)
         }
         let deepItem = NSMenuItem(
             title: deepTitle,
@@ -251,7 +260,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
 
         let checkUpdatesItem = NSMenuItem(
-            title: "检查更新…",
+            title: QuotaL10n.string("menu.panel.check_for_updates", languageCode: languageCode),
             action: #selector(checkForUpdates(_:)),
             keyEquivalent: ""
         )
@@ -261,7 +270,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
 
         let quitItem = NSMenuItem(
-            title: "退出",
+            title: QuotaL10n.string("menu.status.quit", languageCode: languageCode),
             action: #selector(quitApp(_:)),
             keyEquivalent: "q"
         )

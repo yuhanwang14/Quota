@@ -4,11 +4,8 @@ import SwiftUI
 struct SettingsView: View {
     let store: AppStore
 
-    private let intervalOptions: [(label: String, seconds: TimeInterval)] = [
-        ("5 秒", 5),
-        ("10 秒", 10),
-        ("30 秒", 30)
-    ]
+    private let intervalSecondsOptions: [TimeInterval] = [5, 10, 30]
+    @Environment(\.locale) private var locale
 
     var body: some View {
         Form {
@@ -49,20 +46,22 @@ struct SettingsView: View {
                         SourceLogoView(logo: SourceLogo.forSource(source), size: 16)
                             .frame(width: 18, height: 18)
 
-                        Text(source.displayName)
+                        Text(source.localizedDisplayName)
                             .font(.system(size: 13, weight: .medium))
 
                         Spacer()
 
-                        Text(status.text)
+                        Text(verbatim: status.text)
                             .font(.system(size: 12))
                             .foregroundStyle(status.isError ? Color.orange : Color.secondary)
                             .lineLimit(1)
 
-                        Toggle("", isOn: Binding(
+                        Toggle(isOn: Binding(
                             get: { store.isSourceEnabled(source) },
                             set: { store.setSourceEnabled(source, $0) }
-                        ))
+                        )) {
+                            Text(source.localizedDisplayName)
+                        }
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
@@ -73,10 +72,10 @@ struct SettingsView: View {
             }
         } header: {
             VStack(alignment: .leading, spacing: 14) {
-                Text("设置")
+                Text("settings.title", bundle: .module)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.primary)
-                Text("数据来源")
+                Text("settings.section.data_sources", bundle: .module)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
@@ -88,18 +87,20 @@ struct SettingsView: View {
 
     private var appearanceSection: some View {
         Section {
-            Picker("显示方向", selection: Binding(
+            Picker(selection: Binding(
                 get: { store.preferences.displayDirection },
                 set: { store.setDisplayDirection($0) }
             )) {
                 ForEach(QuotaDisplayDirection.allCases, id: \.self) { direction in
-                    Text(direction.displayTitle).tag(direction)
+                    Text(direction.localizedTitle).tag(direction)
                 }
+            } label: {
+                Text("settings.appearance.display_direction", bundle: .module)
             }
             .pickerStyle(.segmented)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("菜单栏样式")
+                Text("settings.appearance.menu_bar_style", bundle: .module)
                 let menuBarContent = store.menuBarContent()
                 HStack(spacing: 10) {
                     ForEach(MenuBarMode.allCases, id: \.self) { mode in
@@ -109,7 +110,7 @@ struct SettingsView: View {
             }
             .padding(.vertical, 2)
         } header: {
-            Text("显示与菜单栏")
+            Text("settings.section.appearance", bundle: .module)
         }
     }
 
@@ -125,7 +126,7 @@ struct SettingsView: View {
                     Image(nsImage: image)
                         .renderingMode(image.isTemplate ? .template : .original)
                     if !title.isEmpty {
-                        Text(title)
+                        Text(verbatim: title)
                             .font(.system(size: 12, weight: .medium))
                             .monospacedDigit()
                     }
@@ -137,11 +138,11 @@ struct SettingsView: View {
                         .fill(Color.primary.opacity(0.07))
                 )
 
-                Text(mode.displayTitle)
+                Text(mode.localizedTitle)
                     .font(.system(size: 11.5))
                     .foregroundStyle(isSelected ? .primary : .secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.75)
             }
             .padding(8)
             .background(
@@ -155,35 +156,43 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(mode.displayTitle)
+        .accessibilityLabel(mode.localizedTitle)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func capacityMenu(for account: QuotaAccount) -> some View {
         let automatic = PlanCapacity.automaticMultiplier(for: account)
         let override = store.preferences.capacityMultiplierOverrides[account.id]
-        let planText = PlanBadge(account: account)?.title ?? "未知"
+        let planText = PlanBadge(account: account)?.title ?? QuotaL10n.string("common.unknown", locale: locale)
         return Menu {
-            Picker("容量倍数", selection: Binding(
+            Picker(selection: Binding(
                 get: { override },
                 set: { store.setCapacityMultiplierOverride($0, for: account.id) }
             )) {
-                Text("按套餐自动（\(PlanCapacity.formatMultiplier(automatic))）").tag(Double?.none)
+                Text(QuotaL10n.resource("settings.accounts.capacity_auto", defaultValue: "Auto by Plan (\(PlanCapacity.formatMultiplier(automatic)))"))
+                    .tag(Double?.none)
                 Divider()
                 ForEach(PlanCapacity.selectableMultipliers, id: \.self) { multiplier in
-                    Text(PlanCapacity.formatMultiplier(multiplier)).tag(Double?.some(multiplier))
+                    Text(verbatim: PlanCapacity.formatMultiplier(multiplier)).tag(Double?.some(multiplier))
                 }
+            } label: {
+                Text("settings.accounts.capacity_multiplier", bundle: .module)
             }
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Text(PlanCapacity.formatMultiplier(override ?? automatic))
+            Text(verbatim: PlanCapacity.formatMultiplier(override ?? automatic))
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .hoverCard("容量倍数\n套餐：\(planText)\n按套餐自动：\(PlanCapacity.formatMultiplier(automatic))")
+        .hoverCard(QuotaL10n.format(
+            "settings.accounts.capacity_tooltip",
+            locale: locale,
+            planText,
+            PlanCapacity.formatMultiplier(automatic)
+        ))
     }
 
     private var focusedAccountsSection: some View {
@@ -191,7 +200,7 @@ struct SettingsView: View {
 
         return Section {
             if accounts.isEmpty {
-                Text("尚未加载账号列表")
+                Text("settings.accounts.empty", bundle: .module)
                     .foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -205,7 +214,7 @@ struct SettingsView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle((isEligible && store.isPinned(account)) ? .orange : .secondary)
 
-                            Text(account.displayName)
+                            Text(verbatim: QuotaL10n.sanitizeDisplay(account.displayName, locale: locale))
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
 
@@ -219,14 +228,14 @@ struct SettingsView: View {
                             }
 
                             if let disambig = account.localizedDisambiguator(locale: store.locale), !disambig.isEmpty {
-                                Text(disambig)
+                                Text(verbatim: QuotaL10n.localizeSanitized(disambig, locale: locale))
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
 
                             if let slot = account.localizedSlotTag(locale: store.locale), !slot.isEmpty {
-                                Text(slot)
+                                Text(verbatim: slot)
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 5)
@@ -234,13 +243,13 @@ struct SettingsView: View {
                                     .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
                             }
 
-                            Text(account.provider.visualGroup.displayTitle)
+                            Text(account.provider.visualGroup.localizedTitle)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)
 
                             if account.isActive {
-                                Text("在用")
+                                Text("settings.accounts.active", bundle: .module)
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(Color.accentColor)
                                     .padding(.horizontal, 5)
@@ -255,18 +264,20 @@ struct SettingsView: View {
                             }
 
                             if !isEligible {
-                                Text("不参与")
+                                Text("settings.accounts.excluded", bundle: .module)
                                     .font(.system(size: 10))
                                     .foregroundStyle(.tertiary)
                             }
 
-                            Toggle("", isOn: Binding(
+                            Toggle(isOn: Binding(
                                 get: { isEligible && store.isPinned(account) },
                                 set: { newValue in
                                     guard isEligible else { return }
                                     store.setPinned(account.id, pinned: newValue)
                                 }
-                            ))
+                            )) {
+                                Text(verbatim: account.displayName)
+                            }
                             .labelsHidden()
                             .toggleStyle(.switch)
                             .controlSize(.small)
@@ -279,48 +290,59 @@ struct SettingsView: View {
             }
 
             HStack {
-                Text(store.preferences.hasCustomizedPins ? "自定义星标" : "默认规则")
+                Text(store.preferences.hasCustomizedPins ? "settings.accounts.rule.custom" : "settings.accounts.rule.default", bundle: .module)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .hoverCard(store.preferences.hasCustomizedPins ? "当前使用自定义星标规则" : "默认规则：主力在用 + Gemini")
+                    .hoverCard(QuotaL10n.string(
+                        store.preferences.hasCustomizedPins ? "settings.accounts.rule.custom.tooltip" : "settings.accounts.rule.default.tooltip",
+                        locale: locale
+                    ))
                 Spacer()
-                Button("恢复默认规则") {
+                Button {
                     store.resetPinsToDefault()
+                } label: {
+                    Text("settings.accounts.reset_default", bundle: .module)
                 }
                 .disabled(!store.preferences.hasCustomizedPins)
             }
         } header: {
-            Text("菜单栏关注的账号")
+            Text("settings.section.menu_bar_accounts", bundle: .module)
         }
     }
 
     private var refreshIntervalSection: some View {
-        Section("后台刷新间隔") {
-            Picker("ocx 额度", selection: Binding(
-                get: { nearestInterval(store.preferences.ocxPollIntervalSeconds, among: intervalOptions.map(\.seconds), defaultSeconds: 10) },
+        Section {
+            Picker(selection: Binding(
+                get: { nearestInterval(store.preferences.ocxPollIntervalSeconds, among: intervalSecondsOptions, defaultSeconds: 10) },
                 set: { store.setOcxPollInterval($0) }
             )) {
-                ForEach(intervalOptions, id: \.seconds) { option in
-                    Text(option.label).tag(option.seconds)
+                ForEach(intervalSecondsOptions, id: \.self) { seconds in
+                    Text(QuotaL10n.resource("settings.interval.seconds", defaultValue: "\(Int64(seconds)) sec")).tag(seconds)
                 }
+            } label: {
+                Text("settings.poll.ocx_quota", bundle: .module)
             }
 
-            Picker("Antigravity 额度", selection: Binding(
-                get: { nearestInterval(store.preferences.agyPollIntervalSeconds, among: intervalOptions.map(\.seconds), defaultSeconds: 30) },
+            Picker(selection: Binding(
+                get: { nearestInterval(store.preferences.agyPollIntervalSeconds, among: intervalSecondsOptions, defaultSeconds: 30) },
                 set: { store.setAgyPollInterval($0) }
             )) {
-                ForEach(intervalOptions, id: \.seconds) { option in
-                    Text(option.label).tag(option.seconds)
+                ForEach(intervalSecondsOptions, id: \.self) { seconds in
+                    Text(QuotaL10n.resource("settings.interval.seconds", defaultValue: "\(Int64(seconds)) sec")).tag(seconds)
                 }
+            } label: {
+                Text("settings.poll.agy_quota", bundle: .module)
             }
+        } header: {
+            Text("settings.section.refresh_interval", bundle: .module)
         }
     }
 
     private var toolPathsSection: some View {
-        Section("工具路径") {
+        Section {
             ToolPathSettingRow(
                 tool: .ocx,
-                title: "ocx 路径",
+                titleResource: QuotaL10n.resource("settings.paths.ocx"),
                 isEnabled: store.isSourceEnabled(.ocx),
                 savedCustomPath: store.preferences.customOcxPath,
                 discoveryInfo: store.toolDiscoveryInfos[.ocx],
@@ -332,7 +354,7 @@ struct SettingsView: View {
 
             ToolPathSettingRow(
                 tool: .agy,
-                title: "agy 路径",
+                titleResource: QuotaL10n.resource("settings.paths.agy"),
                 isEnabled: store.isSourceEnabled(.agy),
                 savedCustomPath: store.preferences.customAgyPath,
                 discoveryInfo: store.toolDiscoveryInfos[.agy],
@@ -341,11 +363,13 @@ struct SettingsView: View {
                 onRedetect: { store.redetectTool(.agy, draftPath: $0) },
                 onClearError: { store.clearToolPathError(for: .agy) }
             )
+        } header: {
+            Text("settings.section.tool_paths", bundle: .module)
         }
     }
 
     private var launchAtLoginSection: some View {
-        Section("系统") {
+        Section {
             Picker(selection: Binding(
                 get: { store.preferences.appLanguage },
                 set: { store.setAppLanguage($0) }
@@ -359,17 +383,21 @@ struct SettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Toggle("开机启动", isOn: Binding(
+                Toggle(isOn: Binding(
                     get: { store.launchAtLoginEnabled },
                     set: { store.setLaunchAtLogin($0) }
-                ))
+                )) {
+                    Text("settings.login.open_at_login", bundle: .module)
+                }
 
                 if let error = store.launchAtLoginError {
-                    Text(error)
+                    Text(verbatim: error.displayText(locale: locale))
                         .font(.system(size: 11))
                         .foregroundStyle(store.launchAtLoginRequiresApproval ? .orange : .red)
                 }
             }
+        } header: {
+            Text("settings.section.system", bundle: .module)
         }
     }
 
@@ -385,27 +413,35 @@ struct SettingsView: View {
     }
 
     private var updatesSection: some View {
-        Section("更新") {
-            LabeledContent("当前版本") {
-                Text(store.currentAppVersion)
+        Section {
+            LabeledContent {
+                Text(verbatim: store.currentAppVersion)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+            } label: {
+                Text("settings.updates.current_version", bundle: .module)
             }
 
-            Toggle("自动检查更新", isOn: Binding(
+            Toggle(isOn: Binding(
                 get: { store.preferences.automaticallyChecksForUpdates },
                 set: { store.setAutomaticallyChecksForUpdates($0) }
-            ))
+            )) {
+                Text("settings.updates.auto_check", bundle: .module)
+            }
 
-            Toggle("自动安装更新", isOn: Binding(
+            Toggle(isOn: Binding(
                 get: { store.preferences.automaticallyInstallsUpdates },
                 set: { store.setAutomaticallyInstallsUpdates($0) }
-            ))
+            )) {
+                Text("settings.updates.auto_install", bundle: .module)
+            }
             .disabled(!store.preferences.automaticallyChecksForUpdates)
 
             HStack(spacing: 10) {
-                Button("检查更新") {
+                Button {
                     store.checkForUpdatesManually()
+                } label: {
+                    Text("settings.updates.check_now", bundle: .module)
                 }
                 .disabled(store.isUpdateBusy)
 
@@ -413,19 +449,25 @@ struct SettingsView: View {
 
                 updateStatusView
             }
+        } header: {
+            Text("settings.section.updates", bundle: .module)
         }
     }
 
     private var companionSyncSection: some View {
-        Section("同步到 iPhone") {
-            Toggle("自动同步", isOn: Binding(
+        Section {
+            Toggle(isOn: Binding(
                 get: { store.preferences.companionSyncEnabled },
                 set: { store.setCompanionSyncEnabled($0) }
-            ))
+            )) {
+                Text("settings.sync.auto_sync", bundle: .module)
+            }
 
             HStack(spacing: 10) {
-                Button("删除云端数据") {
+                Button {
                     store.deleteCompanionCloudData()
+                } label: {
+                    Text("settings.sync.delete_cloud", bundle: .module)
                 }
                 .disabled(!store.canDeleteCompanionCloudData)
 
@@ -433,8 +475,8 @@ struct SettingsView: View {
 
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     let status = store.companionSyncStatus
-                    let text = status.displayText(now: context.date)
-                    Text(text)
+                    let text = QuotaL10n.localizeSanitized(status.displayText(now: context.date, locale: locale), locale: locale)
+                    Text(verbatim: text)
                         .font(.system(size: 12))
                         .foregroundStyle(status.isError ? Color.orange : Color.secondary)
                         .lineLimit(1)
@@ -442,6 +484,8 @@ struct SettingsView: View {
                         .hoverCard(text)
                 }
             }
+        } header: {
+            Text("settings.section.sync_iphone", bundle: .module)
         }
     }
 
@@ -451,33 +495,35 @@ struct SettingsView: View {
         switch store.updateStatus {
         case .idle:
             if !isEligible {
-                Text("本地构建")
+                Text("settings.updates.local_build", bundle: .module)
                     .foregroundStyle(.secondary)
             }
         case .checking:
             ProgressView()
                 .controlSize(.small)
         case .upToDate:
-            Text("已是最新")
+            Text("settings.updates.up_to_date", bundle: .module)
                 .foregroundStyle(.secondary)
         case .available(let version), .readyToInstall(let version):
             if isEligible {
                 HStack(spacing: 8) {
-                    Text("发现 \(version.displayString)")
+                    Text(QuotaL10n.resource("settings.updates.available_version", defaultValue: "v\(version.displayString) Available"))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                    Button("立即安装") {
+                    Button {
                         store.installAvailableUpdate()
+                    } label: {
+                        Text("settings.updates.install_now", bundle: .module)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                 }
             } else {
                 HStack(spacing: 6) {
-                    Text("发现 \(version.displayString)")
+                    Text(QuotaL10n.resource("settings.updates.available_version", defaultValue: "v\(version.displayString) Available"))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                    Text("本地构建")
+                    Text("settings.updates.local_build", bundle: .module)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -485,18 +531,19 @@ struct SettingsView: View {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.small)
-                Text("正在下载")
+                Text("settings.updates.downloading", bundle: .module)
                     .foregroundStyle(.secondary)
             }
         case .installing:
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.small)
-                Text("正在安装")
+                Text("settings.updates.installing", bundle: .module)
                     .foregroundStyle(.secondary)
             }
-        case .failed(let message):
-            Text(message)
+        case .failed(let failure):
+            let message = failure.displayText(locale: locale)
+            Text(verbatim: message)
                 .font(.system(size: 12))
                 .foregroundStyle(.red)
                 .lineLimit(1)
@@ -518,7 +565,7 @@ struct SettingsView: View {
 
 private struct ToolPathSettingRow: View {
     let tool: ManagedTool
-    let title: String
+    let titleResource: LocalizedStringResource
     let isEnabled: Bool
     let savedCustomPath: String?
     let discoveryInfo: ToolDiscoveryInfo?
@@ -529,55 +576,64 @@ private struct ToolPathSettingRow: View {
 
     @State private var draftPath: String = ""
     @FocusState private var isFocused: Bool
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(title)
-                    .frame(width: 68, alignment: .leading)
+                Text(titleResource)
+                    .frame(width: 74, alignment: .leading)
 
                 let detectedPrompt = isEnabled
-                    ? (discoveryInfo?.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到")
-                    : "已关闭"
-                TextField("", text: $draftPath, prompt: Text(detectedPrompt).foregroundStyle(.secondary))
+                    ? (discoveryInfo?.resolvedPath.map { DiagnosticsFormatter.sanitizedPathDisplay($0, locale: locale) }
+                        ?? QuotaL10n.string("common.not_detected", locale: locale))
+                    : QuotaL10n.string("common.off", locale: locale)
+                TextField(text: $draftPath, prompt: Text(verbatim: detectedPrompt).foregroundStyle(.secondary)) {
+                    Text(titleResource)
+                }
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12, design: .monospaced))
                     .focused($isFocused)
-                    .hoverCard("留空自动探测可执行路径")
+                    .hoverCard(QuotaL10n.string("settings.paths.placeholder_tooltip", locale: locale))
                     .onSubmit {
                         onCommitPath(draftPath)
                     }
 
                 if !draftPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Button("清除") {
+                    Button {
                         draftPath = ""
                         onCommitPath("")
+                    } label: {
+                        Text("settings.paths.clear", bundle: .module)
                     }
                     .controlSize(.small)
                 }
 
-                Button("重新探测") {
+                Button {
                     onRedetect(draftPath)
+                } label: {
+                    Text("settings.paths.redetect", bundle: .module)
                 }
                 .controlSize(.small)
                 .disabled(!isEnabled)
             }
 
             if let validationError {
-                Text(validationError)
+                Text(verbatim: QuotaL10n.localizeSanitized(AppLocalization.string(validationError, locale: locale), locale: locale))
                     .font(.system(size: 11))
                     .foregroundStyle(.red)
             }
 
             HStack(spacing: 12) {
                 if !isEnabled {
-                    Text("已关闭")
+                    Text("common.off", bundle: .module)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 } else if let info = discoveryInfo {
-                    let pathDisplay = info.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到"
-                    Text("当前生效：\(pathDisplay)")
+                    let pathDisplay = info.resolvedPath.map { DiagnosticsFormatter.sanitizedPathDisplay($0, locale: locale) }
+                        ?? QuotaL10n.string("common.not_detected", locale: locale)
+                    Text(QuotaL10n.resource("settings.paths.active", defaultValue: "Active: \(pathDisplay)"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -589,7 +645,7 @@ private struct ToolPathSettingRow: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 } else {
-                    Text("正在探测…")
+                    Text("settings.paths.detecting", bundle: .module)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }

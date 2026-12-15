@@ -320,6 +320,7 @@ struct TooltipCardView: View {
     }
 
     @Environment(\.hoverCardCompact) private var isCompact
+    @Environment(\.locale) private var locale
 
     var body: some View {
         lineList(pairsInColumns: !isCompact)
@@ -334,7 +335,7 @@ struct TooltipCardView: View {
                 switch line {
                 case .title(let title):
                     GridRow {
-                        Text(title)
+                        Text(verbatim: title)
                             .font(.system(size: 13, weight: .semibold))
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.bottom, 2)
@@ -342,14 +343,14 @@ struct TooltipCardView: View {
                     }
                 case .plain(let plain):
                     GridRow {
-                        Text(plain)
+                        Text(verbatim: plain)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .gridCellColumns(2)
                     }
                 case .section(let section):
                     GridRow {
-                        Text(section)
+                        Text(verbatim: section)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
                             .padding(.top, 3)
@@ -358,9 +359,9 @@ struct TooltipCardView: View {
                 case .pair(let label, let value):
                     if pairsInColumns {
                         GridRow {
-                            Text(label)
+                            Text(verbatim: label)
                                 .foregroundStyle(.secondary)
-                            Text(value)
+                            Text(verbatim: value)
                                 .fontWeight(.medium)
                                 .monospacedDigit()
                                 .gridColumnAlignment(.trailing)
@@ -368,11 +369,11 @@ struct TooltipCardView: View {
                     } else {
                         GridRow {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(label)
+                                Text(verbatim: label)
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text(value)
+                                Text(verbatim: value)
                                     .fontWeight(.medium)
                                     .monospacedDigit()
                                     .fixedSize(horizontal: false, vertical: true)
@@ -386,7 +387,8 @@ struct TooltipCardView: View {
     }
 
     private var lines: [Line] {
-        let rawLines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        let localizedText = QuotaL10n.localizeSanitized(text, locale: locale)
+        let rawLines = localizedText.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
         return rawLines.enumerated().map { index, rawLine in
             let line = rawLine.hasPrefix("• ") ? String(rawLine.dropFirst(2)) : rawLine
             if let separator = line.range(of: "：") {
@@ -396,6 +398,17 @@ struct TooltipCardView: View {
                     return .plain(line)
                 }
                 return value.isEmpty ? .section(label) : .pair(label: label, value: value)
+            }
+            if let separator = line.range(of: ": ") {
+                let label = String(line[..<separator.lowerBound])
+                let value = String(line[separator.upperBound...]).trimmingCharacters(in: .whitespaces)
+                if value.contains(": ") {
+                    return .plain(line)
+                }
+                return value.isEmpty ? .section(label) : .pair(label: label, value: value)
+            }
+            if line.hasSuffix(":"), !line.dropLast().contains(":") {
+                return .section(String(line.dropLast()))
             }
             return index == 0 && rawLines.count > 1 ? .title(line) : .plain(line)
         }

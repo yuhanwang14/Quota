@@ -26,7 +26,7 @@ struct PlanBadgeView: View {
         .background(Capsule(style: .continuous).fill(fillStyle))
         .overlay(Capsule(style: .continuous).strokeBorder(strokeStyle, lineWidth: increaseContrast ? 1 : 0.5))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("套餐 \(badge.title)")
+        .accessibilityLabel(Text(QuotaL10n.resource("accessibility.plan_badge", defaultValue: "Plan \(badge.title)")))
     }
 
     private var levelSymbol: String? {

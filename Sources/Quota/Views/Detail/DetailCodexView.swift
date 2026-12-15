@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DetailCodexView: View {
     let store: AppStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let rolloutState = store.snapshot.codexTokenHistory
@@ -20,7 +21,7 @@ struct DetailCodexView: View {
                 return .placeholder(
                     isRefreshing: isRefreshing,
                     error: error,
-                    emptyMessage: AppLocalization.string(emptyMessage, locale: store.locale),
+                    emptyMessage: AppLocalization.string(emptyMessage, locale: locale),
                     onRetry: { store.retrySource(retryKey) }
                 )
             }
@@ -28,7 +29,7 @@ struct DetailCodexView: View {
 
         UsageReportTemplateView(
             store: store,
-            title: "Codex 原生",
+            title: QuotaL10n.resource("sidebar.codex"),
             sourceFilter: .codex,
             range: Binding(
                 get: { store.detailCodexRange },
@@ -36,7 +37,7 @@ struct DetailCodexView: View {
             ),
             showAllBreakdownTabs: false,
             emptyBehavior: emptyBehavior,
-            refreshHelp: "刷新 Codex 本地日志",
+            refreshHelp: QuotaL10n.string("detail.codex.refresh_help", table: "Detail", locale: locale),
             onRefresh: {
                 store.retrySource(.codexTokenHistory)
                 store.retrySource(.codexHistory)
@@ -44,22 +45,22 @@ struct DetailCodexView: View {
         ) {
             if let banner = policy.rolloutBanner {
                 DetailNoticeBanner(
-                    message: AppLocalization.string(banner.message, locale: store.locale),
+                    message: AppLocalization.string(banner.message, locale: locale),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
-                    actionTitle: "重试"
+                    actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
                 ) {
                     store.retrySource(banner.retryKey)
                 }
             }
             if let banner = policy.legacyBanner {
                 DetailNoticeBanner(
-                    message: AppLocalization.string(banner.message, locale: store.locale),
+                    message: AppLocalization.string(banner.message, locale: locale),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
-                    actionTitle: "重试"
+                    actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
                 ) {
                     store.retrySource(banner.retryKey)
                 }
@@ -97,31 +98,31 @@ struct DetailCodexView: View {
         if threadCount != nil || cutoffDate != nil || (rollout == nil && legacy != nil) {
             HStack(spacing: 12) {
                 DetailStatCard(
-                    title: "切分前线程",
+                    title: QuotaL10n.string("detail.codex.card.pre_cutoff_threads", table: "Detail", locale: locale),
                     value: threadCount.map { MetricFormatters.formatTokensExact(Int64($0)) } ?? "—",
                     subtitle: (mainCount != nil && subCount != nil)
-                        ? "主对话 \(mainCount!) · 子代理 \(subCount!)"
+                        ? QuotaL10n.format("detail.common.main_sub_counts", table: "Detail", locale: locale, Int64(mainCount!), Int64(subCount!))
                         : nil,
                     reduceTransparency: store.reduceTransparency
                 )
 
                 DetailStatCard(
-                    title: "跨界线程",
+                    title: QuotaL10n.string("detail.codex.card.straddling_threads", table: "Detail", locale: locale),
                     value: straddlingCount.map { MetricFormatters.formatTokensExact(Int64($0)) } ?? "—",
                     reduceTransparency: store.reduceTransparency
                 )
 
                 DetailStatCard(
-                    title: "切分点日期",
-                    value: cutoffDate.map { DateParsingHelper.localFullDateString(from: $0) } ?? "—",
+                    title: QuotaL10n.string("detail.codex.card.cutoff_date", table: "Detail", locale: locale),
+                    value: cutoffDate.map { DetailFormatting.formatShortFullDate($0, locale: locale) } ?? "—",
                     reduceTransparency: store.reduceTransparency
                 )
 
                 if rollout == nil, let legacy {
                     DetailStatCard(
-                        title: "线程累计",
+                        title: QuotaL10n.string("detail.codex.card.cumulative_threads", table: "Detail", locale: locale),
                         value: MetricFormatters.formatTokens(legacy.cumulativeTokensUsed),
-                        subtitle: AppLocalization.string(policy.missingRolloutSubtitle, locale: store.locale),
+                        subtitle: AppLocalization.string(policy.missingRolloutSubtitle, locale: locale),
                         reduceTransparency: store.reduceTransparency,
                         tooltip: MetricFormatters.formatTokensTooltip(legacy.cumulativeTokensUsed)
                     )

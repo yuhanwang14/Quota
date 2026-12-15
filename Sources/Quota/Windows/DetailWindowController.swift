@@ -28,6 +28,7 @@ final class DetailWindowController: NSObject, NSWindowDelegate {
         }
 
         if let existing = window {
+            refreshLocalization()
             NSApp.activate()
             existing.makeKeyAndOrderFront(nil)
             store.onDetailWindowOpened()
@@ -41,7 +42,7 @@ final class DetailWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        newWindow.title = "Quota"
+        newWindow.title = windowTitle()
         newWindow.titleVisibility = .hidden
         newWindow.toolbarStyle = .unified
         newWindow.minSize = Self.minSize
@@ -87,5 +88,17 @@ final class DetailWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.main.async {
             Darwin.malloc_zone_pressure_relief(nil, 0)
         }
+    }
+
+    func refreshLocalization() {
+        window?.title = windowTitle()
+    }
+
+    private func windowTitle() -> String {
+        QuotaL10n.format(
+            "window.detail.title_format",
+            locale: store.locale,
+            store.selectedDetailSidebar.displayTitle(locale: store.locale)
+        )
     }
 }

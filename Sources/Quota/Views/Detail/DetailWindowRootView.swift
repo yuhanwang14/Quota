@@ -25,16 +25,20 @@ struct DetailWindowRootView: View {
                 }
             )) {
                 NavigationLink(value: DetailSidebarItem.overview) {
-                    Label(DetailSidebarItem.overview.title, systemImage: DetailSidebarItem.overview.systemImage)
+                    Label {
+                        Text(DetailSidebarItem.overview.localizedTitle)
+                    } icon: {
+                        Image(systemName: DetailSidebarItem.overview.systemImage)
+                    }
                 }
 
                 let visibleSources = sourceItems.filter { store.isSidebarItemVisible($0) }
                 if !visibleSources.isEmpty {
-                    Section("数据来源") {
+                    Section {
                         ForEach(visibleSources) { item in
                             NavigationLink(value: item) {
                                 Label {
-                                    Text(item.title)
+                                    Text(item.localizedTitle)
                                 } icon: {
                                     if let logo = item.logo {
                                         SourceLogoView(logo: logo)
@@ -44,20 +48,32 @@ struct DetailWindowRootView: View {
                                 }
                             }
                         }
+                    } header: {
+                        Text("detail.sidebar.section.data_sources", tableName: "Detail", bundle: .module)
                     }
                 }
 
-                Section("系统") {
+                Section {
                     NavigationLink(value: DetailSidebarItem.diagnostics) {
-                        Label(DetailSidebarItem.diagnostics.title, systemImage: DetailSidebarItem.diagnostics.systemImage)
+                        Label {
+                            Text(DetailSidebarItem.diagnostics.localizedTitle)
+                        } icon: {
+                            Image(systemName: DetailSidebarItem.diagnostics.systemImage)
+                        }
                     }
                     NavigationLink(value: DetailSidebarItem.settings) {
-                        Label(DetailSidebarItem.settings.title, systemImage: DetailSidebarItem.settings.systemImage)
+                        Label {
+                            Text(DetailSidebarItem.settings.localizedTitle)
+                        } icon: {
+                            Image(systemName: DetailSidebarItem.settings.systemImage)
+                        }
                     }
+                } header: {
+                    Text("detail.sidebar.section.system", tableName: "Detail", bundle: .module)
                 }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 190, ideal: 190, max: 190)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 204)
         } detail: {
             detailContent
                 .id(store.selectedDetailSidebar)

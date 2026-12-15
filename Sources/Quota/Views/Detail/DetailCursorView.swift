@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DetailCursorView: View {
     let store: AppStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let state = store.snapshot.cursorHistory
@@ -10,25 +11,25 @@ struct DetailCursorView: View {
 
         UsageReportTemplateView(
             store: store,
-            title: "Grok Build (Cursor)",
+            title: QuotaL10n.resource("sidebar.cursor"),
             sourceFilter: .ocx,
             range: Binding(
                 get: { store.detailCursorRange },
                 set: { store.detailCursorRange = $0 }
             ),
             isNoTokenSource: true,
-            refreshHelp: "重新读取 Cursor 本地数据库",
+            refreshHelp: QuotaL10n.string("detail.cursor.refresh_help", table: "Detail", locale: locale),
             onRefresh: {
                 store.retrySource(.cursorHistory)
             }
         ) {
             if let err = state.lastError, state.value != nil {
                 DetailNoticeBanner(
-                    message: "重读失败（\(err.shortDescription(locale: store.locale))），当前显示缓存",
+                    message: QuotaL10n.format("detail.cursor.notice.reload_failed_cached", table: "Detail", locale: locale, err.displayShortDescription(locale: locale)),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
-                    actionTitle: "重试"
+                    actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
                 ) {
                     store.retrySource(.cursorHistory)
                 }
@@ -37,12 +38,12 @@ struct DetailCursorView: View {
             if let cursor = state.value {
                 HStack(spacing: 12) {
                     DetailStatCard(
-                        title: "Composer 记录",
+                        title: QuotaL10n.string("detail.cursor.card.composer_records", table: "Detail", locale: locale),
                         value: MetricFormatters.formatTokensExact(Int64(cursor.composerRecordCount)),
                         reduceTransparency: store.reduceTransparency
                     )
                     DetailStatCard(
-                        title: "AI 代码追踪",
+                        title: QuotaL10n.string("detail.cursor.card.ai_tracking", table: "Detail", locale: locale),
                         value: MetricFormatters.formatTokensExact(Int64(cursor.trackingRowCount)),
                         reduceTransparency: store.reduceTransparency
                     )
@@ -51,7 +52,7 @@ struct DetailCursorView: View {
                 DetailSourcePlaceholder(
                     isRefreshing: state.isRefreshing,
                     error: state.lastError,
-                    emptyMessage: "未检测到 Cursor 本地数据库",
+                    emptyMessage: QuotaL10n.string("detail.cursor.empty", table: "Detail", locale: locale),
                     reduceTransparency: store.reduceTransparency
                 ) {
                     store.retrySource(.cursorHistory)
@@ -63,9 +64,9 @@ struct DetailCursorView: View {
                 DetailCard(reduceTransparency: store.reduceTransparency) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 6) {
-                            Text("当前月额度")
+                            Text("detail.cursor.monthly_quota", tableName: "Detail", bundle: .module)
                                 .font(.system(size: 14, weight: .semibold))
-                            Text(direction.displayTitle)
+                            Text(direction.localizedTitle)
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 5)
@@ -79,7 +80,7 @@ struct DetailCursorView: View {
                         ForEach(cursorQuotaAccounts) { account in
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 6) {
-                                    Text(account.displayName)
+                                    Text(verbatim: QuotaL10n.sanitizeDisplay(account.displayName, locale: locale))
                                         .font(.system(size: 13, weight: .medium))
                                     if let badge = PlanBadge(account: account) {
                                         PlanBadgeView(
@@ -91,7 +92,8 @@ struct DetailCursorView: View {
                                     }
                                     Spacer()
                                     if let upstream = account.upstreamUpdatedAt {
-                                        Text("上游更新于 \(MetricFormatters.formatRelativeAge(since: upstream))")
+                                        let age = MetricFormatters.formatRelativeAge(since: upstream, locale: locale)
+                                        Text(QuotaL10n.resource("detail.cursor.upstream_updated_age", defaultValue: "Upstream updated \(age)", table: "Detail"))
                                             .font(.system(size: 11))
                                             .foregroundStyle(.tertiary)
                                     }
@@ -114,7 +116,7 @@ struct DetailCursorView: View {
         direction: QuotaDisplayDirection
     ) -> some View {
         HStack(spacing: 10) {
-            Text(window.localizedLabel(locale: store.locale))
+            Text(verbatim: window.localizedLabel(locale: locale))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .frame(width: 96, alignment: .leading)
@@ -135,19 +137,21 @@ struct DetailCursorView: View {
                     differentiateWithoutColor: store.differentiateWithoutColor
                 )
 
-                Text(MetricFormatters.formatPercent(window.metric.displayFraction(for: direction)))
+                Text(verbatim: MetricFormatters.formatPercent(window.metric.displayFraction(for: direction)))
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
                     .frame(width: 44, alignment: .trailing)
 
-                Text(MetricFormatters.formatCountdown(until: window.resetAt))
+                Text(verbatim: MetricFormatters.formatCountdown(until: window.resetAt, locale: locale))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .frame(width: 60, alignment: .trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .frame(minWidth: 60, alignment: .trailing)
 
             case .disabled:
-                Text("已锁定")
+                Text("quota.window.locked", bundle: .module)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
@@ -157,28 +161,29 @@ struct DetailCursorView: View {
                 Spacer()
 
                 if let resetAt = window.resetAt {
-                    Text(MetricFormatters.formatCountdown(until: resetAt))
+                    Text(verbatim: MetricFormatters.formatCountdown(until: resetAt, locale: locale))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
 
             case .balance(let displayAmount, _, _, _, _):
+                let cleanAmount = QuotaL10n.sanitizeDisplay(displayAmount, locale: locale)
                 Spacer()
-                Text("余额 \(TextSanitizer.sanitize(displayAmount))")
+                Text(QuotaL10n.resource("quota.window.balance", defaultValue: "Balance \(cleanAmount)"))
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
 
             case .unlimited:
                 Spacer()
-                Text("无限额度")
+                Text("quota.window.unlimited", bundle: .module)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
 
             case .unavailable:
                 Spacer()
-                Text("暂无数据")
+                Text("quota.window.unavailable", bundle: .module)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -192,7 +197,7 @@ struct DetailCursorView: View {
         direction: QuotaDisplayDirection
     ) -> String {
         var lines: [String] = []
-        let windowLabel = window.localizedLabel(locale: store.locale)
+        let windowLabel = window.localizedLabel(locale: locale)
         switch window.metric {
         case .utilization:
             if let rawUsed = window.metric.rawUsedFraction {
@@ -201,32 +206,34 @@ struct DetailCursorView: View {
                 case .remaining:
                     let remPct = MetricFormatters.formatPercent(window.metric.remainingFraction)
                     lines.append(rawUsed > 1.0
-                        ? "\(windowLabel) · 剩余 \(remPct)（原始已用 \(rawPct)）"
-                        : "\(windowLabel) · 剩余 \(remPct)")
+                        ? QuotaL10n.format("quota.window.tooltip.remaining_raw", locale: locale, windowLabel, remPct, rawPct)
+                        : QuotaL10n.format("quota.window.tooltip.remaining", locale: locale, windowLabel, remPct))
                 case .used:
                     lines.append(rawUsed > 1.0
-                        ? "\(windowLabel) · 已用 \(rawPct)（已超额）"
-                        : "\(windowLabel) · 已用 \(rawPct)")
+                        ? QuotaL10n.format("quota.window.tooltip.used_over", locale: locale, windowLabel, rawPct)
+                        : QuotaL10n.format("quota.window.tooltip.used", locale: locale, windowLabel, rawPct))
                 }
             }
         case .disabled:
-            lines.append("此窗口已锁定")
+            lines.append(QuotaL10n.string("quota.window.tooltip.disabled", locale: locale))
         case .balance(let displayAmount, _, _, _, _):
-            lines.append("当前余额 \(TextSanitizer.sanitize(displayAmount))")
+            let cleanAmount = QuotaL10n.sanitizeDisplay(displayAmount, locale: locale)
+            lines.append(QuotaL10n.format("quota.window.tooltip.balance", locale: locale, cleanAmount))
         case .unlimited(let label):
-            lines.append(TextSanitizer.sanitize(label))
+            lines.append(QuotaL10n.sanitizeDisplay(label, locale: locale))
         case .unavailable:
-            lines.append("暂无可用读数")
+            lines.append(QuotaL10n.string("quota.window.tooltip.unavailable", locale: locale))
         }
 
         if let planLine = store.planCapacityLine(for: account) {
             lines.append(planLine)
         }
         if let resetAt = window.resetAt {
-            lines.append("重置时间：\(DateParsingHelper.formatShortDate(resetAt))")
+            lines.append(QuotaL10n.format("quota.window.tooltip.reset_at", locale: locale, DateParsingHelper.formatShortDate(resetAt, locale: locale)))
         }
         if let upstream = account.upstreamUpdatedAt {
-            lines.append("上游更新：\(MetricFormatters.formatRelativeAge(since: upstream))")
+            let age = MetricFormatters.formatRelativeAge(since: upstream, locale: locale)
+            lines.append(QuotaL10n.format("quota.window.upstream_updated", locale: locale, age))
         }
         return lines.joined(separator: "\n")
     }

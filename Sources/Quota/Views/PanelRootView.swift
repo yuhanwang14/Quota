@@ -131,6 +131,8 @@ struct PanelRootView: View {
         }
     }
 
+    @Environment(\.locale) private var locale
+
     private var detailButton: some View {
         Button {
             store.openDetailWindow()
@@ -138,14 +140,15 @@ struct PanelRootView: View {
             HStack(spacing: 4) {
                 Image(systemName: "sidebar.left")
                     .font(.system(size: 11, weight: .medium))
-                Text("详情")
+                Text("panel.footer.details", bundle: .module)
                     .font(.system(size: 11, weight: .medium))
+                    .fixedSize()
             }
         }
         .buttonStyle(.glass)
         .controlSize(.small)
-        .hoverCard("打开详情与设置")
-        .accessibilityLabel("详情")
+        .hoverCard(QuotaL10n.string("panel.footer.details.tooltip", locale: locale))
+        .accessibilityLabel(Text("panel.footer.details", bundle: .module))
     }
 
     @ViewBuilder
@@ -171,22 +174,34 @@ struct PanelRootView: View {
             }
 
             if let updatedAt {
-                Text("更新于 \(MetricFormatters.formatRelativeAge(since: updatedAt, now: now))")
+                if now.timeIntervalSince(updatedAt) < 60 {
+                    Text("panel.footer.updated_just_now", bundle: .module)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                } else {
+                    let age = MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: locale)
+                    Text(QuotaL10n.resource("panel.footer.updated_age", defaultValue: "Updated \(age)"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            } else if isRefreshing {
+                Text("panel.footer.updating", bundle: .module)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-            } else if isRefreshing {
-                Text("正在更新…")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
             } else {
-                Text("尚未更新")
+                Text("panel.footer.not_updated", bundle: .module)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
             if let errorTooltip {
@@ -214,7 +229,7 @@ struct PanelRootView: View {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 11, weight: .medium))
                         if remaining > 0 {
-                            Text("\(remaining)s")
+                            Text(verbatim: "\(remaining)s")
                                 .font(.system(size: 10, weight: .medium))
                                 .monospacedDigit()
                         }
@@ -222,7 +237,9 @@ struct PanelRootView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .hoverCard(remaining > 0 ? "深度探测冷却中（剩余 \(remaining)s），点击普通刷新" : "刷新（按住 Option 点击深度探测上游）")
+                .hoverCard(remaining > 0
+                    ? QuotaL10n.format("panel.footer.refresh.cooldown.tooltip", locale: locale, Int64(remaining))
+                    : QuotaL10n.string("panel.footer.refresh.tooltip", locale: locale))
             }
         } else {
             Button {
@@ -230,7 +247,7 @@ struct PanelRootView: View {
                 store.refreshNow(deepProbe: isOption)
             } label: {
                 ZStack {
-                    Text(" ")
+                    Text(verbatim: " ")
                         .font(.system(size: 11, weight: .medium))
                         .hidden()
                         .accessibilityHidden(true)
@@ -240,8 +257,8 @@ struct PanelRootView: View {
             }
             .buttonStyle(.glass)
             .controlSize(.small)
-            .hoverCard("刷新（按住 Option 点击深度探测上游）")
-            .accessibilityLabel("刷新")
+            .hoverCard(QuotaL10n.string("panel.footer.refresh.tooltip", locale: locale))
+            .accessibilityLabel(Text("common.refresh", bundle: .module))
         }
     }
 
@@ -250,7 +267,7 @@ struct PanelRootView: View {
             onMoreButtonClick(moreAnchorView)
         } label: {
             ZStack {
-                Text(" ")
+                Text(verbatim: " ")
                     .font(.system(size: 11, weight: .medium))
                     .hidden()
                     .accessibilityHidden(true)
@@ -269,8 +286,8 @@ struct PanelRootView: View {
                 moreAnchorView = view
             }
         )
-        .hoverCard("更多操作")
-        .accessibilityLabel("更多操作")
+        .hoverCard(QuotaL10n.string("common.more_actions", locale: locale))
+        .accessibilityLabel(Text("common.more_actions", bundle: .module))
     }
 
     private func activeUpdatedAt() -> Date? {
@@ -304,8 +321,9 @@ struct PanelRootView: View {
         PanelUsageStatusHelper.errorTooltip(
             tab: store.selectedTab,
             range: store.selectedUsageRange,
-            snapshot: store.snapshot
-        )
+            snapshot: store.snapshot,
+            locale: locale
+        ).map { QuotaL10n.localizeSanitized($0, locale: locale) }
     }
 }
 

@@ -11,7 +11,7 @@ struct PanelModelCardView: View {
                 Circle()
                     .fill(ModelFamilyStyle.color(for: model.family ?? .other))
                     .frame(width: 8, height: 8)
-                Text(TextSanitizer.sanitize(model.localizedDisplayName(locale: locale)))
+                Text(verbatim: QuotaL10n.sanitizeDisplay(model.localizedDisplayName(locale: locale), locale: locale))
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
             }
@@ -19,18 +19,28 @@ struct PanelModelCardView: View {
             HStack(alignment: .top, spacing: 20) {
                 metric(
                     value: MetricFormatters.formatTokens(model.totalTokens),
-                    label: "\(MetricFormatters.formatTokensExact(model.totalTokens)) token"
+                    label: QuotaL10n.format(
+                        model.totalTokens == 1 ? "usage.model_card.tokens_exact.one" : "usage.model_card.tokens_exact.other",
+                        locale: locale,
+                        MetricFormatters.formatTokensExact(model.totalTokens)
+                    )
                 )
                 metric(value: costValue, label: costLabel)
                 if model.requests > 0 {
-                    metric(value: MetricFormatters.formatTokensExact(Int64(model.requests)), label: "次请求")
+                    metric(
+                        value: MetricFormatters.formatTokensExact(Int64(model.requests)),
+                        label: QuotaL10n.string(
+                            model.requests == 1 ? "usage.model_card.requests_unit.one" : "usage.model_card.requests_unit.other",
+                            locale: locale
+                        )
+                    )
                 }
             }
 
             if !notes.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(notes, id: \.self) { note in
-                        Text(note)
+                        Text(verbatim: note)
                     }
                 }
                 .font(.system(size: 11))
@@ -45,12 +55,18 @@ struct PanelModelCardView: View {
                     ForEach(model.sources) { source in
                         GridRow(alignment: .firstTextBaseline) {
                             sourceName(source)
-                            Text(source.requests > 0 ? "\(MetricFormatters.formatTokensExact(Int64(source.requests))) 次" : "")
+                            Text(verbatim: source.requests > 0
+                                ? QuotaL10n.format(
+                                    source.requests == 1 ? "usage.unit.requests_inline.one" : "usage.unit.requests_inline.other",
+                                    locale: locale,
+                                    MetricFormatters.formatTokensExact(Int64(source.requests))
+                                )
+                                : "")
                                 .foregroundStyle(.secondary)
                                 .gridColumnAlignment(.trailing)
-                            Text(MetricFormatters.formatTokens(source.totalTokens))
+                            Text(verbatim: MetricFormatters.formatTokens(source.totalTokens))
                                 .gridColumnAlignment(.trailing)
-                            Text(sourceCostText(source))
+                            Text(verbatim: sourceCostText(source))
                                 .fontWeight(.medium)
                                 .gridColumnAlignment(.trailing)
                         }
@@ -66,23 +82,24 @@ struct PanelModelCardView: View {
 
     private func metric(value: String, label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value)
+            Text(verbatim: value)
                 .font(.system(size: 18, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
-            Text(label)
+            Text(verbatim: label)
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
     }
 
     private func sourceName(_ source: OverviewBreakdownSource) -> some View {
-        return VStack(alignment: .leading, spacing: 1) {
-            Text(source.localizedProviderTitle(locale: locale))
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: QuotaL10n.localizeSanitized(source.localizedProviderTitle(locale: locale), locale: locale))
                 .lineLimit(1)
-            Text(TextSanitizer.sanitize(source.localizedCanonicalModel(locale: locale)))
+            Text(verbatim: QuotaL10n.sanitizeDisplay(source.localizedCanonicalModel(locale: locale), locale: locale))
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -104,7 +121,7 @@ struct PanelModelCardView: View {
             return MetricFormatters.formatCostUsd(model.estimatedCostUsd)
         }
         if model.isFree && model.estimatedCostUsd == nil {
-            return "免费"
+            return QuotaL10n.string("usage.cost.free", locale: locale)
         }
         guard model.estimatedCostUsd != nil else { return "—" }
         return "~\(MetricFormatters.formatCostUsd(model.estimatedCostUsd))"
@@ -112,12 +129,12 @@ struct PanelModelCardView: View {
 
     private var costLabel: String {
         if isPureActualSpend {
-            return "实付"
+            return QuotaL10n.string("usage.cost.actual_spend", locale: locale)
         }
         if model.estimatedCostUsd == nil && model.unpricedTokens > 0 {
-            return "无公开标价"
+            return QuotaL10n.string("usage.cost.no_public_price", locale: locale)
         }
-        return "API 估算"
+        return QuotaL10n.string("usage.cost.api_estimate", locale: locale)
     }
 
     private var notes: [String] {
@@ -128,14 +145,16 @@ struct PanelModelCardView: View {
                 supplementedCost: model.supplementedCostUsd,
                 actualSpend: model.actualSpendUsd
             )
-            let prefix = isPureSupplemented ? "价目表补算" : "含价目表补算"
-            lines.append("\(prefix) \(MetricFormatters.formatCostUsd(model.supplementedCostUsd))")
+            let key = isPureSupplemented
+                ? "usage.model_card.note.price_list"
+                : "usage.model_card.note.includes_price_list"
+            lines.append(QuotaL10n.format(key, locale: locale, MetricFormatters.formatCostUsd(model.supplementedCostUsd)))
         }
         if !isPureActualSpend, let actual = model.actualSpendUsd, actual >= 0 {
-            lines.append("其中 DeepSeek 实付 \(MetricFormatters.formatCostUsd(actual))")
+            lines.append(QuotaL10n.format("usage.model_card.note.deepseek_actual", locale: locale, MetricFormatters.formatCostUsd(actual)))
         }
         if model.unpricedTokens > 0 && model.estimatedCostUsd != nil {
-            lines.append("未定价 \(MetricFormatters.formatTokens(model.unpricedTokens))")
+            lines.append(QuotaL10n.format("usage.model_card.note.unpriced", locale: locale, MetricFormatters.formatTokens(model.unpricedTokens)))
         }
         return lines
     }
@@ -146,15 +165,20 @@ struct PanelModelCardView: View {
             actualSpend: source.actualSpendUsd,
             supplementedCost: source.supplementedCostUsd
         ) {
-            return "\(MetricFormatters.formatCostUsd(source.actualSpendUsd)) 实付"
+            return QuotaL10n.format("usage.cost.actual_suffix", locale: locale, MetricFormatters.formatCostUsd(source.actualSpendUsd))
         }
         if source.isFree && source.estimatedCostUsd == nil {
-            return "免费"
+            return QuotaL10n.string("usage.cost.free", locale: locale)
         }
-        guard source.estimatedCostUsd != nil else { return "未定价" }
+        guard source.estimatedCostUsd != nil else {
+            return QuotaL10n.string("usage.cost.unpriced", locale: locale)
+        }
         let isPureSupplemented = source.supplementedCostUsd > 0
             && abs((source.estimatedCostUsd ?? 0) - source.supplementedCostUsd) < 1e-9
-        let suffix = isPureSupplemented ? " 补算" : ""
-        return "~\(MetricFormatters.formatCostUsd(source.estimatedCostUsd))\(suffix)"
+        let formatted = MetricFormatters.formatCostUsd(source.estimatedCostUsd)
+        if isPureSupplemented {
+            return QuotaL10n.format("usage.model_card.source.price_list_suffix", locale: locale, formatted)
+        }
+        return "~\(formatted)"
     }
 }

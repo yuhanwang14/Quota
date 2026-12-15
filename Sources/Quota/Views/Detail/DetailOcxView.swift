@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DetailOcxView: View {
     let store: AppStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let range = store.detailOcxRange
@@ -11,7 +12,7 @@ struct DetailOcxView: View {
 
         UsageReportTemplateView(
             store: store,
-            title: "ocx 代理",
+            title: QuotaL10n.resource("sidebar.ocx"),
             sourceFilter: .ocx,
             range: Binding(
                 get: { store.detailOcxRange },
@@ -26,22 +27,22 @@ struct DetailOcxView: View {
                 ? .placeholder(
                     isRefreshing: state.isRefreshing,
                     error: state.lastError,
-                    emptyMessage: "暂无 ocx 代理数据",
+                    emptyMessage: QuotaL10n.string("detail.ocx.empty", table: "Detail", locale: locale),
                     onRetry: { store.retrySource(.ocxUsage(range, surface)) }
                 )
                 : nil,
-            refreshHelp: "刷新当前查询",
+            refreshHelp: QuotaL10n.string("detail.ocx.refresh_help", table: "Detail", locale: locale),
             onRefresh: {
                 store.retrySource(.ocxUsage(range, surface))
             }
         ) {
             if let err = state.lastError, state.value != nil {
                 DetailNoticeBanner(
-                    message: "刷新失败（\(err.shortDescription(locale: store.locale))），当前显示缓存",
+                    message: QuotaL10n.format("detail.common.refresh_failed_cached", table: "Detail", locale: locale, err.displayShortDescription(locale: locale)),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
-                    actionTitle: "重试"
+                    actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
                 ) {
                     store.retrySource(.ocxUsage(range, surface))
                 }
@@ -60,18 +61,20 @@ struct DetailOcxView: View {
 private struct OcxCoverageBreakdownCard: View {
     let coverageBreakdown: OverviewCoverageBreakdown
     let reduceTransparency: Bool
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let cb = coverageBreakdown
         let total = max(1, cb.totalRequests)
+        let reqKey = cb.totalRequests == 1 ? "detail.common.requests_count.one" : "detail.common.requests_count.other"
 
         DetailCard(reduceTransparency: reduceTransparency) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("覆盖率明细")
+                    Text("detail.ocx.coverage.title", tableName: "Detail", bundle: .module)
                         .font(.system(size: 14, weight: .semibold))
                     Spacer()
-                    Text("\(MetricFormatters.formatTokensExact(Int64(cb.totalRequests))) 次")
+                    Text(verbatim: QuotaL10n.format(reqKey, table: "Detail", locale: locale, MetricFormatters.formatTokensExact(Int64(cb.totalRequests))))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -92,22 +95,22 @@ private struct OcxCoverageBreakdownCard: View {
 
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 16) {
-                        legendItem(title: "提供方上报", count: cb.reportedRequestsOrNil, color: .green)
-                        legendItem(title: "估算", count: cb.estimatedRequestsOrNil, color: .blue)
-                        legendItem(title: "未上报", count: cb.unreportedRequestsOrNil, color: Color.secondary.opacity(0.75))
-                        legendItem(title: "不支持", count: cb.unsupportedRequestsOrNil, color: Color.secondary.opacity(0.45))
-                        legendItem(title: "未分类", count: cb.unclassifiedRequests, color: Color.secondary.opacity(0.25))
+                        legendItem(titleKey: "detail.ocx.coverage.reported", count: cb.reportedRequestsOrNil, color: .green)
+                        legendItem(titleKey: "detail.ocx.coverage.estimated", count: cb.estimatedRequestsOrNil, color: .blue)
+                        legendItem(titleKey: "detail.ocx.coverage.unreported", count: cb.unreportedRequestsOrNil, color: Color.secondary.opacity(0.75))
+                        legendItem(titleKey: "detail.ocx.coverage.unsupported", count: cb.unsupportedRequestsOrNil, color: Color.secondary.opacity(0.45))
+                        legendItem(titleKey: "detail.ocx.coverage.unclassified", count: cb.unclassifiedRequests, color: Color.secondary.opacity(0.25))
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 16) {
-                            legendItem(title: "提供方上报", count: cb.reportedRequestsOrNil, color: .green)
-                            legendItem(title: "估算", count: cb.estimatedRequestsOrNil, color: .blue)
-                            legendItem(title: "未上报", count: cb.unreportedRequestsOrNil, color: Color.secondary.opacity(0.75))
+                            legendItem(titleKey: "detail.ocx.coverage.reported", count: cb.reportedRequestsOrNil, color: .green)
+                            legendItem(titleKey: "detail.ocx.coverage.estimated", count: cb.estimatedRequestsOrNil, color: .blue)
+                            legendItem(titleKey: "detail.ocx.coverage.unreported", count: cb.unreportedRequestsOrNil, color: Color.secondary.opacity(0.75))
                         }
                         HStack(spacing: 16) {
-                            legendItem(title: "不支持", count: cb.unsupportedRequestsOrNil, color: Color.secondary.opacity(0.45))
-                            legendItem(title: "未分类", count: cb.unclassifiedRequests, color: Color.secondary.opacity(0.25))
+                            legendItem(titleKey: "detail.ocx.coverage.unsupported", count: cb.unsupportedRequestsOrNil, color: Color.secondary.opacity(0.45))
+                            legendItem(titleKey: "detail.ocx.coverage.unclassified", count: cb.unclassifiedRequests, color: Color.secondary.opacity(0.25))
                         }
                     }
                 }
@@ -124,13 +127,14 @@ private struct OcxCoverageBreakdownCard: View {
         }
     }
 
-    private func legendItem(title: String, count: Int?, color: Color) -> some View {
+    private func legendItem(titleKey: String, count: Int?, color: Color) -> some View {
         let countText = count.map { MetricFormatters.formatTokensExact(Int64($0)) } ?? "—"
+        let title = QuotaL10n.string(titleKey, table: "Detail", locale: locale)
         return HStack(spacing: 5) {
             Circle()
                 .fill(color)
                 .frame(width: 7, height: 7)
-            Text("\(title) \(countText)")
+            Text(verbatim: "\(title) \(countText)")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()

@@ -22,6 +22,95 @@ struct QuotaAppLocalizationTests {
         #expect(AppLocalization.string("menu.edit.title", bundle: baseBundle, languageCode: "zh-Hans") == "编辑")
         #expect(AppLocalization.string("settings.language.title", bundle: baseBundle, languageCode: "en") == "Language")
         #expect(AppLocalization.string("settings.language.title", bundle: baseBundle, languageCode: "zh-Hans") == "语言")
+        #expect(QuotaL10n.string("status_bar.accessibility.label", languageCode: "en") == "AI Quota")
+        #expect(QuotaL10n.string("status_bar.accessibility.label", languageCode: "zh-Hans") == "Quota AI 额度")
+        #expect(QuotaL10n.string("detail.overview.sources.section", table: "Detail", languageCode: "en") == "Data Sources")
+        #expect(QuotaL10n.string("detail.overview.sources.section", table: "Detail", languageCode: "zh-Hans") == "数据来源")
+        #expect(QuotaL10n.string("quota.status.signed_out", languageCode: "en") == "Signed Out")
+        #expect(QuotaL10n.string("quota.status.signed_out", languageCode: "zh-Hans") == "需重登")
+    }
+
+    @Test("QuotaL10n localizes redacted placeholders by locale")
+    func redactedPlaceholderLocalization() {
+        let sample = "Read failed at \(TextSanitizer.pathRedactedPlaceholder) with \(TextSanitizer.redactedPlaceholder)"
+        let enText = QuotaL10n.localizeSanitized(sample, locale: Locale(identifier: "en"))
+        let zhText = QuotaL10n.localizeSanitized(sample, locale: Locale(identifier: "zh-Hans"))
+        #expect(enText == "Read failed at Local Path with [Hidden]")
+        #expect(zhText == sample)
+    }
+
+    @Test("Every key used in Quota sources exists with translated en and zh-Hans values")
+    func catalogContainsAllReferencedKeys() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let resourcesDir = repoRoot.appendingPathComponent("Sources/Quota/Resources")
+        let localizableCatalog = try decodeCatalog(at: resourcesDir.appendingPathComponent("Localizable.xcstrings"))
+        let detailCatalog = try decodeCatalog(at: resourcesDir.appendingPathComponent("Detail.xcstrings"))
+
+        try validateCatalog(localizableCatalog, name: "Localizable.xcstrings")
+        try validateCatalog(detailCatalog, name: "Detail.xcstrings")
+
+        let keyPrefixes = [
+            "accessibility.", "cli.", "common.", "detail.", "menu.", "menubar.",
+            "panel.", "quota.", "settings.", "sidebar.", "source.", "status_bar.",
+            "update.", "usage.", "window."
+        ]
+        let ignoredIdentifiers: Set<String> = ["sidebar.left"]
+        let quotaSourcesDir = repoRoot.appendingPathComponent("Sources/Quota")
+        let enumerator = FileManager.default.enumerator(
+            at: quotaSourcesDir,
+            includingPropertiesForKeys: nil
+        )
+        let keyPattern = try NSRegularExpression(pattern: #""([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)""#)
+        var referencedKeys: Set<String> = []
+
+        while let item = enumerator?.nextObject() as? URL {
+            guard item.pathExtension == "swift" else { continue }
+            let source = try String(contentsOf: item, encoding: .utf8)
+            let range = NSRange(source.startIndex..<source.endIndex, in: source)
+            for match in keyPattern.matches(in: source, range: range) {
+                guard let keyRange = Range(match.range(at: 1), in: source) else { continue }
+                let candidate = String(source[keyRange])
+                guard !ignoredIdentifiers.contains(candidate),
+                      keyPrefixes.contains(where: { candidate.hasPrefix($0) }) else {
+                    continue
+                }
+                referencedKeys.insert(candidate)
+            }
+        }
+
+        #expect(!referencedKeys.isEmpty)
+        for key in referencedKeys.sorted() {
+            let isDetail = key.hasPrefix("detail.")
+            let catalog = isDetail ? detailCatalog : localizableCatalog
+            let table: String? = isDetail ? "Detail" : nil
+            let entry = catalog.strings[key]
+            #expect(entry != nil, "Missing key \(key)")
+            let enValue = QuotaL10n.string(key, table: table, languageCode: "en")
+            let zhValue = QuotaL10n.string(key, table: table, languageCode: "zh-Hans")
+            #expect(enValue != key && !enValue.isEmpty, "Unresolved en value for \(key)")
+            #expect(zhValue != key && !zhValue.isEmpty, "Unresolved zh-Hans value for \(key)")
+        }
+    }
+
+    private func decodeCatalog(at url: URL) throws -> CatalogDocument {
+        let data = try Data(contentsOf: url)
+        return try JSONDecoder().decode(CatalogDocument.self, from: data)
+    }
+
+    private func validateCatalog(_ catalog: CatalogDocument, name: String) throws {
+        #expect(catalog.sourceLanguage == "en", "\(name) sourceLanguage must be en")
+        #expect(!catalog.strings.isEmpty, "\(name) must not be empty")
+        for (key, entry) in catalog.strings {
+            let enLoc = entry.localizations?["en"]?.stringUnit
+            let zhLoc = entry.localizations?["zh-Hans"]?.stringUnit
+            #expect(enLoc?.state == "translated", "\(name) \(key) missing translated en")
+            #expect(enLoc?.value.isEmpty == false, "\(name) \(key) empty en value")
+            #expect(zhLoc?.state == "translated", "\(name) \(key) missing translated zh-Hans")
+            #expect(zhLoc?.value.isEmpty == false, "\(name) \(key) empty zh-Hans value")
+        }
     }
 
     @Test("AppStore updates resolved locale and notifies when switching appLanguage")
@@ -60,4 +149,22 @@ struct QuotaAppLocalizationTests {
         #expect(store.resolvedLanguageCode == "en")
         #expect(changeCount == beforeEnglishCount + 1)
     }
+}
+
+private struct CatalogDocument: Decodable {
+    let sourceLanguage: String?
+    let strings: [String: CatalogEntry]
+}
+
+private struct CatalogEntry: Decodable {
+    let localizations: [String: CatalogLocalization]?
+}
+
+private struct CatalogLocalization: Decodable {
+    let stringUnit: CatalogStringUnit?
+}
+
+private struct CatalogStringUnit: Decodable {
+    let state: String?
+    let value: String
 }

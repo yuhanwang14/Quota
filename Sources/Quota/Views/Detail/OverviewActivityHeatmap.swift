@@ -11,21 +11,23 @@ struct OverviewActivityHeatmap: View {
     private static let minCellSize: CGFloat = 10
     private static let maxCellSize: CGFloat = 18
     private static let cellSpacing: CGFloat = 2
-    private static let weekdayLabelWidth: CGFloat = 14
-    private static let weekdaySpacing: CGFloat = 6
     private static let monthLabelHeight: CGFloat = 14
     private static let trailingLabelReserve: CGFloat = 22
-    private static let weekdayLabels: [(row: Int, label: String)] = [
-        (0, "一"),
-        (2, "三"),
-        (4, "五")
+    private static let weekdayLabelKeys: [(row: Int, key: String)] = [
+        (0, "detail.report.heatmap.weekday.mon"),
+        (2, "detail.report.heatmap.weekday.wed"),
+        (4, "detail.report.heatmap.weekday.fri")
     ]
 
     @State private var containerWidth: CGFloat = 680
+    @Environment(\.locale) private var locale
 
     var body: some View {
+        let isChinese = AppLocalization.resolvedLanguageCode(for: locale) == "zh-Hans"
+        let weekdayLabelWidth: CGFloat = isChinese ? 14 : 24
+        let weekdaySpacing: CGFloat = 6
         let weekCount = max(1, model.weeks.count)
-        let scrollViewportWidth = max(0, containerWidth - Self.weekdayLabelWidth - Self.weekdaySpacing)
+        let scrollViewportWidth = max(0, containerWidth - weekdayLabelWidth - weekdaySpacing)
         let availableGridWidth = max(0, scrollViewportWidth - Self.trailingLabelReserve)
         let cellSize = PanelUsageVisualData.heatmapCellSize(
             weekCount: weekCount,
@@ -40,19 +42,21 @@ struct OverviewActivityHeatmap: View {
         let needsHorizontalScroll = contentWidth > scrollViewportWidth + 0.5
 
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: Self.weekdaySpacing) {
+            HStack(alignment: .top, spacing: weekdaySpacing) {
                 VStack(alignment: .trailing, spacing: 4) {
                     Color.clear
-                        .frame(width: Self.weekdayLabelWidth, height: Self.monthLabelHeight)
+                        .frame(width: weekdayLabelWidth, height: Self.monthLabelHeight)
 
                     ZStack(alignment: .topLeading) {
                         Color.clear
-                            .frame(width: Self.weekdayLabelWidth, height: 7 * pitch - Self.cellSpacing)
-                        ForEach(Self.weekdayLabels, id: \.row) { entry in
-                            Text(entry.label)
+                            .frame(width: weekdayLabelWidth, height: 7 * pitch - Self.cellSpacing)
+                        ForEach(Self.weekdayLabelKeys, id: \.row) { entry in
+                            Text(verbatim: QuotaL10n.string(entry.key, table: "Detail", locale: locale))
                                 .font(.system(size: 9.5))
                                 .foregroundStyle(.secondary)
-                                .frame(width: Self.weekdayLabelWidth, height: cellSize, alignment: .trailing)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .frame(width: weekdayLabelWidth, height: cellSize, alignment: .trailing)
                                 .offset(y: CGFloat(entry.row) * pitch)
                         }
                     }
@@ -93,7 +97,7 @@ struct OverviewActivityHeatmap: View {
             HStack {
                 Spacer()
                 HStack(spacing: 4) {
-                    Text("少")
+                    Text("detail.report.heatmap.less", tableName: "Detail", bundle: .module)
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                     HStack(spacing: Self.cellSpacing) {
@@ -103,7 +107,7 @@ struct OverviewActivityHeatmap: View {
                                 .frame(width: 10, height: 10)
                         }
                     }
-                    Text("多")
+                    Text("detail.report.heatmap.more", tableName: "Detail", bundle: .module)
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
@@ -186,10 +190,10 @@ struct OverviewActivityHeatmap: View {
         let tokText = MetricFormatters.formatTokensTooltip(day.totalTokens)
         let costText = day.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
         if hideRequestCounts {
-            return "\(day.date)\nToken：\(tokText)\nAPI 估算：\(costText)"
+            return QuotaL10n.format("detail.report.heatmap.tooltip_no_requests", table: "Detail", locale: locale, day.date, tokText, costText)
         }
         let reqText = MetricFormatters.formatTokensExact(Int64(day.requests))
-        return "\(day.date)\nToken：\(tokText)\n请求：\(reqText)\nAPI 估算：\(costText)"
+        return QuotaL10n.format("detail.report.heatmap.tooltip", table: "Detail", locale: locale, day.date, tokText, reqText, costText)
     }
 
     private func cellColor(level: Int) -> Color {

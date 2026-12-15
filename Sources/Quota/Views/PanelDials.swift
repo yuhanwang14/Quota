@@ -5,6 +5,7 @@ import SwiftUI
 struct PanelDials: View {
     let readings: [VisualProviderGroup: GroupQuotaReading]
     let direction: QuotaDisplayDirection
+    @Environment(\.locale) private var locale
 
     var body: some View {
         HStack(spacing: QuotaStyle.medium) {
@@ -29,7 +30,7 @@ struct PanelDials: View {
                     weeklyFraction: weekly,
                     alert: CompanionAlertLevel(alert),
                     compact: true,
-                    direction: direction.displayTitle
+                    direction: direction.displayTitle(locale: locale)
                 )
                 .frame(width: 72)
                 .frame(maxWidth: .infinity)

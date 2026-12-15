@@ -15,16 +15,29 @@ enum DetailSidebarItem: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var localizedTitle: LocalizedStringResource {
         switch self {
-        case .overview: return "总览"
-        case .ocx: return "ocx 代理"
-        case .codex: return "Codex 原生"
-        case .claude: return "Claude Code"
-        case .antigravity: return "Antigravity"
-        case .cursor: return "Grok Build (Cursor)"
-        case .diagnostics: return "数据源诊断"
-        case .settings: return "设置"
+        case .overview: return QuotaL10n.resource("sidebar.overview")
+        case .ocx: return QuotaL10n.resource("sidebar.ocx")
+        case .codex: return QuotaL10n.resource("sidebar.codex")
+        case .claude: return QuotaL10n.resource("sidebar.claude")
+        case .antigravity: return QuotaL10n.resource("sidebar.antigravity")
+        case .cursor: return QuotaL10n.resource("sidebar.cursor")
+        case .diagnostics: return QuotaL10n.resource("sidebar.diagnostics")
+        case .settings: return QuotaL10n.resource("sidebar.settings")
+        }
+    }
+
+    func displayTitle(locale: Locale) -> String {
+        switch self {
+        case .overview: return QuotaL10n.string("sidebar.overview", locale: locale)
+        case .ocx: return QuotaL10n.string("sidebar.ocx", locale: locale)
+        case .codex: return QuotaL10n.string("sidebar.codex", locale: locale)
+        case .claude: return QuotaL10n.string("sidebar.claude", locale: locale)
+        case .antigravity: return QuotaL10n.string("sidebar.antigravity", locale: locale)
+        case .cursor: return QuotaL10n.string("sidebar.cursor", locale: locale)
+        case .diagnostics: return QuotaL10n.string("sidebar.diagnostics", locale: locale)
+        case .settings: return QuotaL10n.string("sidebar.settings", locale: locale)
         }
     }
 
@@ -101,6 +114,8 @@ final class AppStore {
     @ObservationIgnored
     var onOpenDetailWindow: ((DetailSidebarItem?) -> Void)?
     @ObservationIgnored
+    var onDetailSidebarDidChange: (() -> Void)?
+    @ObservationIgnored
     var onLanguageDidChange: (() -> Void)?
 
     var preferences: UserPreferences
@@ -126,6 +141,7 @@ final class AppStore {
             if isDetailWindowOpen {
                 ensureActiveDetailReportCurrent()
             }
+            onDetailSidebarDidChange?()
         }
     }
     var detailOverviewRange: UsageRange {
@@ -161,7 +177,7 @@ final class AppStore {
     var launchAtLoginAvailable: Bool = LaunchAtLoginService.isInApplicationsFolder
     var launchAtLoginEnabled: Bool = false
     var launchAtLoginRequiresApproval: Bool = false
-    var launchAtLoginError: String?
+    var launchAtLoginError: LaunchAtLoginNotice?
 
     var expandedBackupGroups: Set<String>
     var isOtherGroupExpanded: Bool
@@ -592,7 +608,16 @@ final class AppStore {
     }
 
     func buildSanitizedDiagnosticSummary() async -> String {
-        await detailState.buildSanitizedDiagnosticSummary(snapshot: snapshot)
+        let fallback = await detailState.buildSanitizedDiagnosticSummary(snapshot: snapshot)
+        if let diag = diagnosticsSnapshot {
+            let localized = DiagnosticsFormatter.buildSanitizedSummary(
+                snapshot: snapshot,
+                diagnostics: diag,
+                locale: locale
+            )
+            return QuotaL10n.localizeSanitized(localized, locale: locale)
+        }
+        return QuotaL10n.localizeSanitized(fallback, locale: locale)
     }
 
     func togglePin(accountID: String) {
@@ -724,51 +749,51 @@ final class AppStore {
     func sourceSettingsStatus(for source: DataSourceKind) -> (text: String, isError: Bool) {
         if preferences.disabledSources.contains(source)
             || snapshot.sourceAvailability.state(for: source) == .disabled {
-            return ("已关闭", false)
+            return (QuotaL10n.string("settings.source.status.off", locale: locale), false)
         }
         if snapshot.sourceAvailability.state(for: source) == .notInstalled {
-            return ("未安装", false)
+            return (QuotaL10n.string("settings.source.status.not_installed", locale: locale), false)
         }
         switch source {
         case .ocx:
             if let err = snapshot.ocxAccounts.lastError
                 ?? snapshot.ocxUsageToday.lastError
                 ?? snapshot.ocxUsageAll.lastError {
-                return (err.shortDescription(locale: locale), true)
+                return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
-            return ("已连接", false)
+            return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
         case .agy:
             if snapshot.sourceAvailability.isQuotaActive(.agy),
                let err = snapshot.mergedAgyAccounts.lastError {
-                return (err.shortDescription(locale: locale), true)
+                return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
             if let err = snapshot.agyTokenHistory.lastError, err != .fileMissing {
-                return (err.shortDescription(locale: locale), true)
+                return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
             if let err = snapshot.agyHistory.lastError,
                err != .fileMissing || snapshot.agyTokenHistory.value == nil && !snapshot.sourceAvailability.agyQuotaToolInstalled {
-                return (err.shortDescription(locale: locale), true)
+                return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
-            return ("已连接", false)
+            return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
         case .codex:
             if let err = snapshot.codexTokenHistory.lastError {
-                return (err.shortDescription(locale: locale), true)
+                return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
             if let err = snapshot.codexHistory.lastError,
                err != .fileMissing || snapshot.codexTokenHistory.value == nil {
-                return (err.shortDescription(locale: locale), true)
+                return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
-            return ("已连接", false)
+            return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
         case .claude:
             if let err = snapshot.claudeHistory.lastError {
-                return (err.shortDescription(locale: locale), true)
+                return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
-            return ("已连接", false)
+            return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
         case .cursor:
             if let err = snapshot.cursorHistory.lastError {
-                return (err.shortDescription(locale: locale), true)
+                return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
-            return ("已连接", false)
+            return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
         }
     }
 
@@ -850,7 +875,7 @@ final class AppStore {
             launchAtLoginEnabled = false
             launchAtLoginRequiresApproval = false
             if enabled {
-                launchAtLoginError = "安装到「应用程序」文件夹后可用"
+                launchAtLoginError = .requiresApplicationsFolder
             }
             return
         }
@@ -861,7 +886,7 @@ final class AppStore {
             launchAtLoginEnabled = postStatus.isEnabled
             launchAtLoginRequiresApproval = postStatus.requiresApproval
             if enabled && postStatus.requiresApproval {
-                launchAtLoginError = "请在系统设置登录项中允许 Quota 后台运行"
+                launchAtLoginError = .requiresApproval
             }
             commitPreferences { prefs in
                 prefs.launchAtLogin = enabled
@@ -871,7 +896,7 @@ final class AppStore {
             launchAtLoginAvailable = postStatus.isAvailable
             launchAtLoginEnabled = postStatus.isEnabled
             launchAtLoginRequiresApproval = postStatus.requiresApproval
-            launchAtLoginError = "开机启动设置失败：\(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))"
+            launchAtLoginError = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
         }
     }
 
@@ -1098,7 +1123,12 @@ final class AppStore {
 
     func planCapacityLine(for account: QuotaAccount) -> String? {
         PlanBadge(account: account).map { badge in
-            "\(badge.title) · 容量 \(PlanCapacity.formatMultiplier(capacityMultiplier(for: account)))"
+            QuotaL10n.format(
+                "quota.plan_capacity_line",
+                locale: locale,
+                badge.title,
+                PlanCapacity.formatMultiplier(capacityMultiplier(for: account))
+            )
         }
     }
 
@@ -1255,4 +1285,25 @@ private struct DisplayCodexRolloutCacheEntry {
     let cutoff: Date?
     let timeZoneIdentifier: String
     let summary: CodexRolloutHistorySummary?
+}
+
+enum LaunchAtLoginNotice: Equatable, Sendable {
+    case requiresApplicationsFolder
+    case requiresApproval
+    case failed(String)
+
+    func displayText(locale: Locale) -> String {
+        switch self {
+        case .requiresApplicationsFolder:
+            return QuotaL10n.string("settings.login.error.applications_folder", locale: locale)
+        case .requiresApproval:
+            return QuotaL10n.string("settings.login.error.requires_approval", locale: locale)
+        case .failed(let sanitizedMessage):
+            return QuotaL10n.format(
+                "settings.login.error.failed",
+                locale: locale,
+                QuotaL10n.localizeSanitized(sanitizedMessage, locale: locale)
+            )
+        }
+    }
 }

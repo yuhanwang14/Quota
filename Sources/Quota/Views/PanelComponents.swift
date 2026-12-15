@@ -151,17 +151,17 @@ struct StatusAlertSymbol: View {
                 Image(systemName: "exclamationmark.octagon.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.red)
-                    .accessibilityLabel("额度极低")
+                    .accessibilityLabel(Text("accessibility.quota_critical", bundle: .module))
             } else if let rem = remainingFraction, rem <= 0.20 + PanelMetrics.thresholdEpsilon {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.orange)
-                    .accessibilityLabel("额度预警")
+                    .accessibilityLabel(Text("accessibility.quota_low", bundle: .module))
             } else if isAbnormal {
                 Image(systemName: "exclamationmark.circle.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.orange)
-                    .accessibilityLabel("账号异常")
+                    .accessibilityLabel(Text("accessibility.account_abnormal", bundle: .module))
             }
         }
     }
@@ -173,13 +173,15 @@ struct SourceInlineBanner: View {
     let reduceTransparency: Bool
     let onRetry: (() -> Void)?
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: isWarning ? "exclamationmark.triangle.fill" : "clock.badge.exclamationmark")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(isWarning ? .orange : .secondary)
 
-            Text(message)
+            Text(verbatim: QuotaL10n.localizeSanitized(message, locale: locale))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -188,10 +190,12 @@ struct SourceInlineBanner: View {
             Spacer(minLength: 4)
 
             if let onRetry {
-                Button("重试", action: onRetry)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+                Button(action: onRetry) {
+                    Text("common.retry", bundle: .module)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.accentColor)
             }
         }
         .padding(.horizontal, 10)
@@ -254,45 +258,28 @@ enum DateParsingHelper {
         return TimestampNormalizer.startOfDay(dateString: text, timeZone: tz)
     }
 
-    static func formatLocalMonthDay(_ date: Date, timeZone: TimeZone? = nil) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = timeZone ?? (TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current)
-        formatter.dateFormat = "M/d"
-        return formatter.string(from: date)
+    static func formatLocalMonthDay(_ date: Date, timeZone: TimeZone? = nil, locale: Locale = .current) -> String {
+        let tz = timeZone ?? (TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current)
+        var style = Date.FormatStyle.dateTime.month(.defaultDigits).day(.defaultDigits)
+        style.timeZone = tz
+        style.locale = locale
+        return date.formatted(style)
     }
 
-    static func formatShortMonthDay(_ text: String) -> String {
-        let parts = text.split(separator: "-")
-        guard parts.count == 3,
-              let month = Int(parts[1]),
-              let day = Int(parts[2]) else {
-            return text
-        }
-        return "\(month)/\(day)"
+    static func formatShortDate(_ date: Date, locale: Locale = .current) -> String {
+        let tz = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
+        var style = Date.FormatStyle.dateTime.month(.abbreviated).day().hour().minute()
+        style.timeZone = tz
+        style.locale = locale
+        return date.formatted(style)
     }
 
-    static func formatChineseMonth(_ date: Date) -> String {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
-        let month = cal.component(.month, from: date)
-        return String(format: "%02d月", month)
-    }
-
-    static func formatShortDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.timeZone = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
-        formatter.dateFormat = "MM-dd HH:mm"
-        return formatter.string(from: date)
-    }
-
-    static func formatMonthDay(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.timeZone = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
-        formatter.dateFormat = "MM-dd"
-        return formatter.string(from: date)
+    static func formatMonthDay(_ date: Date, locale: Locale = .current) -> String {
+        let tz = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
+        var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        style.timeZone = tz
+        style.locale = locale
+        return date.formatted(style)
     }
 
     static func localFullDateString(from date: Date) -> String {
@@ -317,16 +304,16 @@ enum CostDisplayHelper {
         return abs(totalCost - supplementedCost) <= 1e-9
     }
 
-    static func modelCostLabel(totalCost: Double?, actualSpend: Double?, supplementedCost: Double) -> String {
+    static func modelCostLabel(totalCost: Double?, actualSpend: Double?, supplementedCost: Double, locale: Locale = .current) -> String {
         if isPureActualSpend(totalCost: totalCost, actualSpend: actualSpend, supplementedCost: supplementedCost) {
-            return "实付 \(MetricFormatters.formatCostUsd(actualSpend))"
+            return QuotaL10n.format("usage.cost.actual_amount", locale: locale, MetricFormatters.formatCostUsd(actualSpend))
         }
         return MetricFormatters.formatCostUsd(totalCost)
     }
 
-    static func panelModelCostLabel(totalCost: Double?, actualSpend: Double?, supplementedCost: Double) -> String {
+    static func panelModelCostLabel(totalCost: Double?, actualSpend: Double?, supplementedCost: Double, locale: Locale = .current) -> String {
         if isPureActualSpend(totalCost: totalCost, actualSpend: actualSpend, supplementedCost: supplementedCost) {
-            return "实付 \(MetricFormatters.formatCostUsd(actualSpend))"
+            return QuotaL10n.format("usage.cost.actual_amount", locale: locale, MetricFormatters.formatCostUsd(actualSpend))
         }
         guard let totalCost, totalCost.isFinite else { return "—" }
         return "~\(MetricFormatters.formatCostUsd(totalCost))"
@@ -358,32 +345,37 @@ enum CostDisplayHelper {
         includesOcx: Bool,
         includesAgy: Bool,
         includesCodex: Bool = false,
-        includesClaude: Bool = false
+        includesClaude: Bool = false,
+        locale: Locale = .current
     ) -> String {
-        var lines: [String] = ["API 估算 · 订阅非实付"]
+        var lines: [String] = [QuotaL10n.string("usage.cost_tooltip.api_estimate_header", locale: locale)]
         if includesOcx {
-            lines.append("ocx 自带：\(MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd))")
-            lines.append("价目表补算：\(MetricFormatters.formatCostUsd(summary.supplementedCostUsd))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_native", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
+            lines.append(QuotaL10n.format("usage.cost_tooltip.price_list_estimate", locale: locale, MetricFormatters.formatCostUsd(summary.supplementedCostUsd)))
         }
         if includesCodex {
-            lines.append("Codex 原生：\(MetricFormatters.formatCostUsd(summary.codexEstimatedCostUsd))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.codex_native", locale: locale, MetricFormatters.formatCostUsd(summary.codexEstimatedCostUsd)))
         }
         if includesClaude {
-            lines.append("Claude Code：\(MetricFormatters.formatCostUsd(summary.claudeEstimatedCostUsd))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.claude_code", locale: locale, MetricFormatters.formatCostUsd(summary.claudeEstimatedCostUsd)))
         }
         if includesAgy {
-            lines.append("Antigravity：\(MetricFormatters.formatCostUsd(summary.agyEstimatedCostUsd))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.antigravity", locale: locale, MetricFormatters.formatCostUsd(summary.agyEstimatedCostUsd)))
         }
         if let actual = summary.actualSpendUsd, actual >= 0 {
-            lines.append("其中实付（DeepSeek）：\(MetricFormatters.formatCostUsd(actual))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.including_actual_deepseek", locale: locale, MetricFormatters.formatCostUsd(actual)))
         }
         if summary.excludedRequests > 0 {
-            lines.append("已排除 \(MetricFormatters.formatTokensExact(Int64(summary.excludedRequests))) 个无法计费的请求")
+            let excludedCount = MetricFormatters.formatTokensExact(Int64(summary.excludedRequests))
+            let key = summary.excludedRequests == 1
+                ? "usage.cost_tooltip.excluded_requests.one"
+                : "usage.cost_tooltip.excluded_requests.other"
+            lines.append(QuotaL10n.format(key, locale: locale, excludedCount))
         }
         let unpricedText = summary.unpricedTokens > 0
             ? MetricFormatters.formatTokensTooltip(summary.unpricedTokens)
             : "0"
-        lines.append("未定价 token：\(unpricedText)")
+        lines.append(QuotaL10n.format("usage.cost_tooltip.unpriced_tokens", locale: locale, unpricedText))
         return lines.joined(separator: "\n")
     }
 
@@ -393,60 +385,69 @@ enum CostDisplayHelper {
         actualSpend: Double?,
         unpricedTokens: Int64,
         isFree: Bool = false,
-        excludedRequests: Int = 0
+        excludedRequests: Int = 0,
+        locale: Locale = .current
     ) -> String {
         if isPureActualSpend(totalCost: totalCost, actualSpend: actualSpend, supplementedCost: supplementedCost) {
-            var lines = ["按量实付 \(MetricFormatters.formatCostUsd(actualSpend))（DeepSeek）"]
+            var lines = [QuotaL10n.format("usage.cost_tooltip.pay_as_you_go_deepseek", locale: locale, MetricFormatters.formatCostUsd(actualSpend))]
             if excludedRequests > 0 {
-                lines.append("已排除 \(MetricFormatters.formatTokensExact(Int64(excludedRequests))) 个无法计费的请求")
+                let excludedCount = MetricFormatters.formatTokensExact(Int64(excludedRequests))
+                let key = excludedRequests == 1
+                    ? "usage.cost_tooltip.excluded_requests.one"
+                    : "usage.cost_tooltip.excluded_requests.other"
+                lines.append(QuotaL10n.format(key, locale: locale, excludedCount))
             }
             return lines.joined(separator: "\n")
         }
         var lines: [String] = []
         if totalCost != nil {
-            lines.append("API 估算 \(MetricFormatters.formatCostUsd(totalCost)) · 订阅非实付")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.api_estimate_value", locale: locale, MetricFormatters.formatCostUsd(totalCost)))
         } else if isFree {
-            lines.append("免费模型，不计入估算")
+            lines.append(QuotaL10n.string("usage.cost_tooltip.free_model", locale: locale))
         } else if unpricedTokens > 0 {
-            lines.append("无公开标价 · 未定价 \(MetricFormatters.formatTokensTooltip(unpricedTokens))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.no_public_price", locale: locale, MetricFormatters.formatTokensTooltip(unpricedTokens)))
         } else {
-            lines.append("API 估算 — · 订阅非实付")
+            lines.append(QuotaL10n.string("usage.cost_tooltip.api_estimate_missing", locale: locale))
         }
         if supplementedCost > 0 {
             if isPureSupplemented(totalCost: totalCost, supplementedCost: supplementedCost, actualSpend: actualSpend) {
-                lines.append("价目表补算：\(MetricFormatters.formatCostUsd(supplementedCost))")
+                lines.append(QuotaL10n.format("usage.cost_tooltip.price_list_estimate", locale: locale, MetricFormatters.formatCostUsd(supplementedCost)))
             } else {
-                lines.append("含价目表补算：\(MetricFormatters.formatCostUsd(supplementedCost))")
+                lines.append(QuotaL10n.format("usage.cost_tooltip.includes_price_list_estimate", locale: locale, MetricFormatters.formatCostUsd(supplementedCost)))
             }
         }
         if let actualSpend, actualSpend >= 0 {
-            lines.append("其中实付（DeepSeek）：\(MetricFormatters.formatCostUsd(actualSpend))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.including_actual_deepseek", locale: locale, MetricFormatters.formatCostUsd(actualSpend)))
         }
         if unpricedTokens > 0 && totalCost != nil {
-            lines.append("未定价 token：\(MetricFormatters.formatTokensTooltip(unpricedTokens))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.unpriced_tokens", locale: locale, MetricFormatters.formatTokensTooltip(unpricedTokens)))
         }
         if excludedRequests > 0 {
-            lines.append("已排除 \(MetricFormatters.formatTokensExact(Int64(excludedRequests))) 个无法计费的请求")
+            let excludedCount = MetricFormatters.formatTokensExact(Int64(excludedRequests))
+            let key = excludedRequests == 1
+                ? "usage.cost_tooltip.excluded_requests.one"
+                : "usage.cost_tooltip.excluded_requests.other"
+            lines.append(QuotaL10n.format(key, locale: locale, excludedCount))
         }
         return lines.joined(separator: "\n")
     }
 
-    static func usageSummaryTooltip(summary: UsageSummary, includesOcx: Bool, includesAgy: Bool) -> String {
-        var lines: [String] = ["API 估算 · 订阅非实付"]
+    static func usageSummaryTooltip(summary: UsageSummary, includesOcx: Bool, includesAgy: Bool, locale: Locale = .current) -> String {
+        var lines: [String] = [QuotaL10n.string("usage.cost_tooltip.api_estimate_header", locale: locale)]
         if includesOcx {
-            lines.append("ocx 自带：\(MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd))")
-            lines.append("价目表补算：\(MetricFormatters.formatCostUsd(summary.supplementedCostUsd))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_native", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
+            lines.append(QuotaL10n.format("usage.cost_tooltip.price_list_estimate", locale: locale, MetricFormatters.formatCostUsd(summary.supplementedCostUsd)))
         }
         if includesAgy {
-            lines.append("agy：\(MetricFormatters.formatCostUsd(summary.agyEstimatedCostUsd))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.agy", locale: locale, MetricFormatters.formatCostUsd(summary.agyEstimatedCostUsd)))
         }
         if let actual = summary.actualSpendUsd, actual >= 0 {
-            lines.append("其中实付（DeepSeek）：\(MetricFormatters.formatCostUsd(actual))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.including_actual_deepseek", locale: locale, MetricFormatters.formatCostUsd(actual)))
         }
         let unpricedText = summary.unpricedTokens > 0
             ? MetricFormatters.formatTokensTooltip(summary.unpricedTokens)
             : "0"
-        lines.append("未定价 token：\(unpricedText)")
+        lines.append(QuotaL10n.format("usage.cost_tooltip.unpriced_tokens", locale: locale, unpricedText))
         return lines.joined(separator: "\n")
     }
 }

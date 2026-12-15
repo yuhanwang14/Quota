@@ -9,10 +9,10 @@ private enum AllTrendMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var localizedTitle: LocalizedStringResource {
         switch self {
-        case .calendar: return "日历"
-        case .bar: return "柱状"
+        case .calendar: return QuotaL10n.resource("usage.trend.mode.calendar")
+        case .bar: return QuotaL10n.resource("usage.trend.mode.bar")
         }
     }
 }
@@ -25,6 +25,7 @@ struct UsageTabView: View {
     @State private var allTrendMode: AllTrendMode = .calendar
     @State private var isRemainingModelsExpanded = false
     @State private var hoveredHeatmapDay: OverviewDayPoint?
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let range = store.selectedUsageRange
@@ -98,9 +99,11 @@ struct UsageTabView: View {
                 Button {
                     store.selectUsageRange(range)
                 } label: {
-                    Text(range.displayTitle)
+                    Text(range.localizedTitle)
                         .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? .primary : .secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
                         .background(
@@ -110,7 +113,7 @@ struct UsageTabView: View {
                         .contentShape(Capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(range.displayTitle)
+                .accessibilityLabel(range.localizedTitle)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
@@ -136,16 +139,16 @@ struct UsageTabView: View {
 
         if availability.isActive(.ocx), let err = ocxState.lastError {
             if let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
-                let age = MetricFormatters.formatRelativeAge(since: fetchedAt)
+                let age = MetricFormatters.formatRelativeAge(since: fetchedAt, locale: locale)
                 SourceInlineBanner(
-                    message: "ocx \(err.shortDescription(locale: store.locale)) · \(age)",
+                    message: QuotaL10n.format("quota.banner.source_error_age", locale: locale, "ocx", err.displayShortDescription(locale: locale), age),
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.ocxUsage(range, .all)) }
                 )
             } else if report != nil {
                 SourceInlineBanner(
-                    message: "ocx \(err.shortDescription(locale: store.locale))",
+                    message: "ocx \(err.displayShortDescription(locale: locale))",
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.ocxUsage(range, .all)) }
@@ -158,7 +161,7 @@ struct UsageTabView: View {
                   ocxState.value != nil,
                   !isSameLocalDay(fetchedAt, as: Date()) {
             SourceInlineBanner(
-                message: "ocx \(DateParsingHelper.formatMonthDay(fetchedAt))",
+                message: "ocx \(DateParsingHelper.formatMonthDay(fetchedAt, locale: locale))",
                 isWarning: false,
                 reduceTransparency: store.reduceTransparency,
                 onRetry: { store.retrySource(.ocxUsage(range, .all)) }
@@ -177,7 +180,7 @@ struct UsageTabView: View {
         if range == .all, report != nil {
             if availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
                 SourceInlineBanner(
-                    message: "Codex \(codexErr.shortDescription(locale: store.locale))",
+                    message: "Codex \(codexErr.displayShortDescription(locale: locale))",
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.codexTokenHistory) }
@@ -185,7 +188,7 @@ struct UsageTabView: View {
             }
             if availability.isActive(.claude), let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
                 SourceInlineBanner(
-                    message: "Claude Code \(claudeErr.shortDescription(locale: store.locale))",
+                    message: "Claude Code \(claudeErr.displayShortDescription(locale: locale))",
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.claudeHistory) }
@@ -201,17 +204,22 @@ struct UsageTabView: View {
     }
 
     private func agyBannerMessage(error: SourceError, agyState: SourceFetchState<AgyTokenHistorySummary>) -> String {
-        var details: [String] = ["agy \(error.shortDescription(locale: store.locale))"]
+        var details: [String] = ["agy \(error.displayShortDescription(locale: locale))"]
         if let agyVal = agyState.value {
             if agyVal.reusedOnErrorDatabaseCount > 0 {
-                details.append("复用旧缓存 \(agyVal.reusedOnErrorDatabaseCount) 库")
+                let dbCount = agyVal.reusedOnErrorDatabaseCount
+                let key = dbCount == 1 ? "usage.agy_banner.reused_dbs.one" : "usage.agy_banner.reused_dbs.other"
+                details.append(QuotaL10n.format(key, locale: locale, Int64(dbCount)))
             }
             if agyVal.skippedStepRows > 0 {
-                details.append("跳行 \(agyVal.skippedStepRows)")
+                let rows = agyVal.skippedStepRows
+                let key = rows == 1 ? "usage.agy_banner.skipped_rows.one" : "usage.agy_banner.skipped_rows.other"
+                details.append(QuotaL10n.format(key, locale: locale, Int64(rows)))
             }
         }
         if !error.isPartialRead, let fetchedAt = agyState.fetchedAt, agyState.value != nil {
-            details.append("显示\(MetricFormatters.formatRelativeAge(since: fetchedAt))缓存")
+            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, locale: locale)
+            details.append(QuotaL10n.format("usage.agy_banner.cached_age", locale: locale, age))
         }
         return details.joined(separator: " · ")
     }
@@ -223,26 +231,27 @@ struct UsageTabView: View {
 
         let cacheHitRate = s.cacheHitRate
 
+        let activeDaysKey = s.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
         let reqTooltip = [
-            "总请求：\(MetricFormatters.formatTokensExact(Int64(s.requests)))",
-            "已计量：\(MetricFormatters.formatTokensExact(Int64(s.measuredRequests)))",
-            "活跃天数：\(s.activeDays) 天"
+            QuotaL10n.format("usage.tooltip.total_requests", locale: locale, MetricFormatters.formatTokensExact(Int64(s.requests))),
+            QuotaL10n.format("usage.tooltip.metered_requests", locale: locale, MetricFormatters.formatTokensExact(Int64(s.measuredRequests))),
+            QuotaL10n.format("usage.tooltip.active_days", locale: locale, QuotaL10n.format(activeDaysKey, locale: locale, Int64(s.activeDays)))
         ].joined(separator: "\n")
 
         var tokTooltipLines = [
-            "总计：\(MetricFormatters.formatTokensTooltip(s.totalTokens))",
-            "输入：\(MetricFormatters.formatTokensTooltip(s.inputTokens))"
+            QuotaL10n.format("usage.tooltip.total_tokens", locale: locale, MetricFormatters.formatTokensTooltip(s.totalTokens)),
+            QuotaL10n.format("usage.tooltip.input_tokens", locale: locale, MetricFormatters.formatTokensTooltip(s.inputTokens))
         ]
         if let observedInput = s.cacheObservedInputTokens, observedInput > 0 {
-            tokTooltipLines.append("已观测输入：\(MetricFormatters.formatTokensTooltip(observedInput))")
+            tokTooltipLines.append(QuotaL10n.format("usage.tooltip.observed_input", locale: locale, MetricFormatters.formatTokensTooltip(observedInput)))
         }
-        tokTooltipLines.append("输出：\(MetricFormatters.formatTokensTooltip(s.outputTokens))")
-        tokTooltipLines.append("缓存读取：\(MetricFormatters.formatTokensTooltip(s.cacheReadTokens))")
+        tokTooltipLines.append(QuotaL10n.format("usage.tooltip.output_tokens", locale: locale, MetricFormatters.formatTokensTooltip(s.outputTokens)))
+        tokTooltipLines.append(QuotaL10n.format("usage.tooltip.cache_read", locale: locale, MetricFormatters.formatTokensTooltip(s.cacheReadTokens)))
         if s.cacheWriteTokens > 0 {
-            tokTooltipLines.append("缓存写入：\(MetricFormatters.formatTokensTooltip(s.cacheWriteTokens))")
+            tokTooltipLines.append(QuotaL10n.format("usage.tooltip.cache_write", locale: locale, MetricFormatters.formatTokensTooltip(s.cacheWriteTokens)))
         }
         if let cacheHitRate {
-            tokTooltipLines.append("缓存命中率：\(MetricFormatters.formatPercent(cacheHitRate))")
+            tokTooltipLines.append(QuotaL10n.format("usage.tooltip.cache_hit_rate", locale: locale, MetricFormatters.formatPercent(cacheHitRate)))
         }
         let tokenTooltip = tokTooltipLines.joined(separator: "\n")
 
@@ -251,27 +260,35 @@ struct UsageTabView: View {
         var costTooltip = CostDisplayHelper.overviewSummaryTooltip(
             summary: s,
             includesOcx: hasOcx,
-            includesAgy: hasAgy
+            includesAgy: hasAgy,
+            locale: locale
         )
         if let cost = s.estimatedCostUsd, cost.isFinite, s.activeDays > 0 {
             let avg = cost / Double(s.activeDays)
-            let prefix = isPureActual ? "" : "~"
-            costTooltip += "\n活跃日均（\(s.activeDays) 天）：\(prefix)\(MetricFormatters.formatCostUsd(avg))"
+            let avgCost = isPureActual ? MetricFormatters.formatCostUsd(avg) : "~\(MetricFormatters.formatCostUsd(avg))"
+            let daysLabel = QuotaL10n.format(activeDaysKey, locale: locale, Int64(s.activeDays))
+            costTooltip += "\n" + QuotaL10n.format("usage.tooltip.active_daily_avg", locale: locale, daysLabel, avgCost)
         }
 
         return TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: QuotaStyle.small) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(MetricFormatters.formatTokens(s.totalTokens))
+                    Text(verbatim: MetricFormatters.formatTokens(s.totalTokens))
                         .font(QuotaStyle.number(.largeTitle))
-                    Text("Token").font(.headline).foregroundStyle(.secondary)
+                    Text("usage.summary.tokens_unit", bundle: .module)
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
                     Spacer()
                     if range != .today {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text("\(s.activeDays) 天活跃")
+                            let activeKey: StaticString = s.activeDays == 1
+                                ? "usage.summary.active_days_count.one"
+                                : "usage.summary.active_days_count.other"
+                            Text(QuotaL10n.resource(activeKey, defaultValue: "\(Int64(s.activeDays)) active days"))
                             if s.activeDays > 0, let cost = s.estimatedCostUsd, cost.isFinite {
                                 let value = MetricFormatters.formatCostUsd(cost / Double(s.activeDays))
-                                Text(isPureActual ? "日均 \(value)" : "日均 ~\(value)")
+                                let avgDisplay = isPureActual ? value : "~\(value)"
+                                Text(QuotaL10n.resource("usage.summary.daily_avg", defaultValue: "Daily avg \(avgDisplay)"))
                             }
                         }
                         .font(.subheadline.monospacedDigit())
@@ -282,18 +299,22 @@ struct UsageTabView: View {
                 .hoverCard(tokenTooltip)
                 HairlineDivider()
                 HStack(spacing: QuotaStyle.small) {
-                    metricCard(title: "请求", value: MetricFormatters.formatTokens(Int64(s.requests)), tooltip: reqTooltip)
-                    metricCard(title: isPureActual ? "实付" : "API 估算", value: costValueText, tooltip: costTooltip)
-                    metricCard(title: "缓存命中", value: MetricFormatters.formatPercent(cacheHitRate), tooltip: tokenTooltip)
+                    metricCard(title: QuotaL10n.resource("usage.cost.requests"), value: MetricFormatters.formatTokens(Int64(s.requests)), tooltip: reqTooltip)
+                    metricCard(title: QuotaL10n.resource(isPureActual ? "usage.cost.actual_spend" : "usage.cost.api_estimate"), value: costValueText, tooltip: costTooltip)
+                    metricCard(title: QuotaL10n.resource("usage.cost.cache_hit_short"), value: MetricFormatters.formatPercent(cacheHitRate), tooltip: tokenTooltip)
                 }
             }
         }
     }
 
-    private func metricCard(title: String, value: String, tooltip: String) -> some View {
+    private func metricCard(title: LocalizedStringResource, value: String, tooltip: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
-            Text(value)
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(verbatim: value)
                 .font(QuotaStyle.number(.title3))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
@@ -311,11 +332,11 @@ struct UsageTabView: View {
 
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("模型占比（今日）")
+                Text("usage.today_proportion.title", bundle: .module)
                     .font(.system(size: 13, weight: .semibold))
 
                 if top5.isEmpty {
-                    Text("今日暂无模型用量")
+                    Text("usage.today_proportion.empty", bundle: .module)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 } else {
@@ -323,7 +344,7 @@ struct UsageTabView: View {
                         let share = Double(model.totalTokens) / Double(total)
                         let family = model.family ?? .other
                         HStack(spacing: 8) {
-                            Text(TextSanitizer.sanitize(model.localizedDisplayName(locale: store.locale)))
+                            Text(verbatim: QuotaL10n.sanitizeDisplay(model.localizedDisplayName(locale: locale), locale: locale))
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
                                 .frame(width: 118, alignment: .leading)
@@ -345,7 +366,7 @@ struct UsageTabView: View {
                             }
                             .frame(height: 10)
 
-                            Text(MetricFormatters.formatPercent(share))
+                            Text(verbatim: MetricFormatters.formatPercent(share))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -363,19 +384,28 @@ struct UsageTabView: View {
     private func dailyTrendCard(visual: PanelUsageVisualData, range: UsageRange) -> some View {
         let points = visual.dailyBarPoints
         let avgPoints = (range == .thirtyDays) ? visual.sevenDayAveragePoints : []
+        let avgResource: LocalizedStringResource? = range == .thirtyDays ? QuotaL10n.resource("usage.trend.seven_day_avg") : nil
 
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Text("每日趋势")
-                        .font(.system(size: 13, weight: .semibold))
-                        .fixedSize()
-                    Spacer(minLength: 4)
-                    trendLegend(avgLabel: range == .thirtyDays ? "7 日均值" : nil)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        Text("usage.trend.daily_title", bundle: .module)
+                            .font(.system(size: 13, weight: .semibold))
+                            .fixedSize()
+                        Spacer(minLength: 4)
+                        trendLegend(avgLabel: avgResource)
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("usage.trend.daily_title", bundle: .module)
+                            .font(.system(size: 13, weight: .semibold))
+                        trendLegend(avgLabel: avgResource)
+                    }
                 }
 
                 if points.isEmpty {
-                    Text("该范围暂无日统计")
+                    Text("usage.trend.empty_daily", bundle: .module)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .frame(height: 90, alignment: .center)
@@ -420,20 +450,24 @@ struct UsageTabView: View {
             plotHeight: chartHeight - 24
         )
 
+        let dateColLabel = QuotaL10n.string("usage.chart.axis.date", locale: locale)
+        let familyColLabel = QuotaL10n.string("usage.chart.axis.family", locale: locale)
+        let avgColLabel = QuotaL10n.string("usage.trend.seven_day_avg", locale: locale)
+
         let baseChart = Chart {
             ForEach(points) { point in
                 BarMark(
-                    x: .value("日期", point.date, unit: .day),
+                    x: .value(dateColLabel, point.date, unit: .day),
                     y: .value("Token", Double(point.tokens))
                 )
-                .foregroundStyle(by: .value("家族", point.family.displayName))
+                .foregroundStyle(by: .value(familyColLabel, point.family.displayName(locale: locale)))
             }
 
             if !avgPoints.isEmpty {
                 ForEach(avgPoints) { avg in
                     LineMark(
-                        x: .value("日期", avg.date, unit: .day),
-                        y: .value("7 日均值", avg.averageTokens)
+                        x: .value(dateColLabel, avg.date, unit: .day),
+                        y: .value(avgColLabel, avg.averageTokens)
                     )
                     .interpolationMethod(.monotone)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
@@ -442,8 +476,8 @@ struct UsageTabView: View {
 
                 if let last = avgPoints.last {
                     PointMark(
-                        x: .value("日期", last.date, unit: .day),
-                        y: .value("7 日均值", last.averageTokens)
+                        x: .value(dateColLabel, last.date, unit: .day),
+                        y: .value(avgColLabel, last.averageTokens)
                     )
                     .symbolSize(16)
                     .foregroundStyle(Color.primary.opacity(0.85))
@@ -452,12 +486,12 @@ struct UsageTabView: View {
 
             ForEach(barLabels) { label in
                 PointMark(
-                    x: .value("日期", label.date, unit: .day),
+                    x: .value(dateColLabel, label.date, unit: .day),
                     y: .value("Token", label.yAnchor)
                 )
                 .opacity(0)
                 .annotation(position: .top, alignment: .center, spacing: 2) {
-                    Text(MetricFormatters.formatTokens(label.totalTokens))
+                    Text(verbatim: MetricFormatters.formatTokens(label.totalTokens))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -467,10 +501,10 @@ struct UsageTabView: View {
             }
         }
         .chartForegroundStyleScale([
-            ModelFamily.claude.displayName: ModelFamilyStyle.color(for: .claude),
-            ModelFamily.gpt.displayName: ModelFamilyStyle.color(for: .gpt),
-            ModelFamily.gemini.displayName: ModelFamilyStyle.color(for: .gemini),
-            ModelFamily.other.displayName: ModelFamilyStyle.color(for: .other)
+            ModelFamily.claude.displayName(locale: locale): ModelFamilyStyle.color(for: .claude),
+            ModelFamily.gpt.displayName(locale: locale): ModelFamilyStyle.color(for: .gpt),
+            ModelFamily.gemini.displayName(locale: locale): ModelFamilyStyle.color(for: .gemini),
+            ModelFamily.other.displayName(locale: locale): ModelFamilyStyle.color(for: .other)
         ])
         .chartLegend(.hidden)
         .chartYAxis {
@@ -479,7 +513,7 @@ struct UsageTabView: View {
                     .foregroundStyle(Color.primary.opacity(0.08))
                 AxisValueLabel {
                     if let num = value.as(Double.self) {
-                        Text(MetricFormatters.formatTokens(fromDouble: num))
+                        Text(verbatim: MetricFormatters.formatTokens(fromDouble: num))
                             .font(.system(size: 10))
                             .monospacedDigit()
                     }
@@ -490,7 +524,7 @@ struct UsageTabView: View {
             AxisMarks(values: .automatic(desiredCount: desiredXMarks)) { value in
                 AxisValueLabel {
                     if let date = value.as(Date.self) {
-                        Text(DateParsingHelper.formatLocalMonthDay(date, timeZone: tz))
+                        Text(verbatim: DateParsingHelper.formatLocalMonthDay(date, timeZone: tz, locale: locale))
                             .font(.system(size: 10))
                             .monospacedDigit()
                             .fixedSize()
@@ -525,24 +559,27 @@ struct UsageTabView: View {
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text("活动趋势")
+                    Text("usage.trend.activity_title", bundle: .module)
                         .font(.system(size: 13, weight: .semibold))
+                        .fixedSize()
                     Spacer(minLength: 4)
-                    Picker("视图", selection: $allTrendMode) {
+                    Picker(selection: $allTrendMode) {
                         ForEach(AllTrendMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
+                            Text(mode.localizedTitle).tag(mode)
                         }
+                    } label: {
+                        Text("usage.trend.picker_label", bundle: .module)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(width: 96)
+                    .fixedSize()
                 }
 
                 switch allTrendMode {
                 case .calendar:
                     if visual.heatmap.weeks.isEmpty {
-                        Text("暂无日历数据")
+                        Text("usage.heatmap.empty", bundle: .module)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .frame(height: 80, alignment: .center)
@@ -557,11 +594,11 @@ struct UsageTabView: View {
                 case .bar:
                     HStack {
                         Spacer(minLength: 0)
-                        trendLegend(avgLabel: "4 周均值")
+                        trendLegend(avgLabel: QuotaL10n.resource("usage.trend.four_week_avg"))
                     }
 
                     if visual.weeklyBarPoints.isEmpty {
-                        Text("暂无周统计数据")
+                        Text("usage.trend.empty_weekly", bundle: .module)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .frame(height: 90, alignment: .center)
@@ -599,20 +636,24 @@ struct UsageTabView: View {
             plotHeight: chartHeight - 24
         )
 
+        let weekColLabel = QuotaL10n.string("usage.chart.axis.week", locale: locale)
+        let familyColLabel = QuotaL10n.string("usage.chart.axis.family", locale: locale)
+        let avgColLabel = QuotaL10n.string("usage.trend.four_week_avg", locale: locale)
+
         let baseChart = Chart {
             ForEach(visual.weeklyBarPoints) { point in
                 BarMark(
-                    x: .value("周", point.weekCenter),
+                    x: .value(weekColLabel, point.weekCenter),
                     y: .value("Token", Double(point.tokens)),
                     width: .fixed(barWidth)
                 )
-                .foregroundStyle(by: .value("家族", point.family.displayName))
+                .foregroundStyle(by: .value(familyColLabel, point.family.displayName(locale: locale)))
             }
 
             ForEach(visual.fourWeekAveragePoints) { avg in
                 LineMark(
-                    x: .value("周", avg.date),
-                    y: .value("4 周均值", avg.averageTokens)
+                    x: .value(weekColLabel, avg.date),
+                    y: .value(avgColLabel, avg.averageTokens)
                 )
                 .interpolationMethod(.monotone)
                 .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
@@ -621,8 +662,8 @@ struct UsageTabView: View {
 
             if let last = visual.fourWeekAveragePoints.last {
                 PointMark(
-                    x: .value("周", last.date),
-                    y: .value("4 周均值", last.averageTokens)
+                    x: .value(weekColLabel, last.date),
+                    y: .value(avgColLabel, last.averageTokens)
                 )
                 .symbolSize(16)
                 .foregroundStyle(Color.primary.opacity(0.85))
@@ -630,12 +671,12 @@ struct UsageTabView: View {
 
             ForEach(barLabels) { label in
                 PointMark(
-                    x: .value("周", label.date),
+                    x: .value(weekColLabel, label.date),
                     y: .value("Token", label.yAnchor)
                 )
                 .opacity(0)
                 .annotation(position: .top, alignment: .center, spacing: 2) {
-                    Text(MetricFormatters.formatTokens(label.totalTokens))
+                    Text(verbatim: MetricFormatters.formatTokens(label.totalTokens))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -645,10 +686,10 @@ struct UsageTabView: View {
             }
         }
         .chartForegroundStyleScale([
-            ModelFamily.claude.displayName: ModelFamilyStyle.color(for: .claude),
-            ModelFamily.gpt.displayName: ModelFamilyStyle.color(for: .gpt),
-            ModelFamily.gemini.displayName: ModelFamilyStyle.color(for: .gemini),
-            ModelFamily.other.displayName: ModelFamilyStyle.color(for: .other)
+            ModelFamily.claude.displayName(locale: locale): ModelFamilyStyle.color(for: .claude),
+            ModelFamily.gpt.displayName(locale: locale): ModelFamilyStyle.color(for: .gpt),
+            ModelFamily.gemini.displayName(locale: locale): ModelFamilyStyle.color(for: .gemini),
+            ModelFamily.other.displayName(locale: locale): ModelFamilyStyle.color(for: .other)
         ])
         .chartLegend(.hidden)
         .chartYAxis {
@@ -657,7 +698,7 @@ struct UsageTabView: View {
                     .foregroundStyle(Color.primary.opacity(0.08))
                 AxisValueLabel {
                     if let num = value.as(Double.self) {
-                        Text(MetricFormatters.formatTokens(fromDouble: num))
+                        Text(verbatim: MetricFormatters.formatTokens(fromDouble: num))
                             .font(.system(size: 10))
                             .monospacedDigit()
                     }
@@ -668,7 +709,7 @@ struct UsageTabView: View {
             AxisMarks(values: .automatic(desiredCount: 5)) { value in
                 AxisValueLabel {
                     if let date = value.as(Date.self) {
-                        Text(DateParsingHelper.formatLocalMonthDay(date, timeZone: tz))
+                        Text(verbatim: DateParsingHelper.formatLocalMonthDay(date, timeZone: tz, locale: locale))
                             .font(.system(size: 10))
                             .monospacedDigit()
                             .fixedSize()
@@ -698,17 +739,18 @@ struct UsageTabView: View {
         }
     }
 
-    private func trendLegend(avgLabel: String?) -> some View {
+    private func trendLegend(avgLabel: LocalizedStringResource?) -> some View {
         HStack(spacing: 6) {
             ForEach(ModelFamily.allCases, id: \.self) { family in
                 HStack(spacing: 3) {
                     Circle()
                         .fill(ModelFamilyStyle.color(for: family))
                         .frame(width: 5.5, height: 5.5)
-                    Text(family.displayName)
+                    Text(family.localizedDisplayName)
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
-                        .fixedSize()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
 
@@ -725,11 +767,11 @@ struct UsageTabView: View {
                     Text(avgLabel)
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
-                        .fixedSize()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
         }
-        .minimumScaleFactor(0.85)
     }
 
     @ViewBuilder
@@ -743,11 +785,11 @@ struct UsageTabView: View {
 
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("主要模型")
+                Text("usage.models.top_title", bundle: .module)
                     .font(.system(size: 13, weight: .semibold))
 
                 if top5.isEmpty && unclassified == nil {
-                    Text("暂无模型明细")
+                    Text("usage.models.empty", bundle: .module)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 } else {
@@ -775,21 +817,28 @@ struct UsageTabView: View {
                         let costLabel = CostDisplayHelper.panelModelCostLabel(
                             totalCost: unclassified.estimatedCostUsd,
                             actualSpend: unclassified.actualSpendUsd,
-                            supplementedCost: unclassified.supplementedCostUsd
+                            supplementedCost: unclassified.supplementedCostUsd,
+                            locale: locale
                         )
-                        let unclassifiedTitle = unclassified.requests > 0
-                            ? "未归类（\(MetricFormatters.formatTokens(Int64(unclassified.requests))) 次）"
-                            : "未归类"
+                        let unclassifiedTitle: String = {
+                            if unclassified.requests > 0 {
+                                let key = unclassified.requests == 1
+                                    ? "usage.models.unclassified_with_requests.one"
+                                    : "usage.models.unclassified_with_requests.other"
+                                return QuotaL10n.format(key, locale: locale, MetricFormatters.formatTokens(Int64(unclassified.requests)))
+                            }
+                            return QuotaL10n.string("usage.models.unclassified", locale: locale)
+                        }()
                         HStack(spacing: 6) {
-                            Text(unclassifiedTitle)
+                            Text(verbatim: unclassifiedTitle)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text(MetricFormatters.formatTokens(unclassified.totalTokens))
+                            Text(verbatim: MetricFormatters.formatTokens(unclassified.totalTokens))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
-                            Text(costLabel)
+                            Text(verbatim: costLabel)
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -813,13 +862,15 @@ struct UsageTabView: View {
         let costLabel = CostDisplayHelper.panelModelCostLabel(
             totalCost: restCost,
             actualSpend: restActual,
-            supplementedCost: restSupplemented
+            supplementedCost: restSupplemented,
+            locale: locale
         )
         let titleText = PanelUsageStatusHelper.formatPanelRemainingModelsTitle(
             expanded: isRemainingModelsExpanded,
             remainingCount: remaining.count,
             totalRequests: restRequests,
-            requestsLabel: MetricFormatters.formatTokens(Int64(restRequests))
+            requestsLabel: MetricFormatters.formatTokens(Int64(restRequests)),
+            locale: locale
         )
 
         return Button {
@@ -833,19 +884,20 @@ struct UsageTabView: View {
                     .foregroundStyle(.tertiary)
                     .frame(width: 8)
 
-                Text(titleText)
+                Text(verbatim: titleText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
                 Spacer(minLength: 4)
 
-                Text(MetricFormatters.formatTokens(restTokens))
+                Text(verbatim: MetricFormatters.formatTokens(restTokens))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
 
-                Text(costLabel)
+                Text(verbatim: costLabel)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -853,7 +905,7 @@ struct UsageTabView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(titleText)
+        .accessibilityLabel(Text(verbatim: titleText))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -862,7 +914,8 @@ struct UsageTabView: View {
         let costLabel = CostDisplayHelper.panelModelCostLabel(
             totalCost: model.estimatedCostUsd,
             actualSpend: model.actualSpendUsd,
-            supplementedCost: model.supplementedCostUsd
+            supplementedCost: model.supplementedCostUsd,
+            locale: locale
         )
         let isPureSupplemented = CostDisplayHelper.isPureSupplemented(
             totalCost: model.estimatedCostUsd,
@@ -877,14 +930,15 @@ struct UsageTabView: View {
                     .fill(ModelFamilyStyle.color(for: family))
                     .frame(width: 6, height: 6)
 
-                Text(TextSanitizer.sanitize(model.localizedDisplayName(locale: store.locale)))
+                Text(verbatim: QuotaL10n.sanitizeDisplay(model.localizedDisplayName(locale: locale), locale: locale))
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
 
                 if model.sources.count > 1 {
-                    Text("\(model.sources.count) 源")
+                    Text(verbatim: QuotaL10n.format("usage.models.source_count", locale: locale, Int64(model.sources.count)))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
+                        .fixedSize()
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
@@ -892,7 +946,7 @@ struct UsageTabView: View {
 
                 Spacer(minLength: 4)
 
-                Text(costLabel)
+                Text(verbatim: costLabel)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(costColor)
                     .monospacedDigit()
@@ -902,9 +956,10 @@ struct UsageTabView: View {
                 let secondaryText = PanelUsageStatusHelper.formatPanelModelSecondaryText(
                     requests: model.requests,
                     requestsLabel: MetricFormatters.formatTokens(Int64(model.requests)),
-                    tokensLabel: MetricFormatters.formatTokens(model.totalTokens)
+                    tokensLabel: MetricFormatters.formatTokens(model.totalTokens),
+                    locale: locale
                 )
-                Text(secondaryText)
+                Text(verbatim: secondaryText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -937,59 +992,67 @@ struct UsageTabView: View {
                 if isComputing || isOcxBusy || isAgyBusy || isHistoryRefreshing {
                     ProgressView()
                         .controlSize(.small)
-                    Text("正在读取\(range.displayTitle)用量…")
+                    Text(loadingKey(for: range), bundle: .module)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 } else if availability.isActive(.ocx), let err = ocxState.lastError {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text(err.shortDescription(locale: store.locale))
+                    Text(verbatim: err.displayShortDescription(locale: locale))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("重试") {
+                    Button {
                         store.retrySource(.ocxUsage(range, .all))
+                    } label: {
+                        Text("common.retry", bundle: .module)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
                 } else if availability.isActive(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("agy \(agyErr.shortDescription(locale: store.locale))")
+                    Text(verbatim: "agy \(agyErr.displayShortDescription(locale: locale))")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("重试") {
+                    Button {
                         store.retrySource(.agyTokenHistory)
+                    } label: {
+                        Text("common.retry", bundle: .module)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
                 } else if range == .all, availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("Codex \(codexErr.shortDescription(locale: store.locale))")
+                    Text(verbatim: "Codex \(codexErr.displayShortDescription(locale: locale))")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("重试") {
+                    Button {
                         store.retrySource(.codexTokenHistory)
+                    } label: {
+                        Text("common.retry", bundle: .module)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
                 } else if range == .all, availability.isActive(.claude), let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("Claude Code \(claudeErr.shortDescription(locale: store.locale))")
+                    Text(verbatim: "Claude Code \(claudeErr.displayShortDescription(locale: locale))")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("重试") {
+                    Button {
                         store.retrySource(.claudeHistory)
+                    } label: {
+                        Text("common.retry", bundle: .module)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
                 } else {
-                    Text("暂无\(range.displayTitle)用量")
+                    Text(emptyKey(for: range), bundle: .module)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -998,9 +1061,27 @@ struct UsageTabView: View {
         }
     }
 
+    private func loadingKey(for range: UsageRange) -> LocalizedStringKey {
+        switch range {
+        case .today: "usage.empty.loading.today"
+        case .sevenDays: "usage.empty.loading.seven_days"
+        case .thirtyDays: "usage.empty.loading.thirty_days"
+        case .all: "usage.empty.loading.all"
+        }
+    }
+
+    private func emptyKey(for range: UsageRange) -> LocalizedStringKey {
+        switch range {
+        case .today: "usage.empty.none.today"
+        case .sevenDays: "usage.empty.none.seven_days"
+        case .thirtyDays: "usage.empty.none.thirty_days"
+        case .all: "usage.empty.none.all"
+        }
+    }
+
     private func modelSourceTooltip(_ model: OverviewBreakdownRow) -> String {
         var lines: [String] = []
-        let safeDisplay = TextSanitizer.sanitize(model.localizedDisplayName(locale: store.locale))
+        let safeDisplay = QuotaL10n.sanitizeDisplay(model.localizedDisplayName(locale: locale), locale: locale)
         let exact = MetricFormatters.formatTokensExact(model.totalTokens)
         let eng = MetricFormatters.formatTokensEnglish(model.totalTokens)
         let cost = MetricFormatters.formatCostUsd(model.estimatedCostUsd)
@@ -1010,33 +1091,33 @@ struct UsageTabView: View {
             actualSpend: model.actualSpendUsd,
             supplementedCost: model.supplementedCostUsd
         ) {
-            lines.append("\(safeDisplay) · \(exact)（\(eng)）· 实付 \(cost)")
+            lines.append(QuotaL10n.format("usage.model_tooltip.header_actual", locale: locale, safeDisplay, exact, eng, cost))
         } else if model.isFree && model.estimatedCostUsd == nil {
-            lines.append("\(safeDisplay) · \(exact)（\(eng)）· 免费模型")
+            lines.append(QuotaL10n.format("usage.model_tooltip.header_free", locale: locale, safeDisplay, exact, eng))
         } else {
-            lines.append("\(safeDisplay) · \(exact)（\(eng)）· API 估算 \(cost) · 订阅非实付")
+            lines.append(QuotaL10n.format("usage.model_tooltip.header_estimate", locale: locale, safeDisplay, exact, eng, cost))
             if model.supplementedCostUsd > 0 {
-                let prefix = CostDisplayHelper.isPureSupplemented(
+                let key = CostDisplayHelper.isPureSupplemented(
                     totalCost: model.estimatedCostUsd,
                     supplementedCost: model.supplementedCostUsd,
                     actualSpend: model.actualSpendUsd
-                ) ? "价目表补算" : "含价目表补算"
-                lines.append("\(prefix)：\(MetricFormatters.formatCostUsd(model.supplementedCostUsd))")
+                ) ? "usage.cost_tooltip.price_list_estimate" : "usage.cost_tooltip.includes_price_list_estimate"
+                lines.append(QuotaL10n.format(key, locale: locale, MetricFormatters.formatCostUsd(model.supplementedCostUsd)))
             }
             if let actual = model.actualSpendUsd, actual >= 0 {
-                lines.append("其中实付（DeepSeek）：\(MetricFormatters.formatCostUsd(actual))")
+                lines.append(QuotaL10n.format("usage.cost_tooltip.including_actual_deepseek", locale: locale, MetricFormatters.formatCostUsd(actual)))
             }
         }
         if model.unpricedTokens > 0 {
             if model.estimatedCostUsd == nil {
-                lines.append("无公开标价 · 未定价 \(MetricFormatters.formatTokensTooltip(model.unpricedTokens))")
+                lines.append(QuotaL10n.format("usage.cost_tooltip.no_public_price", locale: locale, MetricFormatters.formatTokensTooltip(model.unpricedTokens)))
             } else {
-                lines.append("未定价 token：\(MetricFormatters.formatTokensTooltip(model.unpricedTokens))")
+                lines.append(QuotaL10n.format("usage.cost_tooltip.unpriced_tokens", locale: locale, MetricFormatters.formatTokensTooltip(model.unpricedTokens)))
             }
         }
 
         if !model.sources.isEmpty {
-            lines.append("来源明细：")
+            lines.append(QuotaL10n.string("usage.model_tooltip.sources_header", locale: locale))
             for src in model.sources {
                 let tok = MetricFormatters.formatTokens(src.totalTokens)
                 let costPart: String
@@ -1045,23 +1126,31 @@ struct UsageTabView: View {
                     actualSpend: src.actualSpendUsd,
                     supplementedCost: src.supplementedCostUsd
                 ) {
-                    costPart = "实付 \(MetricFormatters.formatCostUsd(src.actualSpendUsd))"
+                    costPart = QuotaL10n.format("usage.model_tooltip.src_actual", locale: locale, MetricFormatters.formatCostUsd(src.actualSpendUsd))
                 } else if src.supplementedCostUsd > 0 && abs((src.estimatedCostUsd ?? 0) - src.supplementedCostUsd) < 1e-9 {
-                    costPart = "补算 \(MetricFormatters.formatCostUsd(src.supplementedCostUsd))"
+                    costPart = QuotaL10n.format("usage.model_tooltip.src_price_list", locale: locale, MetricFormatters.formatCostUsd(src.supplementedCostUsd))
                 } else if src.supplementedCostUsd > 0 {
-                    costPart = "估算 \(MetricFormatters.formatCostUsd(src.estimatedCostUsd))（含补算 \(MetricFormatters.formatCostUsd(src.supplementedCostUsd))）"
+                    costPart = QuotaL10n.format(
+                        "usage.model_tooltip.src_estimate_with_list",
+                        locale: locale,
+                        MetricFormatters.formatCostUsd(src.estimatedCostUsd),
+                        MetricFormatters.formatCostUsd(src.supplementedCostUsd)
+                    )
                 } else if src.isFree && src.estimatedCostUsd == nil {
-                    costPart = "免费"
+                    costPart = QuotaL10n.string("usage.cost.free", locale: locale)
                 } else if src.unpricedTokens > 0 && src.estimatedCostUsd == nil {
-                    costPart = "未定价"
+                    costPart = QuotaL10n.string("usage.cost.unpriced", locale: locale)
                 } else {
-                    costPart = "API 估算 \(MetricFormatters.formatCostUsd(src.estimatedCostUsd))"
+                    costPart = QuotaL10n.format("usage.model_tooltip.src_api_estimate", locale: locale, MetricFormatters.formatCostUsd(src.estimatedCostUsd))
                 }
-                let cleanName = TextSanitizer.sanitize(src.displayName)
+                let cleanName = QuotaL10n.sanitizeDisplay(src.localizedDisplayName(locale: locale), locale: locale)
                 if src.requests > 0 {
-                    lines.append("\(cleanName) · \(src.requests) 次 · \(tok) · \(costPart)")
+                    let key = src.requests == 1
+                        ? "usage.model_tooltip.src_line_requests.one"
+                        : "usage.model_tooltip.src_line_requests.other"
+                    lines.append(QuotaL10n.format(key, locale: locale, cleanName, Int64(src.requests), tok, costPart))
                 } else {
-                    lines.append("\(cleanName) · \(tok) · \(costPart)")
+                    lines.append(QuotaL10n.format("usage.model_tooltip.src_line_tokens", locale: locale, cleanName, tok, costPart))
                 }
             }
         }
@@ -1078,6 +1167,7 @@ private struct PanelUsageHeatmapView: View {
     private static let defaultPlotWidth: CGFloat = PanelMetrics.panelWidth - 2 * PanelMetrics.outerPadding - 24
 
     @State private var plotWidth: CGFloat = defaultPlotWidth
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let weekCount = max(1, model.weeks.count)
@@ -1122,7 +1212,7 @@ private struct PanelUsageHeatmapView: View {
                 Spacer(minLength: 4)
 
                 HStack(spacing: 3) {
-                    Text("少")
+                    Text("usage.heatmap.less", bundle: .module)
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                     HStack(spacing: Self.spacing) {
@@ -1132,7 +1222,7 @@ private struct PanelUsageHeatmapView: View {
                                 .frame(width: 7, height: 7)
                         }
                     }
-                    Text("多")
+                    Text("usage.heatmap.more", bundle: .module)
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                 }
@@ -1234,7 +1324,7 @@ private struct PanelUsageHeatmapView: View {
         guard let day = hoveredDay else { return "" }
         let tokText = MetricFormatters.formatTokensTooltip(day.totalTokens)
         let costText = day.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
-        return "\(day.date)\nToken：\(tokText)\nAPI 估算：\(costText)"
+        return QuotaL10n.format("usage.heatmap.tooltip", locale: locale, day.date, tokText, costText)
     }
 
     private func cellColor(level: Int) -> Color {

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DetailOverviewDataSourcesSection: View {
     let store: AppStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let snap = store.snapshot
@@ -10,7 +11,7 @@ struct DetailOverviewDataSourcesSection: View {
 
         if hasAnyVisibleSource {
             VStack(alignment: .leading, spacing: 12) {
-                Text("数据来源")
+                Text("detail.overview.sources.section", tableName: "Detail", bundle: .module)
                     .font(.system(size: 15, weight: .semibold))
                     .padding(.top, 4)
 
@@ -39,23 +40,26 @@ struct DetailOverviewDataSourcesSection: View {
     @ViewBuilder
     private func ganttTimelineCard(snapshot: CoordinatorSnapshot) -> some View {
         let tracks = buildTracks(from: snapshot)
-        let cutoffDisplayText: String? = (snapshot.isSourceVisible(.codex) && snapshot.isSourceVisible(.ocx))
-            ? (resolvedCodexCutoff(from: snapshot) ?? snapshot.codexHistory.value?.cutoffDate).map {
-                DateParsingHelper.localFullDateString(from: $0)
-            }
+        let cutoffDateValue: Date? = (snapshot.isSourceVisible(.codex) && snapshot.isSourceVisible(.ocx))
+            ? (resolvedCodexCutoff(from: snapshot) ?? snapshot.codexHistory.value?.cutoffDate)
             : nil
-        let cutoffAxisDate = cutoffDisplayText.flatMap { DateParsingHelper.parseYMD($0) }
+        let cutoffDisplayText: String? = cutoffDateValue.map {
+            DetailFormatting.formatShortFullDate($0, locale: locale)
+        }
+        let cutoffAxisDate = cutoffDateValue.flatMap {
+            DateParsingHelper.parseYMD(DateParsingHelper.localFullDateString(from: $0))
+        }
         let bounds = computeBounds(tracks: tracks, cutoffDate: cutoffAxisDate)
         let span = max(86_400, bounds.end.timeIntervalSince(bounds.start))
 
         DetailCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("时间覆盖")
+                    Text("detail.overview.gantt.title", tableName: "Detail", bundle: .module)
                         .font(.system(size: 14, weight: .semibold))
                     Spacer()
                     if let cutoffDisplayText {
-                        Text("Codex / ocx 切分点：\(cutoffDisplayText)")
+                        Text(verbatim: QuotaL10n.format("detail.overview.gantt.cutoff", table: "Detail", locale: locale, cutoffDisplayText))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -63,7 +67,7 @@ struct DetailOverviewDataSourcesSection: View {
                 }
 
                 if tracks.isEmpty {
-                    Text("暂无可用时间范围")
+                    Text("detail.overview.gantt.empty", tableName: "Detail", bundle: .module)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 8)
@@ -72,10 +76,12 @@ struct DetailOverviewDataSourcesSection: View {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(tracks) { track in
                                 HStack(spacing: 10) {
-                                    Text(track.label)
+                                    Text(verbatim: track.label)
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(.secondary)
-                                        .frame(width: 82, alignment: .leading)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                        .frame(width: 96, alignment: .leading)
 
                                     GeometryReader { proxy in
                                         let w = max(0, proxy.size.width)
@@ -98,11 +104,13 @@ struct DetailOverviewDataSourcesSection: View {
                                     }
                                     .frame(height: 13)
 
-                                    Text(track.spanText)
+                                    Text(verbatim: track.spanText)
                                         .font(.system(size: 11))
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
-                                        .frame(width: 148, alignment: .trailing)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                        .frame(width: 176, alignment: .trailing)
                                 }
                             }
                         }
@@ -110,8 +118,8 @@ struct DetailOverviewDataSourcesSection: View {
                         if let cutoffAxisDate, let cutoffDisplayText {
                             let cutoffFrac = max(0, min(1, cutoffAxisDate.timeIntervalSince(bounds.start) / span))
                             GeometryReader { proxy in
-                                let leadingOffset: CGFloat = 92
-                                let trailingReserve: CGFloat = 158
+                                let leadingOffset: CGFloat = 106
+                                let trailingReserve: CGFloat = 186
                                 let trackWidth = max(0, proxy.size.width - leadingOffset - trailingReserve)
                                 let lineX = leadingOffset + trackWidth * cutoffFrac
 
@@ -119,22 +127,22 @@ struct DetailOverviewDataSourcesSection: View {
                                     .fill(Color.secondary.opacity(0.65))
                                     .frame(width: 1.5, height: proxy.size.height)
                                     .offset(x: lineX)
-                                    .hoverCard("Codex / ocx 切分点：\(cutoffDisplayText)")
+                                    .hoverCard(QuotaL10n.format("detail.overview.gantt.cutoff", table: "Detail", locale: locale, cutoffDisplayText))
                             }
                         }
                     }
                     .frame(height: CGFloat(max(1, tracks.count)) * 19)
 
                     HStack {
-                        Text(DetailFormatting.utcYearMonthFormatter.string(from: bounds.start))
+                        Text(verbatim: DetailFormatting.formatUTCYearMonth(bounds.start, locale: locale))
                         Spacer()
-                        Text(DetailFormatting.utcYearMonthFormatter.string(from: bounds.end))
+                        Text(verbatim: DetailFormatting.formatUTCYearMonth(bounds.end, locale: locale))
                     }
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
-                    .padding(.leading, 92)
-                    .padding(.trailing, 158)
+                    .padding(.leading, 106)
+                    .padding(.trailing, 186)
                 }
             }
         }
@@ -169,7 +177,7 @@ struct DetailOverviewDataSourcesSection: View {
         return LazyVGrid(columns: columns, spacing: 10) {
             if snapshot.isSourceVisible(.ocx) {
                 overviewSummaryCard(
-                    title: "ocx 代理",
+                    titleResource: DetailSidebarItem.ocx.localizedTitle,
                     spanText: shortOcxSpan(ocxReport),
                     target: .ocx,
                     requestsText: ocxReqText,
@@ -181,7 +189,7 @@ struct DetailOverviewDataSourcesSection: View {
 
             if snapshot.isSourceVisible(.codex) {
                 overviewSummaryCard(
-                    title: "Codex 原生",
+                    titleResource: DetailSidebarItem.codex.localizedTitle,
                     spanText: shortSpanText(
                         codexRollout?.span ?? snapshot.codexHistory.value?.span,
                         isUTC: false
@@ -196,7 +204,7 @@ struct DetailOverviewDataSourcesSection: View {
 
             if snapshot.isSourceVisible(.claude) {
                 overviewSummaryCard(
-                    title: "Claude Code",
+                    titleResource: DetailSidebarItem.claude.localizedTitle,
                     spanText: shortSpanText(claude?.tokenSpan ?? claude?.activitySpan, isUTC: false),
                     target: .claude,
                     requestsText: "—",
@@ -208,7 +216,7 @@ struct DetailOverviewDataSourcesSection: View {
 
             if snapshot.isSourceVisible(.agy) {
                 overviewSummaryCard(
-                    title: "Antigravity",
+                    titleResource: DetailSidebarItem.antigravity.localizedTitle,
                     spanText: shortSpanText(
                         agyTokens?.span ?? snapshot.agyHistory.value?.span,
                         isUTC: false
@@ -223,7 +231,7 @@ struct DetailOverviewDataSourcesSection: View {
 
             if snapshot.isSourceVisible(.cursor) {
                 overviewSummaryCard(
-                    title: "Grok Build (Cursor)",
+                    titleResource: DetailSidebarItem.cursor.localizedTitle,
                     spanText: "—",
                     target: .cursor,
                     requestsText: "—",
@@ -236,7 +244,7 @@ struct DetailOverviewDataSourcesSection: View {
     }
 
     private func overviewSummaryCard(
-        title: String,
+        titleResource: LocalizedStringResource,
         spanText: String,
         target: DetailSidebarItem,
         requestsText: String,
@@ -252,13 +260,13 @@ struct DetailOverviewDataSourcesSection: View {
                     if let logo = target.logo {
                         SourceLogoView(logo: logo, size: 15)
                     }
-                    Text(title)
+                    Text(titleResource)
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                         .layoutPriority(1)
                     Spacer(minLength: 4)
-                    Text(spanText)
+                    Text(verbatim: spanText)
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -267,9 +275,9 @@ struct DetailOverviewDataSourcesSection: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    sourceMetricRow(label: "请求", value: requestsText)
-                    sourceMetricRow(label: "Token", value: tokensText)
-                    sourceMetricRow(label: "API 估算", value: costText)
+                    sourceMetricRow(label: QuotaL10n.resource("usage.cost.requests"), value: requestsText)
+                    sourceMetricRow(label: QuotaL10n.resource("detail.overview.card.token", table: "Detail"), value: tokensText)
+                    sourceMetricRow(label: QuotaL10n.resource("usage.cost.api_estimate"), value: costText)
                 }
             }
             .padding(11)
@@ -288,13 +296,13 @@ struct DetailOverviewDataSourcesSection: View {
         .hoverCard(tooltip ?? "")
     }
 
-    private func sourceMetricRow(label: String, value: String) -> some View {
+    private func sourceMetricRow(label: LocalizedStringResource, value: String) -> some View {
         HStack(spacing: 8) {
             Text(label)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 4)
-            Text(value)
+            Text(verbatim: value)
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -312,48 +320,52 @@ struct DetailOverviewDataSourcesSection: View {
     private func ocxSummaryTooltip(_ report: UsageReport?) -> String? {
         guard let report else { return nil }
         let s = report.summary
+        let reqKey = s.requests == 1 ? "detail.overview.tooltip.ocx_req_cov.one" : "detail.overview.tooltip.ocx_req_cov.other"
         var lines = [
-            "请求：\(MetricFormatters.formatTokensExact(Int64(s.requests))) 次 · 覆盖 \(MetricFormatters.formatPercent(s.coverageRatio))",
-            "总计：\(MetricFormatters.formatTokensTooltip(s.totalTokens))",
-            "非缓存：\(s.nonCachedTotalTokens.map { MetricFormatters.formatTokensTooltip($0) } ?? "—")",
-            CostDisplayHelper.usageSummaryTooltip(summary: s, includesOcx: true, includesAgy: false)
+            QuotaL10n.format(reqKey, table: "Detail", locale: locale, MetricFormatters.formatTokensExact(Int64(s.requests)), MetricFormatters.formatPercent(s.coverageRatio)),
+            QuotaL10n.format("usage.tooltip.total_tokens", locale: locale, MetricFormatters.formatTokensTooltip(s.totalTokens)),
+            QuotaL10n.format("detail.overview.tooltip.non_cached", table: "Detail", locale: locale, s.nonCachedTotalTokens.map { MetricFormatters.formatTokensTooltip($0) } ?? "—"),
+            CostDisplayHelper.usageSummaryTooltip(summary: s, includesOcx: true, includesAgy: false, locale: locale)
         ]
         if report.mayBeTruncated {
-            lines.append("存在历史截断标志（天数 \(report.days.count)）")
+            let truncKey = report.days.count == 1 ? "detail.overview.tooltip.truncated.one" : "detail.overview.tooltip.truncated.other"
+            lines.append(QuotaL10n.format(truncKey, table: "Detail", locale: locale, Int64(report.days.count)))
         }
         return lines.joined(separator: "\n")
     }
 
     private func codexSummaryTooltip(_ rollout: CodexRolloutHistorySummary?, error: SourceError?) -> String {
         if let rollout {
+            let nonCached = SaturatingMath.add(rollout.totals.nonCachedInputTokens, rollout.totals.outputTokens)
+            let statsKey = codexStatsKey(requests: rollout.totals.requests, threads: rollout.threadCount)
             var lines = [
-                "含缓存 \(MetricFormatters.formatTokensTooltip(rollout.totals.totalTokens))",
-                "非缓存 \(MetricFormatters.formatTokensTooltip(SaturatingMath.add(rollout.totals.nonCachedInputTokens, rollout.totals.outputTokens)))",
-                "请求 \(rollout.totals.requests) 次 · \(rollout.threadCount) 线程"
+                QuotaL10n.format("detail.overview.tooltip.with_cache", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(rollout.totals.totalTokens)),
+                QuotaL10n.format("detail.overview.tooltip.without_cache", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(nonCached)),
+                QuotaL10n.format(statsKey, table: "Detail", locale: locale, Int64(rollout.totals.requests), Int64(rollout.threadCount))
             ]
             if let cost = rollout.totals.estimatedCostUsd {
-                lines.append("API 估算 ~\(MetricFormatters.formatCostUsd(cost)) · 订阅非实付")
+                lines.append(QuotaL10n.format("detail.overview.tooltip.api_estimate_line", table: "Detail", locale: locale, MetricFormatters.formatCostUsd(cost)))
             }
             return lines.joined(separator: "\n")
         }
         if case .binaryNotFound(let tool) = error, tool == "zstd" {
-            return "未找到 zstd，逐回合数据未进入总览"
+            return QuotaL10n.string("detail.overview.tooltip.codex_no_zstd", table: "Detail", locale: locale)
         }
-        return "逐回合 rollout 统计（切分点之前）"
+        return QuotaL10n.string("detail.overview.tooltip.codex_rollout_note", table: "Detail", locale: locale)
     }
 
     private func claudeSummaryTooltip(_ claude: ClaudeArchiveSummary?) -> String? {
         guard let claude else { return nil }
         var lines = [
-            "含缓存 \(MetricFormatters.formatTokensTooltip(claude.totalTokensIncludingCache))",
-            "非缓存 \(MetricFormatters.formatTokensTooltip(claude.nonCachedTokens))",
-            "会话 \(claude.totalSessions) · 消息 \(MetricFormatters.formatTokensExact(Int64(claude.totalMessages)))"
+            QuotaL10n.format("detail.overview.tooltip.with_cache", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(claude.totalTokensIncludingCache)),
+            QuotaL10n.format("detail.overview.tooltip.without_cache", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(claude.nonCachedTokens)),
+            QuotaL10n.format("detail.overview.tooltip.claude_sessions_messages", table: "Detail", locale: locale, Int64(claude.totalSessions), MetricFormatters.formatTokensExact(Int64(claude.totalMessages)))
         ]
         if let cost = claude.estimatedCostUsd {
-            lines.append("API 估算 ~\(MetricFormatters.formatCostUsd(cost)) · 订阅非实付")
+            lines.append(QuotaL10n.format("detail.overview.tooltip.api_estimate_line", table: "Detail", locale: locale, MetricFormatters.formatCostUsd(cost)))
         }
         if claude.unpricedTokens > 0 {
-            lines.append("未定价模型 \(MetricFormatters.formatTokensTooltip(claude.unpricedTokens))（未计入）")
+            lines.append(QuotaL10n.format("detail.overview.tooltip.unpriced_excluded", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(claude.unpricedTokens)))
         }
         return lines.joined(separator: "\n")
     }
@@ -362,24 +374,26 @@ struct DetailOverviewDataSourcesSection: View {
         guard tok != nil || meta != nil else { return nil }
         var lines: [String] = []
         if let tok {
-            lines.append("总 Token \(MetricFormatters.formatTokensTooltip(tok.totals.totalTokens))")
-            lines.append("非缓存 \(MetricFormatters.formatTokensTooltip(tok.totals.nonCachedTotalTokens)) · 思考 \(MetricFormatters.formatTokensTooltip(tok.totals.thinkingTokens))")
+            lines.append(QuotaL10n.format("detail.overview.tooltip.agy_total", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(tok.totals.totalTokens)))
+            lines.append(QuotaL10n.format("detail.overview.tooltip.agy_non_cached_thinking", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(tok.totals.nonCachedTotalTokens), MetricFormatters.formatTokensTooltip(tok.totals.thinkingTokens)))
             if let cost = tok.totals.estimatedCostUsd {
-                lines.append("API 估算 ~\(MetricFormatters.formatCostUsd(cost)) · 订阅非实付")
+                lines.append(QuotaL10n.format("detail.overview.tooltip.api_estimate_line", table: "Detail", locale: locale, MetricFormatters.formatCostUsd(cost)))
             }
             if tok.totals.unpricedTokens > 0 {
-                lines.append("未定价模型 \(MetricFormatters.formatTokensTooltip(tok.totals.unpricedTokens))（未计入）")
+                lines.append(QuotaL10n.format("detail.overview.tooltip.unpriced_excluded", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(tok.totals.unpricedTokens)))
             }
         }
         if let meta {
-            lines.append("对话 \(meta.totalConversations) · 工作区 \(meta.workspaces.count)")
+            lines.append(QuotaL10n.format("detail.overview.tooltip.agy_meta", table: "Detail", locale: locale, Int64(meta.totalConversations), Int64(meta.workspaces.count)))
         }
         return lines.joined(separator: "\n")
     }
 
     private func cursorSummaryTooltip(_ cursor: CursorLocalSummary?) -> String {
-        guard let cursor else { return "暂无本地记录" }
-        return "Composer 记录：\(cursor.composerRecordCount)\nAI 代码追踪：\(cursor.trackingRowCount)"
+        guard let cursor else {
+            return QuotaL10n.string("detail.overview.tooltip.cursor_empty", table: "Detail", locale: locale)
+        }
+        return QuotaL10n.format("detail.overview.tooltip.cursor_counts", table: "Detail", locale: locale, Int64(cursor.composerRecordCount), Int64(cursor.trackingRowCount))
     }
 
     private func shortOcxSpan(_ report: UsageReport?) -> String {
@@ -394,13 +408,18 @@ struct DetailOverviewDataSourcesSection: View {
             : DateParsingHelper.localFullDateString(from: Date())
         let s = shortMonthDay(span.start)
         if span.end == today {
-            return "\(s) 至今"
+            return QuotaL10n.format("detail.common.span_to_present", table: "Detail", locale: locale, s)
         }
-        return "\(s) – \(shortMonthDay(span.end))"
+        return QuotaL10n.format("detail.common.span_range", table: "Detail", locale: locale, s, shortMonthDay(span.end))
     }
 
     private func shortMonthDay(_ ymd: String) -> String {
-        ymd.count == 10 ? String(ymd.dropFirst(5)) : ymd
+        guard let date = DateParsingHelper.parseYMD(ymd) else { return ymd }
+        var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        style.calendar = Calendar(identifier: .gregorian)
+        style.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        style.locale = locale
+        return date.formatted(style)
     }
 
     private func buildTracks(from snapshot: CoordinatorSnapshot) -> [OverviewGanttTrack] {
@@ -413,10 +432,10 @@ struct DetailOverviewDataSourcesSection: View {
            let e = DateParsingHelper.parseYMD(codexSpan.end) {
             tracks.append(OverviewGanttTrack(
                 id: "codex",
-                label: "Codex 原生",
+                label: DetailSidebarItem.codex.displayTitle(locale: locale),
                 start: s,
                 end: max(s, e),
-                spanText: DetailFormatting.formatSpanBadge(codexSpan, isUTC: false),
+                spanText: DetailFormatting.formatSpanBadge(codexSpan, isUTC: false, locale: locale),
                 color: .blue
             ))
         }
@@ -428,10 +447,10 @@ struct DetailOverviewDataSourcesSection: View {
            let e = DateParsingHelper.parseYMD(span.end) {
             tracks.append(OverviewGanttTrack(
                 id: "claude",
-                label: "Claude Code",
+                label: DetailSidebarItem.claude.displayTitle(locale: locale),
                 start: s,
                 end: max(s, e),
-                spanText: DetailFormatting.formatSpanBadge(span, isUTC: false),
+                spanText: DetailFormatting.formatSpanBadge(span, isUTC: false, locale: locale),
                 color: .orange
             ))
         }
@@ -443,10 +462,10 @@ struct DetailOverviewDataSourcesSection: View {
            let e = DateParsingHelper.parseYMD(span.end) {
             tracks.append(OverviewGanttTrack(
                 id: "ocx",
-                label: "ocx 代理",
+                label: DetailSidebarItem.ocx.displayTitle(locale: locale),
                 start: s,
                 end: max(s, e),
-                spanText: DetailFormatting.formatSpanBadge(span, isUTC: true),
+                spanText: DetailFormatting.formatSpanBadge(span, isUTC: true, locale: locale),
                 color: .accentColor
             ))
         }
@@ -460,10 +479,10 @@ struct DetailOverviewDataSourcesSection: View {
            let e = DateParsingHelper.parseYMD(maxE) {
             tracks.append(OverviewGanttTrack(
                 id: "agy",
-                label: "Antigravity",
+                label: DetailSidebarItem.antigravity.displayTitle(locale: locale),
                 start: s,
                 end: max(s, e),
-                spanText: DetailFormatting.formatSpanBadge(DateSpan(start: minS, end: maxE), isUTC: false),
+                spanText: DetailFormatting.formatSpanBadge(DateSpan(start: minS, end: maxE), isUTC: false, locale: locale),
                 color: .purple
             ))
         }
@@ -492,6 +511,15 @@ struct DetailOverviewDataSourcesSection: View {
         let fallbackEnd = report.snapshotWindowEnd ?? report.until ?? report.generatedAt
         let end = report.days.last?.date ?? DetailFormatting.utcFullDateFormatter.string(from: fallbackEnd)
         return DateSpan(start: start, end: max(start, end))
+    }
+
+    private func codexStatsKey(requests: Int, threads: Int) -> String {
+        switch (requests == 1, threads == 1) {
+        case (true, true): return "detail.overview.tooltip.codex_stats.one_one"
+        case (true, false): return "detail.overview.tooltip.codex_stats.one_other"
+        case (false, true): return "detail.overview.tooltip.codex_stats.other_one"
+        case (false, false): return "detail.overview.tooltip.codex_stats.other_other"
+        }
     }
 }
 

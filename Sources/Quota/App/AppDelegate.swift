@@ -35,6 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.onOpenDetailWindow = { [weak self] item in
             self?.openDetailWindow(selecting: item)
         }
+        store.onDetailSidebarDidChange = { [weak self] in
+            self?.detailWindowController?.refreshLocalization()
+        }
         store.isDetailWindowVisibleProvider = { [weak detailWindowController] in
             detailWindowController?.isWindowVisible ?? false
         }
@@ -216,6 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleLanguageDidChange() {
         NSApp.mainMenu = buildMinimalMainMenu()
         statusBarController?.refreshLocalization()
+        detailWindowController?.refreshLocalization()
     }
 
     private func sidebarMenuKey(for item: DetailSidebarItem) -> String {

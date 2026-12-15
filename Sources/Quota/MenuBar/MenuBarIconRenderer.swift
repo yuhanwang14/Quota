@@ -92,9 +92,9 @@ enum MenuBarIconRenderer {
         content: MenuBarContent,
         focus: FocusStatus,
         updatedAt: Date?,
-        now: Date = Date()
+        now: Date = Date(),
+        locale: Locale = .current
     ) -> String {
-        let dirWord = content.direction == .remaining ? "剩余" : "已用"
         func formatted(_ remaining: Double) -> String {
             let display = content.direction == .remaining ? remaining : 1 - remaining
             return MetricFormatters.formatPercent(display)
@@ -104,23 +104,36 @@ enum MenuBarIconRenderer {
         for provider in providerGroups {
             if let reading = content.providerReadings[provider.group] {
                 if reading.showsDualLayer, let fiveHour = reading.fiveHour, let weekly = reading.weekly {
-                    lines.append("\(provider.label) 5 小时\(dirWord) \(formatted(fiveHour))，每周\(dirWord) \(formatted(weekly))")
+                    let key = content.direction == .remaining
+                        ? "menubar.accessibility.provider_dual_remaining"
+                        : "menubar.accessibility.provider_dual_used"
+                    lines.append(QuotaL10n.format(key, locale: locale, provider.label, formatted(fiveHour), formatted(weekly)))
                 } else {
-                    lines.append("\(provider.label) \(dirWord) \(formatted(reading.bottleneck))")
+                    let key = content.direction == .remaining
+                        ? "menubar.accessibility.provider_single_remaining"
+                        : "menubar.accessibility.provider_single_used"
+                    lines.append(QuotaL10n.format(key, locale: locale, provider.label, formatted(reading.bottleneck)))
                 }
             } else {
-                lines.append("\(provider.label) 无数据")
+                lines.append(QuotaL10n.format("menubar.accessibility.provider_no_data", locale: locale, provider.label))
             }
         }
         if focus.ocxTrack.isOffline {
-            lines.append("代理池离线")
+            lines.append(QuotaL10n.string("menubar.accessibility.proxy_offline", locale: locale))
         }
         if focus.agyTrack.isOffline {
-            lines.append("Antigravity 离线")
+            lines.append(QuotaL10n.string("menubar.accessibility.agy_offline", locale: locale))
         }
-        lines.append(contentsOf: focus.localizedBackupHints(locale: Locale(identifier: "zh-Hans")))
+        lines.append(contentsOf: focus.localizedBackupHints(locale: locale).map {
+            QuotaL10n.localizeSanitized($0, locale: locale)
+        })
         if let updatedAt {
-            lines.append("更新于 \(MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: Locale(identifier: "zh-Hans")))")
+            if now.timeIntervalSince(updatedAt) < 60 {
+                lines.append(QuotaL10n.string("menubar.accessibility.updated_just_now", locale: locale))
+            } else {
+                let age = MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: locale)
+                lines.append(QuotaL10n.format("menubar.accessibility.updated", locale: locale, age))
+            }
         }
         return lines.joined(separator: "\n")
     }
@@ -129,19 +142,24 @@ enum MenuBarIconRenderer {
         content: MenuBarContent,
         backupHints: [String],
         updatedAt: Date?,
-        now: Date = Date()
+        now: Date = Date(),
+        locale: Locale = .current
     ) -> String {
-        var lines = [content.direction == .remaining ? "AI 额度剩余" : "AI 额度已用"]
+        let titleKey = content.direction == .remaining
+            ? "menubar.card.title.remaining"
+            : "menubar.card.title.used"
+        var lines = [QuotaL10n.string(titleKey, locale: locale)]
         for provider in providerGroups {
-            lines.append(providerStatusLine(label: provider.label, group: provider.group, content: content))
+            lines.append(providerStatusLine(label: provider.label, group: provider.group, content: content, locale: locale))
         }
-        lines.append("三家平均：\(MetricFormatters.formatPercent(content.averageFraction))")
+        lines.append(QuotaL10n.format("menubar.card.avg", locale: locale, MetricFormatters.formatPercent(content.averageFraction)))
         if let todayTokens = content.todayTokens {
-            lines.append("今日 token：\(MetricFormatters.formatTokens(todayTokens))")
+            lines.append(QuotaL10n.format("menubar.card.today_tokens", locale: locale, MetricFormatters.formatTokens(todayTokens)))
         }
-        lines.append(contentsOf: backupHints)
+        lines.append(contentsOf: backupHints.map { QuotaL10n.localizeSanitized($0, locale: locale) })
         if let updatedAt {
-            lines.append("更新：\(MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: Locale(identifier: "zh-Hans")))")
+            let age = MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: locale)
+            lines.append(QuotaL10n.format("menubar.card.updated", locale: locale, age))
         }
         return lines.joined(separator: "\n")
     }
@@ -149,22 +167,24 @@ enum MenuBarIconRenderer {
     private static func providerStatusLine(
         label: String,
         group: VisualProviderGroup,
-        content: MenuBarContent
+        content: MenuBarContent,
+        locale: Locale
     ) -> String {
         guard let reading = content.providerReadings[group] else {
             if let fallback = content.providerFractions[group] {
-                return "\(label)：\(MetricFormatters.formatPercent(fallback))"
+                return QuotaL10n.format("menubar.card.pair_line", locale: locale, label, MetricFormatters.formatPercent(fallback))
             }
-            return "\(label)：—"
+            return QuotaL10n.format("menubar.card.pair_line", locale: locale, label, "—")
         }
         func formatted(_ remaining: Double) -> String {
             let display = content.direction == .remaining ? remaining : 1 - remaining
             return MetricFormatters.formatPercent(display)
         }
         if reading.showsDualLayer, let fiveHour = reading.fiveHour, let weekly = reading.weekly {
-            return "\(label)：5h \(formatted(fiveHour)) · 周 \(formatted(weekly))"
+            return QuotaL10n.format("menubar.card.dual_line", locale: locale, label, formatted(fiveHour), formatted(weekly))
         }
-        return "\(label)：\(reading.bottleneckKind.displayTitle(locale: Locale(identifier: "zh-Hans"))) \(formatted(reading.bottleneck))"
+        let kindTitle = reading.bottleneckKind.displayTitle(locale: locale)
+        return QuotaL10n.format("menubar.card.window_line", locale: locale, label, kindTitle, formatted(reading.bottleneck))
     }
 
     private static func makeRingsImage(

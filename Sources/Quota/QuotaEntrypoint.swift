@@ -41,7 +41,8 @@ struct QuotaEntrypoint {
                 FileHandle.standardOutput.write(Data([0x0A]))
                 code = 0
             } catch {
-                let msg = "编码快照失败: \(error.localizedDescription)\n"
+                let reason = QuotaL10n.sanitizeErrorDisplay(error.localizedDescription, locale: .current)
+                let msg = QuotaL10n.format("cli.dump_snapshot.encode_failed", locale: .current, reason) + "\n"
                 FileHandle.standardError.write(Data(msg.utf8))
                 code = 1
             }

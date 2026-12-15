@@ -45,6 +45,8 @@ struct MenuBarDualRingsTests {
 
     @Test("statusCardText formats dual-layer, single-layer, missing and used-direction lines")
     func statusCardTextFormatsWindows() {
+        let zhLocale = Locale(identifier: "zh-Hans")
+        let enLocale = Locale(identifier: "en")
         let readings: [VisualProviderGroup: GroupQuotaReading] = [
             .claude: GroupQuotaReading(bottleneck: 0.41, fiveHour: 0.62, weekly: 0.41, bottleneckKind: .weekly),
             .codex: GroupQuotaReading(bottleneck: 0.25, fiveHour: 0.80, weekly: 0.60, bottleneckKind: .monthly)
@@ -57,16 +59,29 @@ struct MenuBarDualRingsTests {
             alertLevel: .none,
             direction: .remaining
         )
-        let remainingText = MenuBarIconRenderer.statusCardText(
+        let remainingTextZh = MenuBarIconRenderer.statusCardText(
             content: remainingContent,
             backupHints: [],
-            updatedAt: nil
+            updatedAt: nil,
+            locale: zhLocale
         )
-        #expect(remainingText.contains("AI 额度剩余"))
-        #expect(remainingText.contains("Claude：5h 62% · 周 41%"))
-        #expect(remainingText.contains("GPT：月 25%"))
-        #expect(remainingText.contains("Gemini：—"))
-        #expect(remainingText.contains("三家平均：33%"))
+        #expect(remainingTextZh.contains("AI 额度剩余"))
+        #expect(remainingTextZh.contains("Claude：5h 62% · 周 41%"))
+        #expect(remainingTextZh.contains("GPT：月 25%"))
+        #expect(remainingTextZh.contains("Gemini：—"))
+        #expect(remainingTextZh.contains("三家平均：33%"))
+
+        let remainingTextEn = MenuBarIconRenderer.statusCardText(
+            content: remainingContent,
+            backupHints: [],
+            updatedAt: nil,
+            locale: enLocale
+        )
+        #expect(remainingTextEn.contains("AI Quota Remaining"))
+        #expect(remainingTextEn.contains("Claude: 5h 62% · Wk 41%"))
+        #expect(remainingTextEn.contains("GPT: Month 25%"))
+        #expect(remainingTextEn.contains("Gemini: —"))
+        #expect(remainingTextEn.contains("3-Provider Avg: 33%"))
 
         let singleWindowReadings: [VisualProviderGroup: GroupQuotaReading] = [
             .claude: GroupQuotaReading(bottleneck: 0.41, fiveHour: nil, weekly: 0.41, bottleneckKind: .weekly),
@@ -83,7 +98,8 @@ struct MenuBarDualRingsTests {
                 direction: .remaining
             ),
             backupHints: [],
-            updatedAt: nil
+            updatedAt: nil,
+            locale: zhLocale
         )
         #expect(singleWindowText.contains("Claude：周 41%"))
         #expect(singleWindowText.contains("GPT：5h 62%"))
@@ -97,19 +113,33 @@ struct MenuBarDualRingsTests {
             alertLevel: .none,
             direction: .used
         )
-        let usedText = MenuBarIconRenderer.statusCardText(
+        let usedTextZh = MenuBarIconRenderer.statusCardText(
             content: usedContent,
             backupHints: [],
-            updatedAt: nil
+            updatedAt: nil,
+            locale: zhLocale
         )
-        #expect(usedText.contains("AI 额度已用"))
-        #expect(usedText.contains("Claude：5h 38% · 周 59%"))
-        #expect(usedText.contains("GPT：月 75%"))
-        #expect(usedText.contains("Gemini：—"))
+        #expect(usedTextZh.contains("AI 额度已用"))
+        #expect(usedTextZh.contains("Claude：5h 38% · 周 59%"))
+        #expect(usedTextZh.contains("GPT：月 75%"))
+        #expect(usedTextZh.contains("Gemini：—"))
+
+        let usedTextEn = MenuBarIconRenderer.statusCardText(
+            content: usedContent,
+            backupHints: [],
+            updatedAt: nil,
+            locale: enLocale
+        )
+        #expect(usedTextEn.contains("AI Quota Used"))
+        #expect(usedTextEn.contains("Claude: 5h 38% · Wk 59%"))
+        #expect(usedTextEn.contains("GPT: Month 75%"))
+        #expect(usedTextEn.contains("Gemini: —"))
     }
 
     @Test("accessibilityValue builds per-provider readings for all modes with offline and backup hints")
     func accessibilityValueFormatsProvidersAndHints() {
+        let zhLocale = Locale(identifier: "zh-Hans")
+        let enLocale = Locale(identifier: "en")
         let readings: [VisualProviderGroup: GroupQuotaReading] = [
             .claude: GroupQuotaReading(bottleneck: 0.41, fiveHour: 0.62, weekly: 0.41, bottleneckKind: .weekly),
             .codex: GroupQuotaReading(bottleneck: 0.41, fiveHour: nil, weekly: 0.41, bottleneckKind: .weekly)
@@ -152,19 +182,35 @@ struct MenuBarDualRingsTests {
             direction: .remaining,
             increaseContrast: false
         )
-        let remainingAccessibility = MenuBarIconRenderer.accessibilityValue(
+        let remainingAccessibilityZh = MenuBarIconRenderer.accessibilityValue(
             content: remainingContent,
             focus: focus,
             updatedAt: updatedAt,
-            now: now
+            now: now,
+            locale: zhLocale
         )
-        #expect(remainingAccessibility.contains("Claude 5 小时剩余 62%，每周剩余 41%"))
-        #expect(remainingAccessibility.contains("GPT 剩余 41%"))
-        #expect(remainingAccessibility.contains("Gemini 无数据"))
-        #expect(remainingAccessibility.contains("代理池离线"))
-        #expect(remainingAccessibility.contains("Antigravity 离线"))
-        #expect(remainingAccessibility.contains("备用可用：b***9 剩 72%"))
-        #expect(remainingAccessibility.contains("更新于 2 分钟前"))
+        #expect(remainingAccessibilityZh.contains("Claude 5 小时剩余 62%，每周剩余 41%"))
+        #expect(remainingAccessibilityZh.contains("GPT 剩余 41%"))
+        #expect(remainingAccessibilityZh.contains("Gemini 无数据"))
+        #expect(remainingAccessibilityZh.contains("代理池离线"))
+        #expect(remainingAccessibilityZh.contains("Antigravity 离线"))
+        #expect(remainingAccessibilityZh.contains("备用可用：b***9 剩 72%"))
+        #expect(remainingAccessibilityZh.contains("更新于 2 分钟前"))
+
+        let remainingAccessibilityEn = MenuBarIconRenderer.accessibilityValue(
+            content: remainingContent,
+            focus: focus,
+            updatedAt: updatedAt,
+            now: now,
+            locale: enLocale
+        )
+        #expect(remainingAccessibilityEn.contains("Claude 5-hour 62% remaining, weekly 41% remaining"))
+        #expect(remainingAccessibilityEn.contains("GPT 41% remaining"))
+        #expect(remainingAccessibilityEn.contains("Gemini: No Data"))
+        #expect(remainingAccessibilityEn.contains("Proxy Pool Offline"))
+        #expect(remainingAccessibilityEn.contains("Antigravity Offline"))
+        #expect(remainingAccessibilityEn.contains("Backup available: b***9 (72% left)"))
+        #expect(remainingAccessibilityEn.contains("Updated 2m ago"))
 
         let usedContent = MenuBarContent(
             providerFractions: readings.mapValues { 1 - $0.bottleneck },
@@ -175,15 +221,27 @@ struct MenuBarDualRingsTests {
             direction: .used,
             increaseContrast: true
         )
-        let usedAccessibility = MenuBarIconRenderer.accessibilityValue(
+        let usedAccessibilityZh = MenuBarIconRenderer.accessibilityValue(
             content: usedContent,
             focus: focus,
             updatedAt: nil,
-            now: now
+            now: now,
+            locale: zhLocale
         )
-        #expect(usedAccessibility.contains("Claude 5 小时已用 38%，每周已用 59%"))
-        #expect(usedAccessibility.contains("GPT 已用 59%"))
-        #expect(usedAccessibility.contains("Gemini 无数据"))
+        #expect(usedAccessibilityZh.contains("Claude 5 小时已用 38%，每周已用 59%"))
+        #expect(usedAccessibilityZh.contains("GPT 已用 59%"))
+        #expect(usedAccessibilityZh.contains("Gemini 无数据"))
+
+        let usedAccessibilityEn = MenuBarIconRenderer.accessibilityValue(
+            content: usedContent,
+            focus: focus,
+            updatedAt: nil,
+            now: now,
+            locale: enLocale
+        )
+        #expect(usedAccessibilityEn.contains("Claude 5-hour 38% used, weekly 59% used"))
+        #expect(usedAccessibilityEn.contains("GPT 59% used"))
+        #expect(usedAccessibilityEn.contains("Gemini: No Data"))
         #expect(MenuBarIconRenderer.image(for: .dualRings, content: usedContent).size.height <= 22)
     }
 }

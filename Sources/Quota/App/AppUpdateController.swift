@@ -3,6 +3,20 @@ import Foundation
 import Observation
 import QuotaCore
 
+enum AppUpdateFailure: Equatable, Sendable {
+    case updateError(AppUpdateError)
+    case sanitizedMessage(String)
+
+    func displayText(locale: Locale) -> String {
+        switch self {
+        case .updateError(let error):
+            return QuotaL10n.localizeSanitized(error.shortDescription(locale: locale), locale: locale)
+        case .sanitizedMessage(let message):
+            return QuotaL10n.localizeSanitized(message, locale: locale)
+        }
+    }
+}
+
 enum AppUpdateStatus: Equatable, Sendable {
     case idle
     case checking
@@ -11,7 +25,7 @@ enum AppUpdateStatus: Equatable, Sendable {
     case downloading(AppVersion)
     case readyToInstall(AppVersion)
     case installing(AppVersion)
-    case failed(String)
+    case failed(AppUpdateFailure)
 }
 
 @MainActor
@@ -318,9 +332,9 @@ final class AppUpdateController {
         } catch is CancellationError {
             return
         } catch let updateError as AppUpdateError {
-            status = .failed(updateError.shortDescription())
+            status = .failed(.updateError(updateError))
         } catch {
-            status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            status = .failed(.sanitizedMessage(TextSanitizer.sanitizeErrorSummary(error.localizedDescription)))
         }
     }
 
@@ -363,10 +377,10 @@ final class AppUpdateController {
         } catch is CancellationError {
             return nil
         } catch let updateError as AppUpdateError {
-            status = .failed(updateError.shortDescription())
+            status = .failed(.updateError(updateError))
             return nil
         } catch {
-            status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            status = .failed(.sanitizedMessage(TextSanitizer.sanitizeErrorSummary(error.localizedDescription)))
             return nil
         }
     }
@@ -395,10 +409,10 @@ final class AppUpdateController {
             return
         } catch let updateError as AppUpdateError {
             clearStagedDownload()
-            status = .failed(updateError.shortDescription())
+            status = .failed(.updateError(updateError))
         } catch {
             clearStagedDownload()
-            status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
+            status = .failed(.sanitizedMessage(TextSanitizer.sanitizeErrorSummary(error.localizedDescription)))
         }
     }
 

@@ -6,7 +6,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 
 | 中文 | English | Context |
 | --- | --- | --- |
-| Quota AI 额度 | Quota AI Quota | Status bar accessibility label |
+| Quota AI 额度 | AI Quota | Status bar accessibility label |
 | 立即刷新 | Refresh Now | Status bar menu |
 | 深度探测上游 | Deep Probe Upstream | Status bar menu and panel `…` menu |
 | 深度探测上游（冷却 %llds） | Deep Probe Upstream (Cooldown %llds) | Menu item during cooldown |
@@ -52,7 +52,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 备用 | Backup | Collapsed backup accounts toggle |
 | 展开 %lld | Show %lld | Expand backup or other account group |
 | 收起 | Collapse | Collapse expanded group or list |
-| 需重登 | Reauth | Account status capsule tag |
+| 需重登 | Signed Out | Account status capsule tag |
 | 已暂停 | Paused | Account status capsule tag |
 | 异常 | Issue | Account status capsule tag |
 | 已锁定 | Locked | Disabled quota window state |
@@ -77,7 +77,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 免费 | Free | Free model cost label |
 | 未定价 | Unpriced | Missing price label |
 | 无公开标价 | No Public Price | Model hover card cost note |
-| 价目表补算 | Catalog Supplement | Cost supplement breakdown |
+| 价目表补算 | Price List Estimate | Cost supplement breakdown |
 | 其他 | Other | Model family and provider group |
 | 未归类 | Unclassified | Unmapped model or provider fallback |
 
@@ -210,6 +210,8 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | iCloud 受限 | iCloud Restricted | Restricted iCloud status |
 | iCloud 暂不可用 | iCloud Unavailable | Temporary CloudKit error status |
 | 语言 | Language | Settings row opening iOS app language settings |
+| 还没有同步数据 | No Synced Data | Empty state title |
+| 无法连接 iCloud | Unable to Connect to iCloud | CloudKit error status |
 
 ## Widgets & Controls — 小组件与控件
 
@@ -221,6 +223,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 隐藏小组件数据 | Hide Widget Data | Control Center toggle |
 | 查看用量 | View Usage | Control Center button and App Intent |
 | 今日用量 | Today's Usage | View Usage Control Center label |
+| 今日 Token / 近 7 天 Token | Today's Tokens / 7-Day Tokens | Usage widget title, shortened to Today / 7 Days when space is tight |
 | 已隐藏 | Hidden | Hidden widget metrics state |
 | 可见 | Visible | Visible widget metrics state |
 | Quota 未同步 | Quota Not Synced | Lock Screen widget empty state |
@@ -248,6 +251,6 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 等待 iPhone 同步 | Waiting for iPhone | Watch empty state title |
 | 在 iPhone 打开 Quota | Open Quota on iPhone | Watch empty state subtitle |
 | 今日 Token | Today's Tokens | Watch token row when current |
-| 上次 Token | Last Tokens | Watch token row from earlier day |
+| 上次 Token | Last Day's Tokens | Watch token row from earlier day |
 | 请求 | Requests | Watch secondary metrics row |
 | 缓存命中 | Cache Hit | Watch secondary metrics row |

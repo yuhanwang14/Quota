@@ -4,13 +4,13 @@ import QuotaDesign
 import SwiftUI
 
 struct DetailPageScaffold<HeaderAccessory: View, Content: View>: View {
-    let title: String
+    let title: LocalizedStringResource
     let subtitle: String?
     @ViewBuilder let headerAccessory: HeaderAccessory
     @ViewBuilder let content: Content
 
     init(
-        title: String,
+        title: LocalizedStringResource,
         subtitle: String? = nil,
         @ViewBuilder headerAccessory: () -> HeaderAccessory = { EmptyView() },
         @ViewBuilder content: () -> Content
@@ -29,7 +29,7 @@ struct DetailPageScaffold<HeaderAccessory: View, Content: View>: View {
                         Text(title)
                             .font(.system(size: 22, weight: .bold))
                         if let subtitle, !subtitle.isEmpty {
-                            Text(subtitle)
+                            Text(verbatim: subtitle)
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                         }
@@ -81,7 +81,7 @@ struct DetailStatCard: View {
                     .minimumScaleFactor(0.75)
 
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
+                    Text(verbatim: subtitle)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -100,8 +100,10 @@ struct DetailNoticeBanner: View {
     let systemImage: String
     let tint: Color
     let reduceTransparency: Bool
-    var actionTitle: String? = nil
+    var actionTitle: LocalizedStringResource? = nil
     var action: (() -> Void)? = nil
+
+    @Environment(\.locale) private var locale
 
     var body: some View {
         HStack(spacing: 8) {
@@ -109,7 +111,7 @@ struct DetailNoticeBanner: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(tint)
 
-            Text(message)
+            Text(verbatim: QuotaL10n.localizeSanitized(message, locale: locale))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -117,8 +119,10 @@ struct DetailNoticeBanner: View {
             Spacer(minLength: 8)
 
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .controlSize(.small)
+                Button(action: action) {
+                    Text(actionTitle)
+                }
+                .controlSize(.small)
             }
         }
         .padding(.horizontal, 12)
@@ -141,26 +145,30 @@ struct DetailSourcePlaceholder: View {
     let reduceTransparency: Bool
     let onRetry: () -> Void
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
         DetailCard(reduceTransparency: reduceTransparency) {
             HStack(spacing: 10) {
                 if isRefreshing {
                     ProgressView()
                         .controlSize(.small)
-                    Text("正在读取数据…")
+                    Text("detail.common.loading_data", tableName: "Detail", bundle: .module)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 } else if let error {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text(error.localizedShortDescription)
+                    Text(verbatim: error.displayShortDescription(locale: locale))
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("重试", action: onRetry)
-                        .controlSize(.small)
+                    Button(action: onRetry) {
+                        Text("detail.common.retry", tableName: "Detail", bundle: .module)
+                    }
+                    .controlSize(.small)
                 } else {
-                    Text(emptyMessage)
+                    Text(verbatim: emptyMessage)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
@@ -170,22 +178,6 @@ struct DetailSourcePlaceholder: View {
 }
 
 enum DetailFormatting {
-    static let utcMonthDayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "M/d"
-        return formatter
-    }()
-
-    static let utcYearMonthFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yy/MM"
-        return formatter
-    }()
-
     static let utcFullDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
@@ -194,26 +186,55 @@ enum DetailFormatting {
         return formatter
     }()
 
-    static let localDateTimeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = .current
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return formatter
-    }()
+    static func formatUTCYearMonth(_ date: Date, locale: Locale) -> String {
+        var style = Date.FormatStyle.dateTime.year(.twoDigits).month(.abbreviated)
+        style.calendar = Calendar(identifier: .gregorian)
+        style.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        style.locale = locale
+        return date.formatted(style)
+    }
+
+    static func formatLocalDateTime(_ date: Date, locale: Locale) -> String {
+        var style = Date.FormatStyle.dateTime.year().month(.twoDigits).day(.twoDigits).hour(.twoDigits(amPM: .omitted)).minute().second()
+        style.calendar = Calendar(identifier: .gregorian)
+        style.timeZone = .current
+        style.locale = locale
+        return date.formatted(style)
+    }
+
+    static func formatShortFullDate(_ date: Date, locale: Locale) -> String {
+        var style = Date.FormatStyle.dateTime.year().month(.abbreviated).day()
+        style.calendar = Calendar(identifier: .gregorian)
+        style.timeZone = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current
+        style.locale = locale
+        return date.formatted(style)
+    }
+
+    static func formatSpanDate(_ ymd: String, isUTC: Bool, locale: Locale) -> String {
+        guard let date = DateParsingHelper.parseYMD(ymd) else { return ymd }
+        var style = Date.FormatStyle.dateTime.year().month(.abbreviated).day()
+        style.calendar = Calendar(identifier: .gregorian)
+        style.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        style.locale = locale
+        return date.formatted(style)
+    }
 
     static func parseYearMonthUTC(_ ym: String) -> Date? {
         DateParsingHelper.parseYMD("\(ym)-01")
     }
 
-    static func formatSpanBadge(_ span: DateSpan?, isUTC: Bool) -> String {
-        guard let span else { return "暂无日期" }
+    static func formatSpanBadge(_ span: DateSpan?, isUTC: Bool, locale: Locale) -> String {
+        guard let span else {
+            return QuotaL10n.string("detail.common.no_dates", table: "Detail", locale: locale)
+        }
         let today = isUTC
             ? utcFullDateFormatter.string(from: Date())
             : DateParsingHelper.localFullDateString(from: Date())
+        let startText = formatSpanDate(span.start, isUTC: isUTC, locale: locale)
         if span.end == today {
-            return "\(span.start) 至今"
+            return QuotaL10n.format("detail.common.span_to_present", table: "Detail", locale: locale, startText)
         }
-        return "\(span.start) – \(span.end)"
+        let endText = formatSpanDate(span.end, isUTC: isUTC, locale: locale)
+        return QuotaL10n.format("detail.common.span_range", table: "Detail", locale: locale, startText, endText)
     }
 }

@@ -68,17 +68,17 @@ struct QuotaTabView: View {
            let fetchedAt = ocxState.fetchedAt,
            ocxState.value != nil,
            ocxState.isPastStaleLimit(now: now) {
-            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
+            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now, locale: store.locale)
             SourceInlineBanner(
-                message: "ocx \(err.shortDescription(locale: store.locale)) · \(age)",
+                message: QuotaL10n.format("quota.banner.source_error_age", locale: store.locale, "ocx", err.displayShortDescription(locale: store.locale), age),
                 isWarning: true,
                 reduceTransparency: store.reduceTransparency,
                 onRetry: { store.retrySource(.ocxAccounts) }
             )
         } else if case .stale = ocxState.freshness(now: now), let fetchedAt = ocxState.fetchedAt {
-            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
+            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now, locale: store.locale)
             SourceInlineBanner(
-                message: "ocx \(age)",
+                message: QuotaL10n.format("quota.banner.source_age", locale: store.locale, "ocx", age),
                 isWarning: false,
                 reduceTransparency: store.reduceTransparency,
                 onRetry: { store.retrySource(.ocxAccounts) }
@@ -89,17 +89,17 @@ struct QuotaTabView: View {
            let fetchedAt = agyState.fetchedAt,
            agyState.value != nil,
            agyState.isPastStaleLimit(now: now) {
-            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
+            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now, locale: store.locale)
             SourceInlineBanner(
-                message: "Antigravity \(agyStateError.shortDescription(locale: store.locale)) · \(age)",
+                message: QuotaL10n.format("quota.banner.source_error_age", locale: store.locale, "Antigravity", agyStateError.displayShortDescription(locale: store.locale), age),
                 isWarning: true,
                 reduceTransparency: store.reduceTransparency,
                 onRetry: { store.retrySource(.agyAccounts) }
             )
         } else if case .stale = agyState.freshness(now: now), let fetchedAt = agyState.fetchedAt {
-            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
+            let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now, locale: store.locale)
             SourceInlineBanner(
-                message: "Antigravity \(age)",
+                message: QuotaL10n.format("quota.banner.source_age", locale: store.locale, "Antigravity", age),
                 isWarning: false,
                 reduceTransparency: store.reduceTransparency,
                 onRetry: { store.retrySource(.agyAccounts) }
@@ -111,9 +111,15 @@ struct QuotaTabView: View {
                let fetchedAt = entry.value.fetchedAt,
                entry.value.value != nil,
                entry.value.isPastStaleLimit(now: now) {
-                let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
+                let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now, locale: store.locale)
                 SourceInlineBanner(
-                    message: "\(AgyExtraAccount.label(forName: entry.key)) \(error.shortDescription(locale: store.locale)) · \(age)",
+                    message: QuotaL10n.format(
+                        "quota.banner.source_error_age",
+                        locale: store.locale,
+                        AgyExtraAccount.label(forName: entry.key),
+                        error.displayShortDescription(locale: store.locale),
+                        age
+                    ),
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.agyAccounts) }
@@ -134,13 +140,15 @@ struct QuotaTabView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "tray")
                             .foregroundStyle(.secondary)
-                        Text("暂无可用的额度数据源")
+                        Text("quota.empty.no_sources", bundle: .module)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
 
-                    Button("打开设置") {
+                    Button {
                         store.openDetailWindow(selecting: .settings)
+                    } label: {
+                        Text("quota.empty.open_settings", bundle: .module)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
@@ -148,45 +156,49 @@ struct QuotaTabView: View {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在读取额度数据…")
+                        Text("quota.empty.loading", bundle: .module)
                             .font(.system(size: 13, weight: .medium))
                     }
                 } else {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
-                        Text("暂无可用额度数据")
+                        Text("quota.empty.no_data", bundle: .module)
                             .font(.system(size: 13, weight: .medium))
                     }
 
                     if store.snapshot.sourceAvailability.isQuotaActive(.ocx), let ocxErr = ocxState.lastError {
-                        Text("ocx：\(ocxErr.shortDescription(locale: store.locale))")
+                        Text(verbatim: QuotaL10n.format("quota.empty.source_error", locale: store.locale, "ocx", ocxErr.displayShortDescription(locale: store.locale)))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
                     if store.snapshot.sourceAvailability.isQuotaActive(.agy), let agyErr = agyState.lastError {
-                        Text("Antigravity：\(agyErr.shortDescription(locale: store.locale))")
+                        Text(verbatim: QuotaL10n.format("quota.empty.source_error", locale: store.locale, "Antigravity", agyErr.displayShortDescription(locale: store.locale)))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
                     ForEach(sortedAgyExtraAccounts, id: \.key) { entry in
                         if let error = entry.value.lastError {
-                            Text("\(AgyExtraAccount.label(forName: entry.key))：\(error.shortDescription(locale: store.locale))")
+                            Text(verbatim: QuotaL10n.format("quota.empty.source_error", locale: store.locale, AgyExtraAccount.label(forName: entry.key), error.displayShortDescription(locale: store.locale)))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
                     }
 
                     HStack(spacing: 8) {
-                        Button("重试") {
+                        Button {
                             store.refreshNow(deepProbe: false)
+                        } label: {
+                            Text("common.retry", bundle: .module)
                         }
                         .buttonStyle(.glass)
                         .controlSize(.small)
 
                         if isBinaryMissing(ocxState.lastError) || isBinaryMissing(agyState.lastError) {
-                            Button("设置路径…") {
+                            Button {
                                 store.openDetailWindow(selecting: .settings)
+                            } label: {
+                                Text("quota.empty.set_path", bundle: .module)
                             }
                             .buttonStyle(.glass)
                             .controlSize(.small)
@@ -233,7 +245,7 @@ struct QuotaTabView: View {
                 HStack(spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text("今日")
+                            Text("quota.today.title", bundle: .module)
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.secondary)
 
@@ -241,27 +253,33 @@ struct QuotaTabView: View {
                                 let reqText = MetricFormatters.formatTokens(Int64(report.summary.requests))
                                 let tokText = MetricFormatters.formatTokens(report.summary.totalTokens)
                                 let costText = CostDisplayHelper.panelSummaryCostText(report.summary)
-                                Text("\(tokText) Token")
+                                Text(QuotaL10n.resource("quota.today.tokens", defaultValue: "\(tokText) Tokens"))
                                     .font(QuotaStyle.number(.headline))
+                                    .minimumScaleFactor(0.85)
                                 Spacer(minLength: 0)
-                                Text("\(reqText) 次 · \(costText)")
+                                Text(verbatim: QuotaL10n.format("quota.today.requests_cost", locale: store.locale, reqText, costText))
                                     .font(.subheadline.monospacedDigit())
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                                     .truncationMode(.tail)
                             } else if isComputing || ocxState.isRefreshing || agyState.isRefreshing {
-                                Text("正在读取今日用量…")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                            } else if let err = ocxState.lastError {
-                                Text("今日用量暂不可用（\(err.shortDescription(locale: store.locale))）")
+                                Text("quota.today.loading", bundle: .module)
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
-                            } else {
-                                Text("暂无今日用量")
+                                    .minimumScaleFactor(0.85)
+                            } else if let err = ocxState.lastError {
+                                Text(verbatim: QuotaL10n.format("quota.today.unavailable", locale: store.locale, err.displayShortDescription(locale: store.locale)))
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            } else {
+                                Text("quota.today.empty", bundle: .module)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
                         }
 
@@ -270,7 +288,7 @@ struct QuotaTabView: View {
                                 Image(systemName: secondaryStatus.icon)
                                     .font(.system(size: 9))
                                     .foregroundStyle(secondaryStatus.isWarning ? Color.orange : Color.secondary)
-                                Text(secondaryStatus.text)
+                                Text(verbatim: secondaryStatus.text)
                                     .font(.system(size: 10))
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
@@ -296,9 +314,9 @@ struct QuotaTabView: View {
             store.ensurePanelOverviewCurrent(for: .today, now: now)
         }
         .hoverCard(todaySummaryTooltip(report: activeReport, ocxState: ocxState, agyState: agyState, now: now))
-        .accessibilityLabel("今日用量摘要")
+        .accessibilityLabel(Text("quota.today.a11y.label", bundle: .module))
         .accessibilityValue(accessibilitySummary)
-        .accessibilityHint("点击查看用量详情")
+        .accessibilityHint(Text("quota.today.a11y.hint", bundle: .module))
     }
 
     private struct TodaySecondaryStatus {
@@ -328,31 +346,31 @@ struct QuotaTabView: View {
                 isWarning = true
                 icon = "exclamationmark.triangle.fill"
                 if !cal.isDate(fetchedAt, inSameDayAs: now) {
-                    parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt))")
+                    parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt, locale: store.locale))")
                 } else {
-                    parts.append("ocx \(err.shortDescription(locale: store.locale))")
+                    parts.append("ocx \(err.displayShortDescription(locale: store.locale))")
                 }
             } else if case .stale = ocxState.freshness(now: now), let fetchedAt = ocxState.fetchedAt {
                 if !cal.isDate(fetchedAt, inSameDayAs: now) {
-                    parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt))")
+                    parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt, locale: store.locale))")
                 } else {
-                    parts.append("ocx \(MetricFormatters.formatRelativeAge(since: fetchedAt, now: now))")
+                    parts.append("ocx \(MetricFormatters.formatRelativeAge(since: fetchedAt, now: now, locale: store.locale))")
                 }
             } else if ocxState.fetchedAt == nil {
-                parts.append("ocx 已过期")
+                parts.append(QuotaL10n.string("quota.today.status.ocx_expired", locale: store.locale))
             }
         } else if store.isSourceVisible(.ocx), let err = ocxState.lastError {
             isWarning = true
             icon = "exclamationmark.triangle.fill"
-            parts.append("ocx \(err.shortDescription(locale: store.locale))")
+            parts.append("ocx \(err.displayShortDescription(locale: store.locale))")
         } else if store.isSourceVisible(.ocx), let fetchedAt = ocxState.fetchedAt, ocxState.value != nil, !cal.isDate(fetchedAt, inSameDayAs: now) {
-            parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt))")
+            parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt, locale: store.locale))")
         }
 
         if store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
             isWarning = true
             icon = "exclamationmark.triangle.fill"
-            parts.append("agy \(agyErr.shortDescription(locale: store.locale))")
+            parts.append("agy \(agyErr.displayShortDescription(locale: store.locale))")
         }
         guard !parts.isEmpty else { return nil }
         return TodaySecondaryStatus(icon: icon, isWarning: isWarning, text: parts.joined(separator: " · "))
@@ -364,16 +382,30 @@ struct QuotaTabView: View {
         agyState: SourceFetchState<AgyTokenHistorySummary>,
         now: Date
     ) -> String {
+        let locale = store.locale
         guard let report else {
             if let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
-                return "ocx 仅含 \(DateParsingHelper.formatMonthDay(fetchedAt)) 数据，今日暂无记录\n点击查看用量详情"
+                return QuotaL10n.format(
+                    "quota.today.tooltip.no_record_with_date",
+                    locale: locale,
+                    DateParsingHelper.formatMonthDay(fetchedAt, locale: locale)
+                )
             }
-            return "点击查看用量详情"
+            return QuotaL10n.string("quota.today.a11y.hint", locale: locale)
         }
         let costText = CostDisplayHelper.panelSummaryCostText(report.summary)
+        let reqTotalKey = report.summary.requests == 1
+            ? "quota.today.tooltip.total.one"
+            : "quota.today.tooltip.total.other"
         var lines: [String] = [
-            "今日总计：\(MetricFormatters.formatTokensExact(Int64(report.summary.requests))) 次 · \(MetricFormatters.formatTokensExact(report.summary.totalTokens))（\(MetricFormatters.formatTokensEnglish(report.summary.totalTokens))）",
-            "API 估算 \(costText) · 订阅非实付"
+            QuotaL10n.format(
+                reqTotalKey,
+                locale: locale,
+                MetricFormatters.formatTokensExact(Int64(report.summary.requests)),
+                MetricFormatters.formatTokensExact(report.summary.totalTokens),
+                MetricFormatters.formatTokensEnglish(report.summary.totalTokens)
+            ),
+            QuotaL10n.format("quota.today.tooltip.api_estimate", locale: locale, costText)
         ]
         let hasOcx = report.participatingSources.contains(.ocx)
         let hasAgy = report.participatingSources.contains(.agy)
@@ -388,34 +420,41 @@ struct QuotaTabView: View {
             if hasAgy {
                 costParts.append("agy \(MetricFormatters.formatCostUsd(report.summary.agyEstimatedCostUsd))")
             }
-            lines.append("分项：\(costParts.joined(separator: " · "))")
+            lines.append(QuotaL10n.format("quota.today.tooltip.breakdown", locale: locale, costParts.joined(separator: " · ")))
         }
         if report.summary.supplementedCostUsd > 0 {
-            lines.append("含价目表补算：\(MetricFormatters.formatCostUsd(report.summary.supplementedCostUsd))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.includes_price_list_estimate", locale: locale, MetricFormatters.formatCostUsd(report.summary.supplementedCostUsd)))
         }
         if let actual = report.summary.actualSpendUsd, actual >= 0 {
-            lines.append("其中实付（DeepSeek）：\(MetricFormatters.formatCostUsd(actual))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.including_actual_deepseek", locale: locale, MetricFormatters.formatCostUsd(actual)))
         }
         if report.summary.unpricedTokens > 0 {
-            lines.append("未定价 token：\(MetricFormatters.formatTokensTooltip(report.summary.unpricedTokens))")
+            lines.append(QuotaL10n.format("usage.cost_tooltip.unpriced_tokens", locale: locale, MetricFormatters.formatTokensTooltip(report.summary.unpricedTokens)))
         }
         if store.isSourceVisible(.ocx), report.participatingSources.contains(.ocx), ocxState.value != nil {
             if report.hasLowCoverage {
-                lines.append("ocx 覆盖率 \(MetricFormatters.formatPercent(report.summary.coverageRatio))，\(report.coverageBreakdown.unreportedRequests) 次未上报")
+                let unreported = report.coverageBreakdown.unreportedRequests
+                let key = unreported == 1
+                    ? "quota.today.tooltip.ocx_coverage.one"
+                    : "quota.today.tooltip.ocx_coverage.other"
+                lines.append(QuotaL10n.format(key, locale: locale, MetricFormatters.formatPercent(report.summary.coverageRatio), Int64(unreported)))
             }
             if let fetchedAt = ocxState.fetchedAt {
-                lines.append("ocx 更新于 \(DateParsingHelper.formatShortDate(fetchedAt))")
+                lines.append(QuotaL10n.format("quota.today.tooltip.ocx_updated", locale: locale, DateParsingHelper.formatShortDate(fetchedAt, locale: locale)))
             }
         } else if store.isSourceVisible(.ocx), let err = ocxState.lastError {
-            lines.append("ocx 今日读取失败：\(err.shortDescription(locale: store.locale))")
+            lines.append(QuotaL10n.format("quota.today.tooltip.ocx_read_failed", locale: locale, err.displayShortDescription(locale: locale)))
         } else if store.isSourceVisible(.ocx), let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
-            lines.append("ocx 缓存来自 \(DateParsingHelper.formatShortDate(fetchedAt))，未计入今日")
+            lines.append(QuotaL10n.format("quota.today.tooltip.ocx_cached_other_day", locale: locale, DateParsingHelper.formatShortDate(fetchedAt, locale: locale)))
         }
         if store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
-            lines.append("agy 扫描异常：\(agyErr.shortDescription(locale: store.locale))")
+            lines.append(QuotaL10n.format("quota.today.tooltip.agy_scan_issue", locale: locale, agyErr.displayShortDescription(locale: locale)))
         }
         if let agyVal = agyState.value, agyVal.skippedStepRows > 0 {
-            lines.append("agy 已跳过损坏记录 \(agyVal.skippedStepRows) 条")
+            let key = agyVal.skippedStepRows == 1
+                ? "quota.today.tooltip.agy_skipped_rows.one"
+                : "quota.today.tooltip.agy_skipped_rows.other"
+            lines.append(QuotaL10n.format(key, locale: locale, Int64(agyVal.skippedStepRows)))
         }
         return lines.joined(separator: "\n")
     }
@@ -426,23 +465,27 @@ struct QuotaTabView: View {
         isComputing: Bool,
         secondaryLine: String?
     ) -> String {
+        let locale = store.locale
         if let report {
             let req = MetricFormatters.formatTokens(Int64(report.summary.requests))
             let tok = MetricFormatters.formatTokens(report.summary.totalTokens)
             let cost = CostDisplayHelper.panelSummaryCostText(report.summary)
-            var base = "\(req) 次，\(tok)，API 估算 \(cost)"
+            let baseKey = report.summary.requests == 1
+                ? "quota.today.a11y.summary.one"
+                : "quota.today.a11y.summary.other"
+            let base = QuotaL10n.format(baseKey, locale: locale, req, tok, cost)
             if let secondaryLine {
-                base += "，\(secondaryLine)"
+                return QuotaL10n.format("quota.today.a11y.summary_with_secondary", locale: locale, base, secondaryLine)
             }
             return base
         }
         if isComputing || ocxState.isRefreshing {
-            return "正在读取今日用量"
+            return QuotaL10n.string("quota.today.a11y.loading", locale: locale)
         }
         if let err = ocxState.lastError {
-            return "今日用量暂不可用（\(err.shortDescription(locale: store.locale))）"
+            return QuotaL10n.format("quota.today.unavailable", locale: locale, err.displayShortDescription(locale: locale))
         }
-        return "暂无今日用量"
+        return QuotaL10n.string("quota.today.empty", locale: locale)
     }
 
     @ViewBuilder
@@ -479,15 +522,16 @@ struct QuotaTabView: View {
         ocxState: SourceFetchState<[QuotaAccount]>,
         agyState: SourceFetchState<[QuotaAccount]>
     ) -> [QuotaSourceFailure] {
+        let groupTitle = group.displayTitle(locale: store.locale)
         guard group == .antigravity else {
             guard store.snapshot.sourceAvailability.isQuotaActive(.ocx) else { return [] }
-            return Self.failureWithoutAccounts(title: group.displayTitle, state: ocxState)
+            return Self.failureWithoutAccounts(title: groupTitle, state: ocxState)
         }
         guard store.snapshot.sourceAvailability.isQuotaActive(.agy) else { return [] }
         let extraAccountFailures = sortedAgyExtraAccounts.flatMap { entry in
             Self.failureWithoutAccounts(title: AgyExtraAccount.label(forName: entry.key), state: entry.value)
         }
-        return Self.failureWithoutAccounts(title: group.displayTitle, state: agyState) + extraAccountFailures
+        return Self.failureWithoutAccounts(title: groupTitle, state: agyState) + extraAccountFailures
     }
 
     private static func failureWithoutAccounts(title: String, state: SourceFetchState<[QuotaAccount]>) -> [QuotaSourceFailure] {
@@ -515,11 +559,11 @@ struct QuotaTabView: View {
                     if let logo = group.logo {
                         SourceLogoView(logo: logo, size: 16)
                     }
-                    Text(group.displayTitle)
+                    Text(verbatim: group.displayTitle(locale: store.locale))
                         .font(.system(size: 13, weight: .semibold))
 
                     if showDirectionIndicator {
-                        Text(store.preferences.displayDirection.displayTitle)
+                        Text(verbatim: store.preferences.displayDirection.displayTitle(locale: store.locale))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 5)
@@ -544,7 +588,7 @@ struct QuotaTabView: View {
                                         .fill(.orange)
                                         .frame(width: 5, height: 5)
                                 }
-                                Text("备用 \(backups.count)")
+                                Text(QuotaL10n.resource("quota.group.backup_count", defaultValue: "Backup \(Int64(backups.count))"))
                                     .font(.system(size: 11, weight: .medium))
                                 Image(systemName: isBackupExpanded ? "chevron.up" : "chevron.down")
                                     .font(.system(size: 9, weight: .semibold))
@@ -559,7 +603,7 @@ struct QuotaTabView: View {
 
                 ForEach(sourceFailures) { failure in
                     SourceInlineBanner(
-                        message: "\(failure.title) \(failure.error.shortDescription(locale: store.locale))",
+                        message: "\(failure.title) \(failure.error.displayShortDescription(locale: store.locale))",
                         isWarning: true,
                         reduceTransparency: store.reduceTransparency,
                         onRetry: {
@@ -575,7 +619,7 @@ struct QuotaTabView: View {
                     ) {
                         VStack(alignment: .leading, spacing: 8) {
                             if active.isEmpty && !backups.isEmpty && !isBackupExpanded {
-                                Text("暂无在用账号")
+                                Text("quota.group.no_active_accounts", bundle: .module)
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
@@ -607,7 +651,7 @@ struct QuotaTabView: View {
         if !accounts.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text(VisualProviderGroup.other.displayTitle)
+                    Text(verbatim: VisualProviderGroup.other.displayTitle(locale: store.locale))
                         .font(.system(size: 13, weight: .semibold))
 
                     Spacer()
@@ -618,8 +662,13 @@ struct QuotaTabView: View {
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text(store.isOtherGroupExpanded ? "收起" : "展开 \(accounts.count)")
-                                .font(.system(size: 11, weight: .medium))
+                            if store.isOtherGroupExpanded {
+                                Text("common.collapse", bundle: .module)
+                                    .font(.system(size: 11, weight: .medium))
+                            } else {
+                                Text(QuotaL10n.resource("quota.other.expand_count", defaultValue: "Show \(Int64(accounts.count))"))
+                                    .font(.system(size: 11, weight: .medium))
+                            }
                             Image(systemName: store.isOtherGroupExpanded ? "chevron.up" : "chevron.down")
                                 .font(.system(size: 9, weight: .semibold))
                         }
@@ -666,10 +715,10 @@ private struct StandardAccountRowView: View {
                     Image(systemName: "star.fill")
                         .font(.system(size: 10))
                         .foregroundStyle(.orange)
-                        .accessibilityLabel("已关注")
+                        .accessibilityLabel(Text("accessibility.starred", bundle: .module))
                 }
 
-                Text(account.displayName)
+                Text(verbatim: QuotaL10n.sanitizeDisplay(account.displayName, locale: store.locale))
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
 
@@ -683,16 +732,18 @@ private struct StandardAccountRowView: View {
                 }
 
                 if let disambig = account.localizedDisambiguator(locale: store.locale), !disambig.isEmpty {
-                    Text("· \(disambig)")
+                    Text(verbatim: "· \(QuotaL10n.localizeSanitized(disambig, locale: store.locale))")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
 
                 if let slotTag = account.localizedSlotTag(locale: store.locale), !slotTag.isEmpty {
-                    Text(slotTag)
+                    Text(verbatim: slotTag)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
+                        .fixedSize()
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(
@@ -704,18 +755,24 @@ private struct StandardAccountRowView: View {
                 Spacer(minLength: 4)
 
                 if account.needsReauth {
-                    statusTag("需重登", color: .red)
+                    statusTag(QuotaL10n.resource("quota.status.signed_out"), color: .red)
                 } else if account.isPaused {
-                    statusTag("已暂停", color: .orange)
+                    statusTag(QuotaL10n.resource("quota.status.paused"), color: .orange)
                 } else if account.health.isAbnormal {
-                    statusTag("异常", color: .orange)
+                    statusTag(QuotaL10n.resource("quota.status.issue"), color: .orange)
                 }
             }
 
             if account.primaryWindows.isEmpty {
-                Text(account.quotaUnavailable ? "暂无额度数据" : "—")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                if account.quotaUnavailable {
+                    Text("quota.account.no_quota", bundle: .module)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(verbatim: "—")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 ForEach(account.primaryWindows) { window in
                     QuotaWindowRowView(
@@ -745,10 +802,12 @@ private struct StandardAccountRowView: View {
         }
     }
 
-    private func statusTag(_ text: String, color: Color) -> some View {
-        Text(text)
+    private func statusTag(_ title: LocalizedStringResource, color: Color) -> some View {
+        Text(title)
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(Capsule(style: .continuous).fill(color.opacity(0.14)))
@@ -759,34 +818,35 @@ private struct StandardAccountRowView: View {
         direction: QuotaDisplayDirection,
         now: Date
     ) -> some View {
+        let locale = store.locale
         let valueText: String
         switch window.metric {
         case .utilization:
             valueText = MetricFormatters.formatPercent(window.metric.displayFraction(for: direction))
         case .balance(let displayAmount, _, _, _, _):
-            valueText = displayAmount
+            valueText = QuotaL10n.sanitizeDisplay(displayAmount, locale: locale)
         case .unlimited:
-            valueText = "无限"
+            valueText = QuotaL10n.string("quota.window.unlimited_short", locale: locale)
         case .disabled:
-            valueText = "已锁定"
+            valueText = QuotaL10n.string("quota.window.locked", locale: locale)
         case .unavailable:
             valueText = "—"
         }
 
-        let windowLabel = window.localizedLabel(locale: store.locale)
+        let windowLabel = window.localizedLabel(locale: locale)
         var tooltipLines: [String] = ["\(windowLabel) \(valueText)"]
         if let share = window.weeklyAllowanceFraction {
-            tooltipLines.append("占周额度 \(MetricFormatters.formatPercent(share))")
+            tooltipLines.append(QuotaL10n.format("quota.window.weekly_share", locale: locale, MetricFormatters.formatPercent(share)))
         }
         if let resetAt = window.resetAt {
-            tooltipLines.append("重置：\(MetricFormatters.formatCountdown(until: resetAt, now: now))")
+            tooltipLines.append(QuotaL10n.format("quota.window.resets", locale: locale, MetricFormatters.formatCountdown(until: resetAt, now: now, locale: locale)))
         }
 
         return HStack(spacing: 4) {
-            Text(windowLabel)
+            Text(verbatim: windowLabel)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text(valueText)
+            Text(verbatim: valueText)
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()
         }
@@ -883,7 +943,8 @@ private struct CompactOtherAccountRowView: View {
                         )
                     }
                     if let upstream = account.upstreamUpdatedAt {
-                        Text("上游缓存于 \(MetricFormatters.formatRelativeAge(since: upstream, now: now))")
+                        let age = MetricFormatters.formatRelativeAge(since: upstream, now: now, locale: store.locale)
+                        Text(QuotaL10n.resource("quota.other.upstream_cached", defaultValue: "Upstream cached \(age)"))
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                     }
@@ -898,8 +959,8 @@ private struct CompactOtherAccountRowView: View {
     }
 
     private func resolvedOtherTitle(for account: QuotaAccount) -> String {
-        let vendor = TextSanitizer.sanitize(account.provider.vendorDisplayName)
-        let safeDisplay = TextSanitizer.sanitize(account.displayName)
+        let vendor = QuotaL10n.sanitizeDisplay(account.provider.vendorDisplayName(locale: store.locale), locale: store.locale)
+        let safeDisplay = QuotaL10n.sanitizeDisplay(account.displayName, locale: store.locale)
         if safeDisplay.localizedCaseInsensitiveContains(vendor) {
             return safeDisplay
         }
@@ -910,45 +971,50 @@ private struct CompactOtherAccountRowView: View {
     }
 
     private func otherRowTooltip(planLine: String?, now: Date) -> String {
+        let locale = store.locale
         var lines: [String] = []
-        let safeDisplay = TextSanitizer.sanitize(account.displayName)
+        let safeDisplay = QuotaL10n.sanitizeDisplay(account.displayName, locale: locale)
         if safeDisplay != resolvedOtherTitle(for: account) {
-            lines.append("\(TextSanitizer.sanitize(account.provider.vendorDisplayName))（\(safeDisplay)）")
+            let vendor = QuotaL10n.sanitizeDisplay(account.provider.vendorDisplayName(locale: locale), locale: locale)
+            lines.append("\(vendor) (\(safeDisplay))")
         }
         if let planLine {
             lines.append(planLine)
         }
         if let upstream = account.upstreamUpdatedAt {
-            lines.append("上游更新：\(MetricFormatters.formatRelativeAge(since: upstream, now: now))")
+            let age = MetricFormatters.formatRelativeAge(since: upstream, now: now, locale: locale)
+            lines.append(QuotaL10n.format("quota.window.upstream_updated", locale: locale, age))
         }
         return lines.joined(separator: "\n")
     }
 
     @ViewBuilder
     private func compactSummaryContent(direction: QuotaDisplayDirection) -> some View {
+        let locale = store.locale
         if let first = account.primaryWindows.first {
             switch first.metric {
             case .balance(let displayAmount, _, _, _, _):
-                Text("余额 \(displayAmount)")
+                let cleanAmount = QuotaL10n.sanitizeDisplay(displayAmount, locale: locale)
+                Text(QuotaL10n.resource("quota.window.balance", defaultValue: "Balance \(cleanAmount)"))
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             case .unlimited:
-                Text("无限额度")
+                Text("quota.window.unlimited", bundle: .module)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             case .disabled:
-                Text("已锁定")
+                Text("quota.window.locked", bundle: .module)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
             case .unavailable:
-                Text("暂无数据")
+                Text("quota.window.unavailable", bundle: .module)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             case .utilization:
                 if account.primaryWindows.count == 1 {
                     HStack(spacing: 6) {
-                        Text(first.localizedLabel(locale: store.locale))
+                        Text(verbatim: first.localizedLabel(locale: locale))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                         QuotaProgressBar(
@@ -966,12 +1032,12 @@ private struct CompactOtherAccountRowView: View {
                             differentiateWithoutColor: store.differentiateWithoutColor
                         )
 
-                        Text(MetricFormatters.formatPercent(first.metric.displayFraction(for: direction)))
+                        Text(verbatim: MetricFormatters.formatPercent(first.metric.displayFraction(for: direction)))
                             .font(.system(size: 12, weight: .medium))
                             .monospacedDigit()
 
                         if let resetAt = first.resetAt {
-                            Text(MetricFormatters.formatCountdown(until: resetAt, now: now))
+                            Text(verbatim: MetricFormatters.formatCountdown(until: resetAt, now: now, locale: locale))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -981,16 +1047,16 @@ private struct CompactOtherAccountRowView: View {
                     HStack(spacing: 4) {
                         let summary = account.primaryWindows.prefix(2).map { window in
                             let pct = MetricFormatters.formatPercent(window.metric.displayFraction(for: direction))
-                            return "\(window.localizedLabel(locale: store.locale)) \(pct)"
+                            return "\(window.localizedLabel(locale: locale)) \(pct)"
                         }.joined(separator: " · ")
 
-                        Text(summary)
+                        Text(verbatim: summary)
                             .font(.system(size: 12, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
 
                         if let nearestReset = account.primaryWindows.compactMap(\.resetAt).min() {
-                            Text(MetricFormatters.formatCountdown(until: nearestReset, now: now))
+                            Text(verbatim: MetricFormatters.formatCountdown(until: nearestReset, now: now, locale: locale))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.tertiary)
                                 .monospacedDigit()
@@ -999,7 +1065,7 @@ private struct CompactOtherAccountRowView: View {
                 }
             }
         } else {
-            Text("—")
+            Text(verbatim: "—")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
@@ -1019,21 +1085,28 @@ private struct QuotaWindowRowView: View {
 
     var body: some View {
         let windowLabel = window.localizedLabel(locale: locale)
-        let isShortLabel = windowLabel.count <= 3
+        let isShortLabel = window.kind == .fiveHour
+            || window.kind == .weekly
+            || window.kind == .monthly
+            || windowLabel.count <= 3
+        let isChinese = AppLocalization.resolvedLanguageCode(for: locale) == "zh-Hans"
+        let shortLabelWidth: CGFloat = isChinese ? 22 : 38
 
         Group {
             if isShortLabel {
                 HStack(spacing: PanelMetrics.labelBarSpacing) {
-                    Text(windowLabel)
+                    Text(verbatim: windowLabel)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .frame(width: 22, alignment: .leading)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: shortLabelWidth, alignment: .leading)
 
                     metricContent
                 }
             } else {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(windowLabel)
+                    Text(verbatim: windowLabel)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
 
@@ -1065,19 +1138,21 @@ private struct QuotaWindowRowView: View {
                 differentiateWithoutColor: differentiateWithoutColor
             )
 
-            Text(MetricFormatters.formatPercent(window.metric.displayFraction(for: direction)))
+            Text(verbatim: MetricFormatters.formatPercent(window.metric.displayFraction(for: direction)))
                 .font(.system(size: 13, weight: .medium))
                 .monospacedDigit()
                 .frame(minWidth: 36, alignment: .trailing)
 
-            Text(MetricFormatters.formatCountdown(until: window.resetAt, now: now))
+            Text(verbatim: MetricFormatters.formatCountdown(until: window.resetAt, now: now, locale: locale))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(minWidth: 44, alignment: .trailing)
 
         case .disabled:
-            Text("已锁定")
+            Text("quota.window.locked", bundle: .module)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8)
@@ -1087,28 +1162,29 @@ private struct QuotaWindowRowView: View {
             Spacer()
 
             if let resetAt = window.resetAt {
-                Text(MetricFormatters.formatCountdown(until: resetAt, now: now))
+                Text(verbatim: MetricFormatters.formatCountdown(until: resetAt, now: now, locale: locale))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
 
         case .balance(let displayAmount, _, _, _, _):
+            let cleanAmount = QuotaL10n.sanitizeDisplay(displayAmount, locale: locale)
             Spacer()
-            Text("余额 \(displayAmount)")
+            Text(QuotaL10n.resource("quota.window.balance", defaultValue: "Balance \(cleanAmount)"))
                 .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
 
         case .unlimited:
             Spacer()
-            Text("无限额度")
+            Text("quota.window.unlimited", bundle: .module)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
 
         case .unavailable:
             Spacer()
-            Text("暂无数据")
+            Text("quota.window.unavailable", bundle: .module)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }
@@ -1125,33 +1201,34 @@ private struct QuotaWindowRowView: View {
                 case .remaining:
                     let remPct = MetricFormatters.formatPercent(window.metric.remainingFraction)
                     if rawUsed > 1.0 {
-                        lines.append("\(windowLabel) · 剩余 \(remPct)（原始已用 \(rawPct)）")
+                        lines.append(QuotaL10n.format("quota.window.tooltip.remaining_raw", locale: locale, windowLabel, remPct, rawPct))
                     } else {
-                        lines.append("\(windowLabel) · 剩余 \(remPct)")
+                        lines.append(QuotaL10n.format("quota.window.tooltip.remaining", locale: locale, windowLabel, remPct))
                     }
                 case .used:
                     if rawUsed > 1.0 {
-                        lines.append("\(windowLabel) · 已用 \(rawPct)（已超额）")
+                        lines.append(QuotaL10n.format("quota.window.tooltip.used_over", locale: locale, windowLabel, rawPct))
                     } else {
-                        lines.append("\(windowLabel) · 已用 \(rawPct)")
+                        lines.append(QuotaL10n.format("quota.window.tooltip.used", locale: locale, windowLabel, rawPct))
                     }
                 }
             }
         case .disabled:
-            lines.append("此窗口已锁定")
+            lines.append(QuotaL10n.string("quota.window.tooltip.disabled", locale: locale))
             if account.source == .agy,
                window.kind == .fiveHour,
                let weekly = (account.primaryWindows + account.secondaryWindows).first(where: { $0.kind == .weekly }),
                let weeklyRemaining = weekly.metric.remainingFraction,
                weeklyRemaining <= PanelMetrics.thresholdEpsilon {
-                lines.append("周额度已用完")
+                lines.append(QuotaL10n.string("quota.window.tooltip.weekly_exhausted", locale: locale))
             }
         case .balance(let displayAmount, _, _, _, _):
-            lines.append("当前余额 \(TextSanitizer.sanitize(displayAmount))")
+            let cleanAmount = QuotaL10n.sanitizeDisplay(displayAmount, locale: locale)
+            lines.append(QuotaL10n.format("quota.window.tooltip.balance", locale: locale, cleanAmount))
         case .unlimited(let label):
-            lines.append(TextSanitizer.sanitize(label))
+            lines.append(QuotaL10n.sanitizeDisplay(label, locale: locale))
         case .unavailable:
-            lines.append("暂无可用读数")
+            lines.append(QuotaL10n.string("quota.window.tooltip.unavailable", locale: locale))
         }
 
         if let planLine {
@@ -1162,19 +1239,20 @@ private struct QuotaWindowRowView: View {
             switch direction {
             case .remaining:
                 let remThreshold = MetricFormatters.formatPercent(1.0 - threshold)
-                lines.append("自动切号阈值：剩余 \(remThreshold)")
+                lines.append(QuotaL10n.format("quota.window.tooltip.autoswitch_remaining", locale: locale, remThreshold))
             case .used:
                 let usedThreshold = MetricFormatters.formatPercent(threshold)
-                lines.append("自动切号阈值：已用 \(usedThreshold)")
+                lines.append(QuotaL10n.format("quota.window.tooltip.autoswitch_used", locale: locale, usedThreshold))
             }
         }
 
         if let resetAt = window.resetAt {
-            lines.append("重置时间：\(DateParsingHelper.formatShortDate(resetAt))")
+            lines.append(QuotaL10n.format("quota.window.tooltip.reset_at", locale: locale, DateParsingHelper.formatShortDate(resetAt, locale: locale)))
         }
 
         if let upstream = account.upstreamUpdatedAt {
-            lines.append("上游更新：\(MetricFormatters.formatRelativeAge(since: upstream, now: now))")
+            let age = MetricFormatters.formatRelativeAge(since: upstream, now: now, locale: locale)
+            lines.append(QuotaL10n.format("quota.window.upstream_updated", locale: locale, age))
         }
 
         return lines.joined(separator: "\n")
@@ -1188,12 +1266,16 @@ private struct AccountContextMenuContent: View {
     var body: some View {
         if !account.isBalanceOrUnlimitedOnly {
             if store.isPinned(account) {
-                Button("移出菜单栏关注") {
+                Button {
                     store.togglePin(accountID: account.id)
+                } label: {
+                    Text("quota.context.remove_from_menu_bar", bundle: .module)
                 }
             } else {
-                Button("加入菜单栏关注") {
+                Button {
                     store.togglePin(accountID: account.id)
+                } label: {
+                    Text("quota.context.add_to_menu_bar", bundle: .module)
                 }
             }
         }

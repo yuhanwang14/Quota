@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DetailOverviewView: View {
     let store: AppStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let range = store.detailOverviewRange
@@ -14,7 +15,7 @@ struct DetailOverviewView: View {
 
         UsageReportTemplateView(
             store: store,
-            title: "总览",
+            title: QuotaL10n.resource("sidebar.overview"),
             sourceFilter: sourceFilter,
             allowsSourceSelection: true,
             range: Binding(
@@ -22,7 +23,7 @@ struct DetailOverviewView: View {
                 set: { store.selectDetailOverviewRange($0) }
             ),
             showAllBreakdownTabs: true,
-            refreshHelp: "刷新全部历史",
+            refreshHelp: QuotaL10n.string("detail.overview.refresh_help", table: "Detail", locale: locale),
             onRefresh: {
                 store.refreshAllHistorySources()
             }
@@ -51,19 +52,22 @@ struct DetailOverviewView: View {
     ) -> some View {
         if sourceFilter.includesOcx, store.isSourceVisible(.ocx), let err = ocxState.lastError {
             DetailNoticeBanner(
-                message: ocxState.value != nil
-                    ? "ocx 读取失败（\(err.shortDescription(locale: store.locale))），当前显示缓存"
-                    : "ocx 读取失败（\(err.shortDescription(locale: store.locale))）",
+                message: QuotaL10n.format(
+                    ocxState.value != nil ? "detail.overview.notice.ocx_read_failed_cached" : "detail.overview.notice.ocx_read_failed",
+                    table: "Detail",
+                    locale: locale,
+                    err.displayShortDescription(locale: locale)
+                ),
                 systemImage: "exclamationmark.triangle.fill",
                 tint: .orange,
                 reduceTransparency: store.reduceTransparency,
-                actionTitle: "重试"
+                actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
             ) {
                 store.retrySource(.ocxUsage(range, .all))
             }
         } else if sourceFilter.includesOcx, store.isSourceVisible(.ocx), ocxState.isRefreshing, ocxState.value == nil {
             DetailNoticeBanner(
-                message: "正在读取 ocx \(range.displayTitle) 数据…",
+                message: QuotaL10n.format("detail.overview.notice.loading_ocx_range", table: "Detail", locale: locale, range.displayTitle(locale: locale)),
                 systemImage: "arrow.triangle.2.circlepath",
                 tint: .accentColor,
                 reduceTransparency: store.reduceTransparency
@@ -73,20 +77,25 @@ struct DetailOverviewView: View {
         if sourceFilter.includesCodex, store.isSourceVisible(.codex), let codexErr = codexState.lastError, codexErr != .fileMissing {
             let bannerMsg: String = {
                 if case .binaryNotFound(let tool) = codexErr, tool == "zstd" {
-                    return codexState.value != nil
-                        ? "Codex 原生未找到 zstd，部分压缩文件未解压"
-                        : "Codex 原生未找到 zstd，未计入总览"
+                    return QuotaL10n.string(
+                        codexState.value != nil ? "detail.overview.notice.codex_zstd_partial" : "detail.overview.notice.codex_zstd_excluded",
+                        table: "Detail",
+                        locale: locale
+                    )
                 }
-                return codexState.value != nil
-                    ? "Codex 原生部分读取（\(codexErr.shortDescription(locale: store.locale))）"
-                    : "Codex 原生读取失败（\(codexErr.shortDescription(locale: store.locale))）"
+                return QuotaL10n.format(
+                    codexState.value != nil ? "detail.overview.notice.codex_partial" : "detail.overview.notice.codex_failed",
+                    table: "Detail",
+                    locale: locale,
+                    codexErr.displayShortDescription(locale: locale)
+                )
             }()
             DetailNoticeBanner(
                 message: bannerMsg,
                 systemImage: "exclamationmark.triangle.fill",
                 tint: .orange,
                 reduceTransparency: store.reduceTransparency,
-                actionTitle: "重试"
+                actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
             ) {
                 store.retrySource(.codexTokenHistory)
             }
@@ -94,13 +103,16 @@ struct DetailOverviewView: View {
 
         if sourceFilter.includesClaude, store.isSourceVisible(.claude), let claudeErr = claudeState.lastError, claudeErr != .fileMissing {
             DetailNoticeBanner(
-                message: claudeState.value != nil
-                    ? "Claude Code 读取失败（\(claudeErr.shortDescription(locale: store.locale))），当前显示缓存"
-                    : "Claude Code 读取失败（\(claudeErr.shortDescription(locale: store.locale))）",
+                message: QuotaL10n.format(
+                    claudeState.value != nil ? "detail.overview.notice.claude_failed_cached" : "detail.overview.notice.claude_failed",
+                    table: "Detail",
+                    locale: locale,
+                    claudeErr.displayShortDescription(locale: locale)
+                ),
                 systemImage: "exclamationmark.triangle.fill",
                 tint: .orange,
                 reduceTransparency: store.reduceTransparency,
-                actionTitle: "重试"
+                actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
             ) {
                 store.retrySource(.claudeHistory)
             }
@@ -108,13 +120,16 @@ struct DetailOverviewView: View {
 
         if sourceFilter.includesAgy, store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
             DetailNoticeBanner(
-                message: agyState.value != nil
-                    ? "agy 扫描失败（\(agyErr.shortDescription(locale: store.locale))），当前显示缓存"
-                    : "agy 扫描失败（\(agyErr.shortDescription(locale: store.locale))）",
+                message: QuotaL10n.format(
+                    agyState.value != nil ? "detail.overview.notice.agy_failed_cached" : "detail.overview.notice.agy_failed",
+                    table: "Detail",
+                    locale: locale,
+                    agyErr.displayShortDescription(locale: locale)
+                ),
                 systemImage: "exclamationmark.triangle.fill",
                 tint: .orange,
                 reduceTransparency: store.reduceTransparency,
-                actionTitle: "重试"
+                actionTitle: QuotaL10n.resource("detail.common.retry", table: "Detail")
             ) {
                 store.retrySource(.agyTokenHistory)
             }
