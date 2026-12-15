@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
+### Added
+
+- **Dual-layer rings.** Each family's ring shows the 5-hour window as an outer ring of ticks and the weekly window as an inner arc in the same colour. The centre number and the alert follow the tighter of the two. A family falls back to a single ring when it has only one window, when its 5-hour window is locked, or when another window such as a monthly one is tighter. Dual rings appear on the Mac panel, the iPhone quota page, the medium and large quota widgets, and the expanded Dynamic Island and Lock Screen Live Activity. Small widgets, widgets with account lists, Lock Screen accessory widgets, the compact Dynamic Island and Apple Watch keep a single ring.
+- **`双层圆环` menu bar style.** A new menu bar style draws the three families as 20 pt dual-layer rings with the tighter value in the centre. The existing styles are unchanged.
+
+### Changed
+
+- **Hover card and VoiceOver.** The menu bar hover card and the menu bar VoiceOver label list the 5-hour and weekly values for each family, or name the window that limits a single ring, such as `周 41%` or `月 5%`.
+- **iPhone summary.** `CompanionRing` gains optional 5-hour and weekly fractions. Older iPhone builds ignore them.
+
 ## [1.1.6] - 2026-12-15
 
 ### Security
@@ -98,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.2.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.0
 [1.1.6]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.6
 [1.1.5]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.5
 [1.1.4]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.4
