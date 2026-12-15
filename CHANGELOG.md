@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-15
+
+### Fixed
+
+- **Codex usage after turning off ocx.** Turning off ocx clears the Codex and ocx cutoff and rescans Codex threads without it, so Codex usage after the old cutoff is no longer missing. Until ocx returns its full history and a new cutoff, days that both sources report count once.
+- **Overlap without a cutoff.** When no cutoff can be resolved, Codex and ocx are compared day by day. Only days that both sources report count once, and days that only one source reports are kept.
+- **Late results from disabled sources.** Results that arrive after a source was turned off, or after it was turned off and on again, are discarded instead of being written back into the snapshot. Turning a source off clears its snapshot and cutoff before any other work.
+- **Codex history after partial reads.** When some rollout files time out or exceed the size limit, totals are rebuilt file by file. Files read successfully use the new result, failed files keep their previous result only if path digest, size and modification time all match, and files that no longer exist are dropped, so totals no longer shrink after a partial read.
+- **Codex cutoff date.** The cutoff uses the earliest valid date in the thread table instead of the first row.
+- **Tool detection.** Concurrent detections of the same tool share one probe, and a probe that was superseded by a newer one can no longer mark ocx or agy as not installed.
+- **ocx cost supplements.** Duplicate rows for the same provider and model share one daily supplement instead of each claiming it, the same daily usage is supplemented once, and DeepSeek actual spend prefers the range amount over daily amounts so it is not counted twice. Derived cost caches are recalculated once after the update.
+- **Overflow.** Splitting very large token counts across duplicate rows no longer crashes.
+- **iPhone today after midnight.** The iPhone usage page shows today from the current day in the Mac's time zone and refreshes at midnight, so it no longer shows yesterday's usage as today.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added
@@ -110,6 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.2.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.1
 [1.2.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.0
 [1.1.6]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.6
 [1.1.5]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.5
