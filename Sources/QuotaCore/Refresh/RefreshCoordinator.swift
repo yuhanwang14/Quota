@@ -151,14 +151,16 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         snapshot.ocxUsage30d = clearingRefreshing(cached.ocxUsage30d)
         snapshot.ocxUsageAll = clearingRefreshing(cached.ocxUsageAll)
         snapshot.codexHistory = clearingRefreshing(cached.codexHistory)
-        snapshot.lastKnownCodexCutoff = cached.codexRolloutCutoffDate
+        let ocxDisabled = preferences.disabledSources.contains(.ocx)
+        snapshot.lastKnownCodexCutoff = ocxDisabled ? nil : cached.codexRolloutCutoffDate
         let resolvedCutoff = OverviewReport.resolveCodexCutoff(
-            ocxAll: snapshot.ocxUsageAll.value,
-            fallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
-            fallbackCutoff: cached.codexRolloutCutoffDate,
+            ocxAll: ocxDisabled ? nil : snapshot.ocxUsageAll.value,
+            fallbackWindowStart: ocxDisabled ? nil : snapshot.ocxUsageToday.value?.snapshotWindowStart,
+            fallbackCutoff: ocxDisabled ? nil : cached.codexRolloutCutoffDate,
             timeZone: currentTimeZone
         )
-        if isCodexRolloutCacheCompatible(cached, timeZone: currentTimeZone) {
+        if !preferences.disabledSources.contains(.codex),
+           isCodexRolloutCacheCompatible(cached, timeZone: currentTimeZone) {
             var cachedCodexTokens = clearingRefreshing(cached.codexTokenHistory)
             if let summary = cachedCodexTokens.value {
                 if summary.events != nil {
@@ -176,7 +178,8 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         }
         snapshot.claudeHistory = clearingRefreshing(cached.claudeHistory)
         snapshot.agyHistory = clearingRefreshing(cached.agyHistory)
-        if isAgyTokenCacheCompatible(cached, timeZone: currentTimeZone) {
+        if !preferences.disabledSources.contains(.agy),
+           isAgyTokenCacheCompatible(cached, timeZone: currentTimeZone) {
             snapshot.agyTokenHistory = clearingRefreshing(cached.agyTokenHistory)
         }
         snapshot.cursorHistory = clearingRefreshing(cached.cursorHistory)
@@ -976,14 +979,18 @@ public actor RefreshCoordinator {
         snapshot.deepProbeCooldownUntil = deepProbeCooldown
         snapshot.isLowPowerOrAsleep = isLowPower
 
+        let disabled = preferences.disabledSources
         lastHistoryStamps.removeAll()
         for key in [RefreshSourceKey.codexHistory, .codexTokenHistory, .claudeHistory, .agyHistory, .cursorHistory] {
-            if let stamp = cached.historyFileStamps[key.storageKey] {
-                lastHistoryStamps[key] = stamp
+            if !disabled.contains(key.sourceKind),
+               let stamp = cached.historyFileStamps[key.storageKey] {
+                lastHistoryStamps[key] = stamp.sanitized()
             }
         }
-        codexRolloutCutoffDate = cached.codexRolloutCutoffDate
-        if let ocxAll = snapshot.ocxUsageAll.value,
+        let ocxDisabled = disabled.contains(.ocx)
+        codexRolloutCutoffDate = ocxDisabled ? nil : cached.codexRolloutCutoffDate
+        if !ocxDisabled,
+           let ocxAll = snapshot.ocxUsageAll.value,
            let computed = CodexHistoryReader.resolveCutoffDate(
                ocxAll: ocxAll,
                fallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
@@ -993,7 +1000,8 @@ public actor RefreshCoordinator {
         }
         snapshot.lastKnownCodexCutoff = codexRolloutCutoffDate
 
-        if CoordinatorSnapshot.isCodexRolloutCacheCompatible(cached, timeZone: codexTimeZone) {
+        if !disabled.contains(.codex),
+           CoordinatorSnapshot.isCodexRolloutCacheCompatible(cached, timeZone: codexTimeZone) {
             codexRolloutFileCache = cached.codexRolloutFileCache
             codexRolloutTimeZoneIdentifier = cached.codexRolloutTimeZoneIdentifier
             if let summary = snapshot.codexTokenHistory.value, summary.events != nil {
@@ -1007,12 +1015,14 @@ public actor RefreshCoordinator {
             codexRolloutTimeZoneIdentifier = nil
             snapshot.codexTokenHistory = SourceFetchState(staleAfterSeconds: snapshot.codexTokenHistory.staleAfterSeconds)
         }
-        if CoordinatorSnapshot.isAgyTokenCacheCompatible(cached, timeZone: currentTimeZone) {
+        if !disabled.contains(.agy),
+           CoordinatorSnapshot.isAgyTokenCacheCompatible(cached, timeZone: currentTimeZone) {
             agyTokenFileCache = cached.agyTokenFileCache
             agyTokenTimeZoneIdentifier = cached.agyTokenTimeZoneIdentifier
         } else {
             agyTokenFileCache = [:]
             agyTokenTimeZoneIdentifier = nil
+            snapshot.agyTokenHistory = SourceFetchState(staleAfterSeconds: snapshot.agyTokenHistory.staleAfterSeconds)
         }
     }
 
@@ -2040,6 +2050,9 @@ public actor RefreshCoordinator {
         }
 
         let rolloutDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+        guard !preferences.disabledSources.contains(.codex) else {
+            return
+        }
         switch outcome {
         case .cancelled:
             snapshot.codexTokenHistory.lastDurationMs = rolloutDurationMs
@@ -2244,6 +2257,9 @@ public actor RefreshCoordinator {
         let scanTZ = agyTokenReader.effectiveTimeZone.identifier
         do {
             let result = try await agyTokenReader.scan(cachedEntries: cachedSnapshot)
+            guard !Task.isCancelled, !preferences.disabledSources.contains(.agy) else {
+                return
+            }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.agyTokenHistory.value = result.summary
             snapshot.agyTokenHistory.lastDurationMs = durationMs
@@ -2262,12 +2278,25 @@ public actor RefreshCoordinator {
                 snapshot.agyTokenHistory.lastError = nil
                 recordSuccess(for: .agyTokenHistory)
             }
+        } catch is CancellationError {
+            if !preferences.disabledSources.contains(.agy) {
+                snapshot.agyTokenHistory.lastDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+                snapshot.agyTokenHistory.isRefreshing = false
+                broadcast()
+            }
+            return
         } catch let err as SourceError {
+            guard !preferences.disabledSources.contains(.agy) else {
+                return
+            }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.agyTokenHistory.lastError = err
             snapshot.agyTokenHistory.lastDurationMs = durationMs
             recordFailure(for: .agyTokenHistory)
         } catch {
+            guard !preferences.disabledSources.contains(.agy) else {
+                return
+            }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.agyTokenHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
             snapshot.agyTokenHistory.lastDurationMs = durationMs
@@ -2805,36 +2834,43 @@ public actor RefreshCoordinator {
     }
 
     private func persistSnapshot() {
+        let disabled = preferences.disabledSources
         var stampsByKey: [String: HistoryFileStamp] = [:]
-        for (key, stamp) in lastHistoryStamps {
-            stampsByKey[key.storageKey] = stamp
+        for (key, stamp) in lastHistoryStamps where !disabled.contains(key.sourceKind) {
+            stampsByKey[key.storageKey] = stamp.sanitized()
         }
+
+        let ocxDisabled = disabled.contains(.ocx)
+        let agyDisabled = disabled.contains(.agy)
+        let codexDisabled = disabled.contains(.codex)
+        let claudeDisabled = disabled.contains(.claude)
+        let cursorDisabled = disabled.contains(.cursor)
 
         let cache = AppSnapshotCache(
             schemaVersion: AppSnapshotCache.currentSchemaVersion,
             savedAt: nowProvider(),
-            ocxAccounts: clearingRefreshing(snapshot.ocxAccounts),
-            agyAccounts: clearingRefreshing(snapshot.agyAccounts),
-            agyExtraAccounts: snapshot.agyExtraAccounts.mapValues { clearingRefreshing($0) },
-            ocxUsageToday: clearingRefreshing(snapshot.ocxUsageToday),
-            ocxUsage7d: clearingRefreshing(snapshot.ocxUsage7d),
-            ocxUsage30d: clearingRefreshing(snapshot.ocxUsage30d),
-            ocxUsageAll: clearingRefreshing(snapshot.ocxUsageAll),
-            codexHistory: clearingRefreshing(snapshot.codexHistory),
-            codexTokenHistory: clearingRefreshing(snapshot.codexTokenHistory),
-            claudeHistory: clearingRefreshing(snapshot.claudeHistory),
-            agyHistory: clearingRefreshing(snapshot.agyHistory),
-            agyTokenHistory: clearingRefreshing(snapshot.agyTokenHistory),
-            cursorHistory: clearingRefreshing(snapshot.cursorHistory),
+            ocxAccounts: ocxDisabled ? SourceFetchState(staleAfterSeconds: snapshot.ocxAccounts.staleAfterSeconds) : clearingRefreshing(snapshot.ocxAccounts),
+            agyAccounts: agyDisabled ? SourceFetchState(staleAfterSeconds: snapshot.agyAccounts.staleAfterSeconds) : clearingRefreshing(snapshot.agyAccounts),
+            agyExtraAccounts: agyDisabled ? [:] : snapshot.agyExtraAccounts.mapValues { clearingRefreshing($0) },
+            ocxUsageToday: ocxDisabled ? SourceFetchState(staleAfterSeconds: snapshot.ocxUsageToday.staleAfterSeconds) : clearingRefreshing(snapshot.ocxUsageToday),
+            ocxUsage7d: ocxDisabled ? SourceFetchState(staleAfterSeconds: snapshot.ocxUsage7d.staleAfterSeconds) : clearingRefreshing(snapshot.ocxUsage7d),
+            ocxUsage30d: ocxDisabled ? SourceFetchState(staleAfterSeconds: snapshot.ocxUsage30d.staleAfterSeconds) : clearingRefreshing(snapshot.ocxUsage30d),
+            ocxUsageAll: ocxDisabled ? SourceFetchState(staleAfterSeconds: snapshot.ocxUsageAll.staleAfterSeconds) : clearingRefreshing(snapshot.ocxUsageAll),
+            codexHistory: codexDisabled ? SourceFetchState(staleAfterSeconds: snapshot.codexHistory.staleAfterSeconds) : clearingRefreshing(snapshot.codexHistory),
+            codexTokenHistory: codexDisabled ? SourceFetchState(staleAfterSeconds: snapshot.codexTokenHistory.staleAfterSeconds) : clearingRefreshing(snapshot.codexTokenHistory),
+            claudeHistory: claudeDisabled ? SourceFetchState(staleAfterSeconds: snapshot.claudeHistory.staleAfterSeconds) : clearingRefreshing(snapshot.claudeHistory),
+            agyHistory: agyDisabled ? SourceFetchState(staleAfterSeconds: snapshot.agyHistory.staleAfterSeconds) : clearingRefreshing(snapshot.agyHistory),
+            agyTokenHistory: agyDisabled ? SourceFetchState(staleAfterSeconds: snapshot.agyTokenHistory.staleAfterSeconds) : clearingRefreshing(snapshot.agyTokenHistory),
+            cursorHistory: cursorDisabled ? SourceFetchState(staleAfterSeconds: snapshot.cursorHistory.staleAfterSeconds) : clearingRefreshing(snapshot.cursorHistory),
             historyFileStamps: stampsByKey,
-            codexRolloutFileCache: codexRolloutFileCache,
+            codexRolloutFileCache: codexDisabled ? [:] : codexRolloutFileCache,
             codexRolloutReaderVersion: CodexRolloutReader.currentReaderVersion,
-            codexRolloutCutoffDate: codexRolloutCutoffDate ?? snapshot.lastKnownCodexCutoff,
-            codexRolloutTimeZoneIdentifier: codexRolloutTimeZoneIdentifier,
+            codexRolloutCutoffDate: ocxDisabled ? nil : (codexRolloutCutoffDate ?? snapshot.lastKnownCodexCutoff),
+            codexRolloutTimeZoneIdentifier: codexDisabled ? nil : codexRolloutTimeZoneIdentifier,
             codexRolloutPriceCatalogVersion: ModelPriceCatalog.version,
-            agyTokenFileCache: agyTokenFileCache,
+            agyTokenFileCache: agyDisabled ? [:] : agyTokenFileCache,
             agyTokenReaderVersion: AgyTokenHistoryReader.currentReaderVersion,
-            agyTokenTimeZoneIdentifier: agyTokenTimeZoneIdentifier,
+            agyTokenTimeZoneIdentifier: agyDisabled ? nil : agyTokenTimeZoneIdentifier,
             agyTokenPriceCatalogVersion: ModelPriceCatalog.version,
             ocxDerivedCostVersion: OcxUsageMapper.derivedCostAlgorithmVersion,
             ocxPriceCatalogVersion: ModelPriceCatalog.version,
@@ -3088,25 +3124,20 @@ public actor RefreshCoordinator {
     }
 
     private static func inspectFileDiagnostic(label: String, path: String) -> LocalFileDiagnosticItem {
-        let fm = FileManager.default
-        let exists = fm.fileExists(atPath: path)
+        var exists = false
         var totalSize: Int64?
         var latestMTime: Date?
 
-        if exists {
-            if let attrs = try? fm.attributesOfItem(atPath: path) {
-                totalSize = (attrs[.size] as? NSNumber)?.int64Value
-                latestMTime = attrs[.modificationDate] as? Date
-            }
+        if let st = LocalFileGuard.regularFileStat(atPath: path) {
+            exists = true
+            totalSize = max(0, Int64(st.st_size))
+            latestMTime = LocalFileGuard.modificationDate(from: st)
+
             let walPath = path + "-wal"
-            if fm.fileExists(atPath: walPath),
-               let walAttrs = try? fm.attributesOfItem(atPath: walPath) {
-                if let walSize = (walAttrs[.size] as? NSNumber)?.int64Value {
-                    totalSize = SaturatingMath.add(totalSize ?? 0, max(0, walSize))
-                }
-                if let walDate = walAttrs[.modificationDate] as? Date {
-                    latestMTime = latestMTime.map { max($0, walDate) } ?? walDate
-                }
+            if let walSt = LocalFileGuard.regularFileStat(atPath: walPath) {
+                totalSize = SaturatingMath.add(totalSize ?? 0, max(0, Int64(walSt.st_size)))
+                let walDate = LocalFileGuard.modificationDate(from: walSt)
+                latestMTime = latestMTime.map { max($0, walDate) } ?? walDate
             }
         }
 
@@ -3390,12 +3421,17 @@ public actor RefreshCoordinator {
             codexLegacyRescanTask = nil
             codexRolloutRescanTask?.cancel()
             codexRolloutRescanTask = nil
+            codexRolloutFileCache = [:]
+            codexRolloutTimeZoneIdentifier = nil
         } else if source == .agy {
             agyColdScanTask?.cancel()
             agyColdScanTask = nil
+            agyTokenFileCache = [:]
+            agyTokenTimeZoneIdentifier = nil
         } else if source == .ocx {
             ocxInFlightIsDeepProbe = false
             pendingDeepProbeRequested = false
+            codexRolloutCutoffDate = nil
         }
         lastMissingToolProbeAt.removeValue(forKey: source)
     }

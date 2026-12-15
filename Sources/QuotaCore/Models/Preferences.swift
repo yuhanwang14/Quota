@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public enum PanelTabKind: String, CaseIterable, Codable, Sendable {
@@ -417,7 +418,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.agyPollIntervalSeconds = (try? c.decodeIfPresent(TimeInterval.self, forKey: .agyPollIntervalSeconds)) ?? Self.defaultAgyPollIntervalSeconds
         self.launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
         self.capacityMultiplierOverrides = ((try? c.decodeIfPresent([String: Double].self, forKey: .capacityMultiplierOverrides)) ?? [:])
-            .filter { $0.value.isFinite && $0.value > 0 }
+            .filter { PlanCapacity.isValidMultiplier($0.value) }
         self.automaticallyChecksForUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .automaticallyChecksForUpdates)) ?? true
         self.automaticallyInstallsUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .automaticallyInstallsUpdates)) ?? true
         self.disabledSources = Set((try? c.decodeIfPresent(LossyDecodableArray<DataSourceKind>.self, forKey: .disabledSources))?.elements ?? [])
@@ -472,8 +473,58 @@ public struct HistoryFileStamp: Equatable, Codable, Sendable {
     public let modificationDate: Date?
 
     public init(path: String? = nil, modificationDate: Date? = nil) {
-        self.path = path
+        self.path = path.map(Self.pathDigest(for:))
         self.modificationDate = modificationDate
+    }
+
+    private init(digest: String?, modificationDate: Date?) {
+        self.path = digest
+        self.modificationDate = modificationDate
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case modificationDate
+        case modificationReferenceTimestamp
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.path = try c.decodeIfPresent(String.self, forKey: .path)
+        if let referenceTime = try c.decodeIfPresent(Double.self, forKey: .modificationReferenceTimestamp),
+           referenceTime.isFinite {
+            self.modificationDate = Date(timeIntervalSinceReferenceDate: referenceTime)
+        } else {
+            self.modificationDate = try c.decodeIfPresent(Date.self, forKey: .modificationDate)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(path, forKey: .path)
+        try c.encodeIfPresent(modificationDate, forKey: .modificationDate)
+        if let modificationDate, modificationDate.timeIntervalSinceReferenceDate.isFinite {
+            try c.encode(modificationDate.timeIntervalSinceReferenceDate, forKey: .modificationReferenceTimestamp)
+        }
+    }
+
+    public static func pathDigest(for rawPath: String) -> String {
+        let digest = SHA256.hash(data: Data(rawPath.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    public func sanitized() -> HistoryFileStamp {
+        guard let path else { return self }
+        if Self.isValidSHA256Hex(path) {
+            return self
+        }
+        return HistoryFileStamp(digest: nil, modificationDate: modificationDate)
+    }
+
+    private static func isValidSHA256Hex(_ value: String) -> Bool {
+        value.count == 64 && value.utf8.allSatisfy { byte in
+            (byte >= 48 && byte <= 57) || (byte >= 97 && byte <= 102)
+        }
     }
 }
 

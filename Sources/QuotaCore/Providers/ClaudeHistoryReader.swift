@@ -1,7 +1,9 @@
+import Darwin
 import Foundation
 
 public struct ClaudeHistoryReader: Sendable {
     public static let allocationAlgorithmVersion: Int = 2
+    private static let maxStatsFileBytes = 256 * 1024 * 1024
 
     private let filePath: String
     private let homeDirectory: String
@@ -32,10 +34,27 @@ public struct ClaudeHistoryReader: Sendable {
     }
 
     public func modificationDate() -> Date? {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: filePath) else {
-            return nil
+        let dirFD: Int32
+        let fileName: String
+        if usesDefaultHomeRoot {
+            let claudeRoot = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".claude", isDirectory: true).path
+            guard case .success(let dir) = LocalFileGuard.openVerifiedTrustedRoot(
+                rootPath: claudeRoot,
+                relativeComponents: []
+            ) else {
+                return nil
+            }
+            dirFD = dir.fd
+            fileName = "stats-cache.json"
+        } else {
+            guard case .success(let dir) = LocalFileGuard.openVerifiedParentDirectory(forFilePath: filePath) else {
+                return nil
+            }
+            dirFD = dir.fd
+            fileName = dir.fileName
         }
-        return attrs[.modificationDate] as? Date
+        defer { Darwin.close(dirFD) }
+        return LocalFileGuard.regularFileModificationDate(inDirectoryFD: dirFD, fileName: fileName)
     }
 
     public var resolvedFilePath: String {
@@ -73,15 +92,48 @@ public struct ClaudeHistoryReader: Sendable {
     }
 
     public func readSummary() throws -> ClaudeArchiveSummary {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: filePath) else {
-            throw SourceError.fileMissing
+        let dirFD: Int32
+        let canonicalDir: String
+        let fileName: String
+        if usesDefaultHomeRoot {
+            let claudeRoot = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".claude", isDirectory: true).path
+            switch LocalFileGuard.openVerifiedTrustedRoot(rootPath: claudeRoot, relativeComponents: []) {
+            case .success(let dir):
+                dirFD = dir.fd
+                canonicalDir = dir.canonicalPath
+                fileName = "stats-cache.json"
+            case .failure(.missing):
+                throw SourceError.fileMissing
+            case .failure(.rejected(let reason)), .failure(.failed(let reason)):
+                throw SourceError.decodeFailed(summary: TextSanitizer.sanitizeErrorSummary("claude stats read failed: \(reason)"))
+            }
+        } else {
+            switch LocalFileGuard.openVerifiedParentDirectory(forFilePath: filePath) {
+            case .success(let dir):
+                dirFD = dir.fd
+                canonicalDir = dir.canonicalDir
+                fileName = dir.fileName
+            case .failure(.missing):
+                throw SourceError.fileMissing
+            case .failure(.rejected(let reason)), .failure(.failed(let reason)):
+                throw SourceError.decodeFailed(summary: TextSanitizer.sanitizeErrorSummary("claude stats read failed: \(reason)"))
+            }
         }
+        defer { Darwin.close(dirFD) }
+
         let data: Data
-        do {
-            data = try Data(contentsOf: URL(fileURLWithPath: filePath))
-        } catch {
-            throw SourceError.decodeFailed(summary: TextSanitizer.sanitizeErrorSummary("claude stats read failed: \(error.localizedDescription)"))
+        switch LocalFileGuard.readVerifiedRegularFile(
+            inDirectoryFD: dirFD,
+            canonicalDirectory: canonicalDir,
+            fileName: fileName,
+            maxBytes: Self.maxStatsFileBytes
+        ) {
+        case .success(let bytes):
+            data = bytes
+        case .failure(.missing):
+            throw SourceError.fileMissing
+        case .failure(.rejected(let reason)), .failure(.failed(let reason)):
+            throw SourceError.decodeFailed(summary: TextSanitizer.sanitizeErrorSummary("claude stats read failed: \(reason)"))
         }
         return try Self.decode(jsonData: data)
     }

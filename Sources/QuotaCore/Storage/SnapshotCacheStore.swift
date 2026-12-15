@@ -83,7 +83,7 @@ public struct SnapshotCacheStore: Sendable {
                 let sanitizedAgy = decoded.agyHistory.mapValue { $0.sanitized() }
                 let sanitizedCursor = decoded.cursorHistory.mapValue { $0 }
 
-                var updatedStamps = decoded.historyFileStamps
+                var updatedStamps = decoded.historyFileStamps.mapValues { $0.sanitized() }
                 if claudeClearFetchedAt {
                     updatedStamps.removeValue(forKey: "claudeHistory")
                 }
@@ -147,7 +147,7 @@ public struct SnapshotCacheStore: Sendable {
                 let priceChanged = decoded.agyTokenPriceCatalogVersion != ModelPriceCatalog.version
                 let agyReaderChanged = Self.shouldInvalidateAgyCache(decoded)
                 let invalidateAgy = agyReaderChanged || priceChanged
-                var stamps = decoded.historyFileStamps
+                var stamps = decoded.historyFileStamps.mapValues { $0.sanitized() }
                 stamps.removeValue(forKey: "claudeHistory")
 
                 return AppSnapshotCache(
@@ -185,7 +185,7 @@ public struct SnapshotCacheStore: Sendable {
                 let decoded = try decoder.decode(AppSnapshotCache.self, from: data)
                 let priceChanged = decoded.agyTokenPriceCatalogVersion != ModelPriceCatalog.version
                 let readerChanged = Self.shouldInvalidateAgyCache(decoded)
-                var stamps = decoded.historyFileStamps
+                var stamps = decoded.historyFileStamps.mapValues { $0.sanitized() }
                 stamps.removeValue(forKey: "claudeHistory")
                 let sanitizedClaude = migratingClaudeState(decoded.claudeHistory, clearFetchedAt: true).mapValue { $0.sanitized() }
                 return AppSnapshotCache(
@@ -223,7 +223,7 @@ public struct SnapshotCacheStore: Sendable {
                 let legacy = try decoder.decode(LegacySanitizedSnapshot.self, from: data)
                 let forceRowIDs = header.schemaVersion <= 4
                 let needsOcxFieldRefresh = header.schemaVersion <= 6
-                var stamps = legacy.historyFileStamps ?? [:]
+                var stamps = (legacy.historyFileStamps ?? [:]).mapValues { $0.sanitized() }
                 stamps.removeValue(forKey: "claudeHistory")
                 return AppSnapshotCache(
                     schemaVersion: AppSnapshotCache.currentSchemaVersion,

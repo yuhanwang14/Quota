@@ -425,6 +425,45 @@ else
     FAILED=1
 fi
 
+check_readonly_nofollow_guard() {
+    local label="$1"
+    local target_file="$2"
+    local require_directory_only="${3:-0}"
+    if [[ ! -f "$target_file" ]]; then
+        echo "FAIL [$label missing]"
+        FAILED=1
+        return
+    fi
+    local open_pattern="(^|[^[:alnum:]_.])(Darwin\.)?open(at)?\("
+    local write_primitives opens_without_rdonly opens_without_nofollow opens_without_dir open_count
+    write_primitives="$(grep -nE -- "O_WRONLY|O_RDWR|O_CREAT|O_TRUNC|O_APPEND|\bwrite\(|\.write\(|unlink|rename|fopen|FileManager|FileHandle" "$target_file" || true)"
+    opens_without_rdonly="$(grep -nE -- "$open_pattern" "$target_file" | grep -v "O_RDONLY" || true)"
+    opens_without_nofollow="$(grep -nE -- "$open_pattern" "$target_file" | grep -v "O_NOFOLLOW" || true)"
+    opens_without_dir=""
+    if [[ "$require_directory_only" -eq 1 ]]; then
+        opens_without_dir="$(grep -nE -- "$open_pattern" "$target_file" | grep -v "O_DIRECTORY" || true)"
+    fi
+    open_count="$(grep -cE -- "$open_pattern" "$target_file" || true)"
+    if [[ -z "$write_primitives" \
+       && -z "$opens_without_rdonly" \
+       && -z "$opens_without_nofollow" \
+       && -z "$opens_without_dir" \
+       && "$open_count" -ge 1 ]]; then
+        echo "PASS [$label opens read-only with O_NOFOLLOW]"
+    else
+        echo "FAIL [$label read-only / O_NOFOLLOW check]:"
+        [[ -n "$write_primitives" ]] && echo "write primitives:" && echo "$write_primitives"
+        [[ -n "$opens_without_rdonly" ]] && echo "opens without O_RDONLY:" && echo "$opens_without_rdonly"
+        [[ -n "$opens_without_nofollow" ]] && echo "opens without O_NOFOLLOW:" && echo "$opens_without_nofollow"
+        [[ -n "$opens_without_dir" ]] && echo "opens without O_DIRECTORY:" && echo "$opens_without_dir"
+        [[ "$open_count" -lt 1 ]] && echo "no open/openat calls found"
+        FAILED=1
+    fi
+}
+
+check_readonly_nofollow_guard "LocalFileGuard.swift" "$SEARCH_DIR/QuotaCore/Providers/LocalFileGuard.swift" 0
+check_readonly_nofollow_guard "ReadOnlySQLite.swift" "$SEARCH_DIR/QuotaCore/Providers/ReadOnlySQLite.swift" 1
+
 
 IMMUTABLE_OUTSIDE="$(grep -rn -- "immutable=1" "$SEARCH_DIR" | grep -v "^$SEARCH_DIR/QuotaCore/Providers/ReadOnlySQLite\.swift:" || true)"
 if [[ -n "$IMMUTABLE_OUTSIDE" ]]; then

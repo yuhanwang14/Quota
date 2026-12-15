@@ -214,14 +214,17 @@ public struct CodexRolloutReader: Sendable {
             checkUpperBound = cutoffDate
         }
 
-        guard let dbPath = CodexHistoryReader(
+        guard let dbTarget = try? CodexHistoryReader(
             databasePath: customDatabasePath,
             homeDirectory: homeDirectory,
             timeZone: timeZone
-        ).resolveDatabasePath() else {
+        ).resolveVerifiedDatabaseTarget() else {
             return true
         }
-        guard let threadRows = try? readThreadRows(fromDatabaseAt: dbPath) else {
+        guard let threadRows = try? readThreadRows(
+            fromDatabaseAt: dbTarget.filePath,
+            containmentDirectory: dbTarget.containmentDirectory
+        ) else {
             return true
         }
 
@@ -273,16 +276,19 @@ public struct CodexRolloutReader: Sendable {
             throw CancellationError()
         }
 
-        guard let dbPath = CodexHistoryReader(
+        guard let dbTarget = try CodexHistoryReader(
             databasePath: customDatabasePath,
             homeDirectory: homeDirectory,
             timeZone: timeZone
-        ).resolveDatabasePath() else {
+        ).resolveVerifiedDatabaseTarget() else {
             throw SourceError.fileMissing
         }
 
         let effectiveScanUpperBound = scanUpperBound ?? cutoffDate
-        let threadRows = try readThreadRows(fromDatabaseAt: dbPath)
+        let threadRows = try readThreadRows(
+            fromDatabaseAt: dbTarget.filePath,
+            containmentDirectory: dbTarget.containmentDirectory
+        )
         var scannedThreads: [ThreadIndexRow] = []
         var threadMetas: [CodexRolloutThreadMeta] = []
 
@@ -443,8 +449,8 @@ public struct CodexRolloutReader: Sendable {
         let source: String?
     }
 
-    private static func readThreadRows(fromDatabaseAt dbPath: String) throws -> [ThreadIndexRow] {
-        try ReadOnlySQLite.withConnection(atPath: dbPath) { db in
+    private static func readThreadRows(fromDatabaseAt dbPath: String, containmentDirectory: String) throws -> [ThreadIndexRow] {
+        try ReadOnlySQLite.withConnection(atPath: dbPath, expectedContainmentDirectory: containmentDirectory) { db in
             let cols = try db.tableColumns("threads")
             guard cols.contains("created_at") else {
                 throw SourceError.decodeFailed(summary: "threads schema missing created_at")
@@ -494,30 +500,30 @@ public struct CodexRolloutReader: Sendable {
         var sessionsFD: Int32
         let sessionsCanonical: String?
         let sessionsCanonicalPrefix: String?
-        let sessionsRawPrefix: String
+        let sessionsRawPrefixes: [String]
 
         var archivedFD: Int32
         let archivedCanonical: String?
         let archivedCanonicalPrefix: String?
-        let archivedRawPrefix: String
+        let archivedRawPrefixes: [String]
 
         init(
             sessionsFD: Int32,
             sessionsCanonical: String?,
-            sessionsRawDir: String,
+            sessionsRawDirs: [String],
             archivedFD: Int32,
             archivedCanonical: String?,
-            archivedRawDir: String
+            archivedRawDirs: [String]
         ) {
             self.sessionsFD = sessionsFD
             self.sessionsCanonical = sessionsCanonical
             self.sessionsCanonicalPrefix = sessionsCanonical.map { $0 == "/" ? "/" : $0 + "/" }
-            self.sessionsRawPrefix = Self.directoryPrefix(sessionsRawDir)
+            self.sessionsRawPrefixes = Self.deduplicatedPrefixes(sessionsRawDirs)
 
             self.archivedFD = archivedFD
             self.archivedCanonical = archivedCanonical
             self.archivedCanonicalPrefix = archivedCanonical.map { $0 == "/" ? "/" : $0 + "/" }
-            self.archivedRawPrefix = Self.directoryPrefix(archivedRawDir)
+            self.archivedRawPrefixes = Self.deduplicatedPrefixes(archivedRawDirs)
         }
 
         func closeAll() {
@@ -540,19 +546,31 @@ public struct CodexRolloutReader: Sendable {
                 let rel = String(trimmedPath.dropFirst(canonicalPrefix.count))
                 return (.sessions, rel.split(separator: "/", omittingEmptySubsequences: false).map(String.init))
             }
-            if trimmedPath.hasPrefix(sessionsRawPrefix) {
-                let rel = String(trimmedPath.dropFirst(sessionsRawPrefix.count))
+            for rawPrefix in sessionsRawPrefixes where trimmedPath.hasPrefix(rawPrefix) {
+                let rel = String(trimmedPath.dropFirst(rawPrefix.count))
                 return (.sessions, rel.split(separator: "/", omittingEmptySubsequences: false).map(String.init))
             }
             if let canonicalPrefix = archivedCanonicalPrefix, trimmedPath.hasPrefix(canonicalPrefix) {
                 let rel = String(trimmedPath.dropFirst(canonicalPrefix.count))
                 return (.archived, rel.split(separator: "/", omittingEmptySubsequences: false).map(String.init))
             }
-            if trimmedPath.hasPrefix(archivedRawPrefix) {
-                let rel = String(trimmedPath.dropFirst(archivedRawPrefix.count))
+            for rawPrefix in archivedRawPrefixes where trimmedPath.hasPrefix(rawPrefix) {
+                let rel = String(trimmedPath.dropFirst(rawPrefix.count))
                 return (.archived, rel.split(separator: "/", omittingEmptySubsequences: false).map(String.init))
             }
             return nil
+        }
+
+        private static func deduplicatedPrefixes(_ dirs: [String]) -> [String] {
+            var seen = Set<String>()
+            var result: [String] = []
+            for dir in dirs {
+                let prefix = directoryPrefix(dir)
+                if seen.insert(prefix).inserted {
+                    result.append(prefix)
+                }
+            }
+            return result
         }
 
         private static func directoryPrefix(_ path: String) -> String {
@@ -606,54 +624,44 @@ public struct CodexRolloutReader: Sendable {
     }
 
     private static func openAllowedRolloutRoots(homeDirectory: String) -> AllowedRolloutRoots {
+        let codexRawDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex", isDirectory: true).path
         let sessionsRawDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex/sessions", isDirectory: true).path
         let archivedRawDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex/archived_sessions", isDirectory: true).path
-
-        guard let canonicalHome = canonicalDirectoryRoot(atPath: homeDirectory) else {
-            return AllowedRolloutRoots(
-                sessionsFD: -1, sessionsCanonical: nil, sessionsRawDir: sessionsRawDir,
-                archivedFD: -1, archivedCanonical: nil, archivedRawDir: archivedRawDir
-            )
+        var sessionsRawDirs = [sessionsRawDir]
+        var archivedRawDirs = [archivedRawDir]
+        if let canonicalHome = canonicalDirectoryRoot(atPath: homeDirectory), canonicalHome != homeDirectory {
+            sessionsRawDirs.append(URL(fileURLWithPath: canonicalHome).appendingPathComponent(".codex/sessions", isDirectory: true).path)
+            archivedRawDirs.append(URL(fileURLWithPath: canonicalHome).appendingPathComponent(".codex/archived_sessions", isDirectory: true).path)
         }
 
-        var homeFD = Darwin.open(canonicalHome, O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC)
-        guard homeFD >= 0, ensureFDAboveStderr(&homeFD) else {
-            if homeFD >= 0 { Darwin.close(homeFD) }
+        guard case .success(let codexDir) = LocalFileGuard.openVerifiedTrustedRoot(
+            rootPath: codexRawDir,
+            relativeComponents: []
+        ) else {
             return AllowedRolloutRoots(
-                sessionsFD: -1, sessionsCanonical: nil, sessionsRawDir: sessionsRawDir,
-                archivedFD: -1, archivedCanonical: nil, archivedRawDir: archivedRawDir
+                sessionsFD: -1, sessionsCanonical: nil, sessionsRawDirs: sessionsRawDirs,
+                archivedFD: -1, archivedCanonical: nil, archivedRawDirs: archivedRawDirs
             )
         }
-        defer { Darwin.close(homeFD) }
-
-        var codexFD = Darwin.openat(homeFD, ".codex", O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC)
-        guard codexFD >= 0, ensureFDAboveStderr(&codexFD) else {
+        var codexFD = codexDir.fd
+        guard ensureFDAboveStderr(&codexFD) else {
             if codexFD >= 0 { Darwin.close(codexFD) }
             return AllowedRolloutRoots(
-                sessionsFD: -1, sessionsCanonical: nil, sessionsRawDir: sessionsRawDir,
-                archivedFD: -1, archivedCanonical: nil, archivedRawDir: archivedRawDir
+                sessionsFD: -1, sessionsCanonical: nil, sessionsRawDirs: sessionsRawDirs,
+                archivedFD: -1, archivedCanonical: nil, archivedRawDirs: archivedRawDirs
             )
         }
         defer { Darwin.close(codexFD) }
-
-        var codexSt = stat()
-        guard Darwin.fstat(codexFD, &codexSt) == 0,
-              (codexSt.st_mode & S_IFMT) == S_IFDIR else {
-            return AllowedRolloutRoots(
-                sessionsFD: -1, sessionsCanonical: nil, sessionsRawDir: sessionsRawDir,
-                archivedFD: -1, archivedCanonical: nil, archivedRawDir: archivedRawDir
-            )
-        }
 
         let sessions = openPinnedRootSubdir(parentFD: codexFD, name: "sessions")
         let archived = openPinnedRootSubdir(parentFD: codexFD, name: "archived_sessions")
         return AllowedRolloutRoots(
             sessionsFD: sessions.fd,
             sessionsCanonical: sessions.canonicalPath,
-            sessionsRawDir: sessionsRawDir,
+            sessionsRawDirs: sessionsRawDirs,
             archivedFD: archived.fd,
             archivedCanonical: archived.canonicalPath,
-            archivedRawDir: archivedRawDir
+            archivedRawDirs: archivedRawDirs
         )
     }
 

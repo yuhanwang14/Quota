@@ -1,6 +1,8 @@
 import Foundation
 
 public enum PlanCapacity {
+    public static let defaultMultiplier: Double = 1
+    public static let maximumMultiplier: Double = 1_000_000
     public static let selectableMultipliers: [Double] = [1, 1.25, 5, 6.25, 10, 20, 50]
 
     private static let claudeMultipliers: [String: Double] = [
@@ -37,8 +39,26 @@ public enum PlanCapacity {
         "ultra": 20
     ]
 
+    public static func isValidMultiplier(_ multiplier: Double) -> Bool {
+        multiplier.isFinite && multiplier > 0 && multiplier <= maximumMultiplier
+    }
+
+    public static func sanitizedMultiplier(
+        _ multiplier: Double,
+        fallback: Double = defaultMultiplier
+    ) -> Double {
+        if isValidMultiplier(multiplier) {
+            return multiplier
+        }
+        return isValidMultiplier(fallback) ? fallback : defaultMultiplier
+    }
+
     public static func effectiveMultiplier(for account: QuotaAccount, overrides: [String: Double]) -> Double {
-        overrides[account.id] ?? automaticMultiplier(for: account)
+        let fallback = automaticMultiplier(for: account)
+        guard let override = overrides[account.id] else {
+            return fallback
+        }
+        return sanitizedMultiplier(override, fallback: fallback)
     }
 
     public static func automaticMultiplier(for account: QuotaAccount) -> Double {
@@ -67,7 +87,15 @@ public enum PlanCapacity {
     }
 
     public static func formatMultiplier(_ multiplier: Double) -> String {
-        let rounded = (multiplier * 100).rounded() / 100
-        return rounded == rounded.rounded() ? "×\(Int(rounded))" : "×\(rounded)"
+        let safe = sanitizedMultiplier(multiplier)
+        let scaled = safe * 100
+        guard scaled.isFinite else {
+            return "×1"
+        }
+        let rounded = scaled.rounded() / 100
+        if rounded == rounded.rounded(), let integerValue = Int(exactly: rounded) {
+            return "×\(integerValue)"
+        }
+        return "×\(rounded)"
     }
 }

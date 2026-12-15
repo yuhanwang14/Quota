@@ -5,6 +5,8 @@ public struct CursorHistoryReader: Sendable {
     private let aiTrackingDbPath: String
     private let homeDirectory: String
     private let usesDefaultHomeRoot: Bool
+    private let hasCustomStateVscdbPath: Bool
+    private let hasCustomAiTrackingDbPath: Bool
 
     private static let trackingBusinessTables = [
         "ai_code_hashes",
@@ -20,6 +22,8 @@ public struct CursorHistoryReader: Sendable {
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
     ) {
         self.homeDirectory = homeDirectory
+        self.hasCustomStateVscdbPath = (stateVscdbPath != nil)
+        self.hasCustomAiTrackingDbPath = (aiTrackingDbPath != nil)
         self.usesDefaultHomeRoot = (stateVscdbPath == nil && aiTrackingDbPath == nil)
         let homeURL = URL(fileURLWithPath: homeDirectory)
         self.stateVscdbPath = stateVscdbPath ?? homeURL
@@ -43,8 +47,12 @@ public struct CursorHistoryReader: Sendable {
     }
 
     public func modificationDate() -> Date? {
-        let d1 = ReadOnlySQLite.combinedModificationDate(atPath: stateVscdbPath)
-        let d2 = ReadOnlySQLite.combinedModificationDate(atPath: aiTrackingDbPath)
+        let d1 = (try? resolveStateVscdbTarget()).flatMap {
+            ReadOnlySQLite.combinedModificationDate(atPath: $0.filePath, expectedContainmentDirectory: $0.containmentDirectory)
+        }
+        let d2 = (try? resolveAiTrackingTarget()).flatMap {
+            ReadOnlySQLite.combinedModificationDate(atPath: $0.filePath, expectedContainmentDirectory: $0.containmentDirectory)
+        }
         switch (d1, d2) {
         case (let a?, let b?): return max(a, b)
         case (let a?, nil): return a
@@ -62,9 +70,57 @@ public struct CursorHistoryReader: Sendable {
     }
 
     public func readSummary() throws -> CursorLocalSummary {
-        let fm = FileManager.default
-        let hasStateDB = fm.fileExists(atPath: stateVscdbPath)
-        let hasTrackingDB = fm.fileExists(atPath: aiTrackingDbPath)
+        let stateTarget = try resolveStateVscdbTarget()
+        let trackingTarget = try resolveAiTrackingTarget()
+
+        guard stateTarget != nil || trackingTarget != nil else {
+            return CursorLocalSummary(
+                composerRecordCount: 0,
+                trackingRowCount: 0,
+                hasLocalDatabase: false
+            )
+        }
+
+        var hasStateDB = false
+        var composerCount = 0
+        if let stateTarget {
+            do {
+                composerCount = try ReadOnlySQLite.withConnection(
+                    atPath: stateTarget.filePath,
+                    expectedContainmentDirectory: stateTarget.containmentDirectory
+                ) { db in
+                    guard try db.tableExists("cursorDiskKV") else { return 0 }
+                    let sql = "SELECT COUNT(*) FROM cursorDiskKV WHERE key LIKE 'composerData:%'"
+                    return SaturatingMath.clampedInt(from: max(0, try db.queryScalarInt64(sql) ?? 0))
+                }
+                hasStateDB = true
+            } catch SourceError.fileMissing {
+                hasStateDB = false
+            }
+        }
+
+        var hasTrackingDB = false
+        var trackingRows = 0
+        if let trackingTarget {
+            do {
+                trackingRows = try ReadOnlySQLite.withConnection(
+                    atPath: trackingTarget.filePath,
+                    expectedContainmentDirectory: trackingTarget.containmentDirectory
+                ) { db in
+                    var total = 0
+                    for table in Self.trackingBusinessTables {
+                        if try db.tableExists(table) {
+                            let count = try db.queryScalarInt64("SELECT COUNT(*) FROM \(table)") ?? 0
+                            total = SaturatingMath.addInt(total, SaturatingMath.clampedInt(from: max(0, count)))
+                        }
+                    }
+                    return total
+                }
+                hasTrackingDB = true
+            } catch SourceError.fileMissing {
+                hasTrackingDB = false
+            }
+        }
 
         guard hasStateDB || hasTrackingDB else {
             return CursorLocalSummary(
@@ -74,33 +130,60 @@ public struct CursorHistoryReader: Sendable {
             )
         }
 
-        var composerCount = 0
-        if hasStateDB {
-            composerCount = try ReadOnlySQLite.withConnection(atPath: stateVscdbPath) { db in
-                guard try db.tableExists("cursorDiskKV") else { return 0 }
-                let sql = "SELECT COUNT(*) FROM cursorDiskKV WHERE key LIKE 'composerData:%'"
-                return SaturatingMath.clampedInt(from: max(0, try db.queryScalarInt64(sql) ?? 0))
-            }
-        }
-
-        var trackingRows = 0
-        if hasTrackingDB {
-            trackingRows = try ReadOnlySQLite.withConnection(atPath: aiTrackingDbPath) { db in
-                var total = 0
-                for table in Self.trackingBusinessTables {
-                    if try db.tableExists(table) {
-                        let count = try db.queryScalarInt64("SELECT COUNT(*) FROM \(table)") ?? 0
-                        total = SaturatingMath.addInt(total, SaturatingMath.clampedInt(from: max(0, count)))
-                    }
-                }
-                return total
-            }
-        }
-
         return CursorLocalSummary(
             composerRecordCount: composerCount,
             trackingRowCount: trackingRows,
             hasLocalDatabase: true
         )
+    }
+
+    private func resolveStateVscdbTarget() throws -> LocalFileGuard.VerifiedTarget? {
+        let trustedRoot = URL(fileURLWithPath: homeDirectory)
+            .appendingPathComponent("Library/Application Support/Cursor", isDirectory: true)
+            .path
+        return try resolveTarget(
+            customPath: hasCustomStateVscdbPath ? stateVscdbPath : nil,
+            trustedRootPath: trustedRoot,
+            relativeComponents: ["User", "globalStorage"],
+            fileName: "state.vscdb"
+        )
+    }
+
+    private func resolveAiTrackingTarget() throws -> LocalFileGuard.VerifiedTarget? {
+        let trustedRoot = URL(fileURLWithPath: homeDirectory)
+            .appendingPathComponent(".cursor", isDirectory: true)
+            .path
+        return try resolveTarget(
+            customPath: hasCustomAiTrackingDbPath ? aiTrackingDbPath : nil,
+            trustedRootPath: trustedRoot,
+            relativeComponents: ["ai-tracking"],
+            fileName: "ai-code-tracking.db"
+        )
+    }
+
+    private func resolveTarget(
+        customPath: String?,
+        trustedRootPath: String,
+        relativeComponents: [String],
+        fileName: String
+    ) throws -> LocalFileGuard.VerifiedTarget? {
+        let result: Result<LocalFileGuard.VerifiedTarget, LocalFileGuard.GuardError>
+        if let customPath {
+            result = LocalFileGuard.resolveCustomTarget(forFilePath: customPath)
+        } else {
+            result = LocalFileGuard.resolveTrustedTarget(
+                rootPath: trustedRootPath,
+                relativeComponents: relativeComponents,
+                fileName: fileName
+            )
+        }
+        switch result {
+        case .success(let target):
+            return target
+        case .failure(.missing):
+            return nil
+        case .failure(.rejected(let reason)), .failure(.failed(let reason)):
+            throw SourceError.databaseOpenFailed(summary: TextSanitizer.sanitizeErrorSummary(reason))
+        }
     }
 }

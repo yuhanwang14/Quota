@@ -646,7 +646,8 @@ struct HistoryReadersTests {
         #expect(summary.workspaces.contains { $0.workspaceName == "Side" })
 
         let stamp = reader.historyFileStamp()
-        #expect(stamp.path == "empty,work")
+        #expect(stamp.path == HistoryFileStamp.pathDigest(for: "empty,work"))
+        #expect(stamp.path != "empty,work")
         #expect(stamp.modificationDate != nil)
 
         let primaryOnly = try AgyHistoryReader(databasePath: primaryDB).readSummary()
@@ -708,6 +709,383 @@ struct HistoryReadersTests {
             withDestinationURL: outsideDir.appendingPathComponent("outside.db-wal")
         )
         #expect(throws: SourceError.databaseOpenFailed(summary: "symlink sidecar rejected")) {
+            _ = try reader.readSummary()
+        }
+    }
+
+    @Test("HistoryFileStamp hashes raw paths and strips legacy raw paths on cache load")
+    func historyFileStampHashesPaths() throws {
+        let rawPath = "/Users/alice/.codex/state_5.sqlite"
+        let modDate = Date(timeIntervalSince1970: 1_796_515_200)
+        let stamp1 = HistoryFileStamp(path: rawPath, modificationDate: modDate)
+        let stamp2 = HistoryFileStamp(path: rawPath, modificationDate: modDate)
+        let otherStamp = HistoryFileStamp(path: "/Users/alice/.codex/state_6.sqlite", modificationDate: modDate)
+
+        #expect(stamp1 == stamp2)
+        #expect(stamp1 != otherStamp)
+        #expect(stamp1.path == HistoryFileStamp.pathDigest(for: rawPath))
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let encodedText = String(decoding: try encoder.encode(stamp1), as: UTF8.self)
+        #expect(!encodedText.contains("/Users/"))
+        #expect(!encodedText.contains("alice"))
+        #expect(!encodedText.contains("state_5.sqlite"))
+        #expect(!encodedText.contains(rawPath))
+
+        let legacyJSON = #"{"path":"/Users/alice/.codex/state_5.sqlite","modificationDate":"2026-12-06T00:00:00Z"}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let legacyDecoded = try decoder.decode(HistoryFileStamp.self, from: Data(legacyJSON.utf8))
+        #expect(legacyDecoded != stamp1)
+
+        let dir = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cacheURL = dir.appendingPathComponent("legacy-stamp-snapshot.json")
+        let cachePayload = """
+        {
+          "schemaVersion": \(AppSnapshotCache.currentSchemaVersion),
+          "savedAt": "2026-12-06T00:00:00Z",
+          "ocxAccounts": { "isRefreshing": false, "staleAfterSeconds": 240 },
+          "agyAccounts": { "isRefreshing": false, "staleAfterSeconds": 600 },
+          "ocxUsageToday": { "isRefreshing": false, "staleAfterSeconds": 300 },
+          "ocxUsage7d": { "isRefreshing": false, "staleAfterSeconds": 600 },
+          "ocxUsage30d": { "isRefreshing": false, "staleAfterSeconds": 600 },
+          "ocxUsageAll": { "isRefreshing": false, "staleAfterSeconds": 1200 },
+          "codexHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "codexTokenHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "claudeHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "agyHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "agyTokenHistory": { "isRefreshing": false, "staleAfterSeconds": 600 },
+          "cursorHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "historyFileStamps": {
+            "codexHistory": { "path": "\(rawPath)", "modificationDate": "2026-12-06T00:00:00Z" }
+          },
+          "agyTokenFileCache": {},
+          "agyTokenReaderVersion": \(AgyTokenHistoryReader.currentReaderVersion)
+        }
+        """
+        try Data(cachePayload.utf8).write(to: cacheURL)
+        let store = SnapshotCacheStore(fileURL: cacheURL)
+        let loaded = try #require(store.load())
+        #expect(loaded.historyFileStamps["codexHistory"]?.path == nil)
+        #expect(loaded.historyFileStamps["codexHistory"] != stamp1)
+
+        let subSecondDate = Date(timeIntervalSince1970: 1_796_515_200.345678)
+        let subSecondStamp = HistoryFileStamp(path: rawPath, modificationDate: subSecondDate)
+        let subSecondCacheURL = dir.appendingPathComponent("subsecond-stamp.json")
+        let subSecondStore = SnapshotCacheStore(fileURL: subSecondCacheURL)
+        try subSecondStore.save(
+            AppSnapshotCache(
+                savedAt: Date(),
+                ocxAccounts: SourceFetchState(staleAfterSeconds: 240),
+                agyAccounts: SourceFetchState(staleAfterSeconds: 600),
+                ocxUsageToday: SourceFetchState(staleAfterSeconds: 300),
+                historyFileStamps: ["codexHistory": subSecondStamp]
+            )
+        )
+        let reloadedSubSecond = try #require(subSecondStore.load())
+        #expect(reloadedSubSecond.historyFileStamps["codexHistory"] == subSecondStamp)
+        #expect(reloadedSubSecond.historyFileStamps["codexHistory"]?.modificationDate == subSecondDate)
+    }
+
+    @Test("ReadOnlySQLite rejects symlink, FIFO, and directory sidecars across -wal, -shm, and -journal and keeps nested read locks")
+    func readOnlySQLiteSidecarTypesAndNestedReads() throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let outsideDir = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        let outsideTarget = outsideDir.appendingPathComponent("sidecar.bin")
+        try Data([1, 2, 3]).write(to: outsideTarget)
+
+        let dbDir = root.appendingPathComponent("db", isDirectory: true)
+        try FileManager.default.createDirectory(at: dbDir, withIntermediateDirectories: true)
+        let dbPath = dbDir.appendingPathComponent("main.sqlite").path
+        try executeSQL(dbPath, statements: [
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, val TEXT);",
+            "INSERT INTO items VALUES (1, 'ok');"
+        ])
+
+        let nestedValues = try ReadOnlySQLite.withConnection(atPath: dbPath, expectedContainmentDirectory: dbDir.path) { outerDB in
+            let outerRows = try outerDB.queryRows("SELECT val FROM items") { $0.text(at: 0) ?? "" }
+            let innerRows = try ReadOnlySQLite.withConnection(atPath: dbPath, expectedContainmentDirectory: dbDir.path) { innerDB in
+                try innerDB.queryRows("SELECT val FROM items") { $0.text(at: 0) ?? "" }
+            }
+            let afterInnerRows = try outerDB.queryRows("SELECT val FROM items") { $0.text(at: 0) ?? "" }
+            return outerRows + innerRows + afterInnerRows
+        }
+        #expect(nestedValues == ["ok", "ok", "ok"])
+
+        let replacementDir = root.appendingPathComponent("db-replacement", isDirectory: true)
+        try FileManager.default.createDirectory(at: replacementDir, withIntermediateDirectories: true)
+        let replacementDBPath = replacementDir.appendingPathComponent("main.sqlite").path
+        try executeSQL(replacementDBPath, statements: [
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, val TEXT);",
+            "INSERT INTO items VALUES (1, 'swapped');"
+        ])
+        let oldDir = root.appendingPathComponent("db-old", isDirectory: true)
+        #expect(throws: SourceError.databaseOpenFailed(summary: "database swapped during open")) {
+            _ = try ReadOnlySQLite.withConnection(atPath: dbPath, expectedContainmentDirectory: dbDir.path) { db in
+                let val = try db.queryRows("SELECT val FROM items") { $0.text(at: 0) ?? "" }
+                try FileManager.default.moveItem(at: dbDir, to: oldDir)
+                try FileManager.default.moveItem(at: replacementDir, to: dbDir)
+                return val
+            }
+        }
+        try? FileManager.default.removeItem(at: dbDir)
+        try FileManager.default.moveItem(at: oldDir, to: dbDir)
+
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let sidecarURL = URL(fileURLWithPath: dbPath + suffix)
+            try FileManager.default.createSymbolicLink(at: sidecarURL, withDestinationURL: outsideTarget)
+            #expect(throws: SourceError.databaseOpenFailed(summary: "symlink sidecar rejected")) {
+                _ = try ReadOnlySQLite.withConnection(atPath: dbPath, expectedContainmentDirectory: dbDir.path) { db in
+                    try db.queryScalarInt64("SELECT COUNT(*) FROM items")
+                }
+            }
+            try FileManager.default.removeItem(at: sidecarURL)
+
+            let fifoRC = sidecarURL.withUnsafeFileSystemRepresentation { ptr in
+                ptr.map { mkfifo($0, 0o600) } ?? -1
+            }
+            #expect(fifoRC == 0)
+            #expect(throws: SourceError.databaseOpenFailed(summary: "non-regular sidecar rejected")) {
+                _ = try ReadOnlySQLite.withConnection(atPath: dbPath, expectedContainmentDirectory: dbDir.path) { db in
+                    try db.queryScalarInt64("SELECT COUNT(*) FROM items")
+                }
+            }
+            try FileManager.default.removeItem(at: sidecarURL)
+
+            try FileManager.default.createDirectory(at: sidecarURL, withIntermediateDirectories: true)
+            #expect(throws: SourceError.databaseOpenFailed(summary: "non-regular sidecar rejected")) {
+                _ = try ReadOnlySQLite.withConnection(atPath: dbPath, expectedContainmentDirectory: dbDir.path) { db in
+                    try db.queryScalarInt64("SELECT COUNT(*) FROM items")
+                }
+            }
+            try FileManager.default.removeItem(at: sidecarURL)
+        }
+    }
+
+    @Test("ClaudeHistoryReader supports symlinked trusted root while rejecting symlinks and non-regular files underneath")
+    func claudeHistoryRejectsSymlinksAndNonRegularFiles() throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let outsideDir = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        let outsideFile = outsideDir.appendingPathComponent("stats-cache.json")
+        let validData = try FixtureLoader.loadData("claude-stats-cache.json")
+        try validData.write(to: outsideFile)
+
+        let dotfilesClaude = root.appendingPathComponent("dotfiles/claude", isDirectory: true)
+        try FileManager.default.createDirectory(at: dotfilesClaude, withIntermediateDirectories: true)
+        let dotfilesStats = dotfilesClaude.appendingPathComponent("stats-cache.json")
+        try validData.write(to: dotfilesStats)
+
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let claudeDir = home.appendingPathComponent(".claude", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: claudeDir, withDestinationURL: dotfilesClaude)
+
+        let homeReader = ClaudeHistoryReader(homeDirectory: home.path)
+        #expect(homeReader.modificationDate() != nil)
+        let symlinkRootSummary = try homeReader.readSummary()
+        #expect(symlinkRootSummary.totalSessions == 5)
+        #expect(symlinkRootSummary.nonCachedTokens == 12_500)
+
+        try FileManager.default.removeItem(at: dotfilesStats)
+        try FileManager.default.createSymbolicLink(at: dotfilesStats, withDestinationURL: outsideFile)
+        #expect(homeReader.modificationDate() == nil)
+        #expect(throws: SourceError.self) {
+            _ = try homeReader.readSummary()
+        }
+        #expect(throws: SourceError.self) {
+            _ = try ClaudeHistoryReader(filePath: claudeDir.appendingPathComponent("stats-cache.json").path).readSummary()
+        }
+
+        try FileManager.default.removeItem(at: dotfilesStats)
+        let fifoRC = dotfilesStats.withUnsafeFileSystemRepresentation { ptr in
+            ptr.map { mkfifo($0, 0o600) } ?? -1
+        }
+        #expect(fifoRC == 0)
+        #expect(homeReader.modificationDate() == nil)
+        #expect(throws: SourceError.self) {
+            _ = try homeReader.readSummary()
+        }
+        try FileManager.default.removeItem(at: dotfilesStats)
+
+        try FileManager.default.removeItem(at: claudeDir)
+        try FileManager.default.createSymbolicLink(at: claudeDir, withDestinationURL: outsideFile)
+        #expect(homeReader.modificationDate() == nil)
+        #expect(throws: SourceError.self) {
+            _ = try homeReader.readSummary()
+        }
+    }
+
+    @Test("CodexHistoryReader, CodexRolloutReader, and ReadOnlySQLite support symlinked .codex root and reject symlinks or non-regular files underneath")
+    func codexAndSQLiteRejectSymlinksAndNonRegularFiles() async throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let outsideDir = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        let outsideDB = outsideDir.appendingPathComponent("state_5.sqlite")
+        try executeSQL(outsideDB.path, statements: [
+            "CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, tokens_used INTEGER NOT NULL DEFAULT 0, model TEXT);",
+            "INSERT INTO threads VALUES ('t1', '', 1700000000, 1700000100, 1234, 'gpt-5');"
+        ])
+        let outsideRollout = outsideDir.appendingPathComponent("secret.jsonl")
+        try """
+        {"timestamp":"2026-02-06T10:00:00Z","type":"turn_context","payload":{"model":"gpt-5.6-sol"}}
+        {"timestamp":"2026-02-06T10:01:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":50,"cached_input_tokens":0,"output_tokens":10,"reasoning_output_tokens":0,"total_tokens":60},"last_token_usage":{"input_tokens":50,"cached_input_tokens":0,"output_tokens":10,"reasoning_output_tokens":0,"total_tokens":60}}}}
+        """.write(to: outsideRollout, atomically: true, encoding: .utf8)
+
+        let dotfilesCodex = root.appendingPathComponent("dotfiles/codex", isDirectory: true)
+        let dotfilesSessions = dotfilesCodex.appendingPathComponent("sessions/2026/02/06", isDirectory: true)
+        try FileManager.default.createDirectory(at: dotfilesSessions, withIntermediateDirectories: true)
+        let dotfilesRollout = dotfilesSessions.appendingPathComponent("r1.jsonl")
+        try FileManager.default.copyItem(at: outsideRollout, to: dotfilesRollout)
+
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let codexDir = home.appendingPathComponent(".codex", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: codexDir, withDestinationURL: dotfilesCodex)
+
+        let dotfilesDB = dotfilesCodex.appendingPathComponent("state_5.sqlite")
+        try executeSQL(dotfilesDB.path, statements: [
+            "CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, tokens_used INTEGER NOT NULL DEFAULT 0, model TEXT);",
+            "INSERT INTO threads VALUES ('t1', '\(codexDir.appendingPathComponent("sessions/2026/02/06/r1.jsonl").path)', 1700000000, 1700000100, 1234, 'gpt-5.6-sol');"
+        ])
+
+        let cutoff = Date(timeIntervalSince1970: 1_800_000_000)
+        let codexReader = CodexHistoryReader(homeDirectory: home.path, timeZone: TimeZone(secondsFromGMT: 0)!)
+        let rolloutReader = CodexRolloutReader(homeDirectory: home.path, timeZone: TimeZone(secondsFromGMT: 0)!)
+
+        #expect(codexReader.modificationDate() != nil)
+        let dotfileSummary = try codexReader.readSummary(cutoffDate: cutoff)
+        #expect(dotfileSummary.threadCount == 1)
+        #expect(dotfileSummary.cumulativeTokensUsed == 1234)
+        let dotfileRollout = try await rolloutReader.scan(cutoffDate: cutoff)
+        #expect(dotfileRollout.summary.resolvedFileCount == 1)
+        #expect(dotfileRollout.summary.totals.requests == 1)
+
+        try FileManager.default.removeItem(at: dotfilesRollout)
+        try FileManager.default.createSymbolicLink(at: dotfilesRollout, withDestinationURL: outsideRollout)
+        let symlinkRolloutScan = try await rolloutReader.scan(cutoffDate: cutoff)
+        #expect(symlinkRolloutScan.summary.resolvedFileCount == 0)
+        #expect(symlinkRolloutScan.summary.totals.requests == 0)
+
+        let subdirSessions = dotfilesCodex.appendingPathComponent("sessions")
+        try FileManager.default.removeItem(at: subdirSessions)
+        try FileManager.default.createSymbolicLink(at: subdirSessions, withDestinationURL: outsideDir)
+        let symlinkSubdirScan = try await rolloutReader.scan(cutoffDate: cutoff)
+        #expect(symlinkSubdirScan.summary.resolvedFileCount == 0)
+        #expect(symlinkSubdirScan.summary.totals.requests == 0)
+
+        try FileManager.default.removeItem(at: dotfilesDB)
+        try FileManager.default.createSymbolicLink(at: dotfilesDB, withDestinationURL: outsideDB)
+        #expect(codexReader.modificationDate() == nil)
+        #expect(throws: SourceError.self) {
+            _ = try codexReader.readSummary(cutoffDate: cutoff)
+        }
+        await #expect(throws: SourceError.self) {
+            _ = try await rolloutReader.scan(cutoffDate: cutoff)
+        }
+        #expect(throws: SourceError.self) {
+            _ = try ReadOnlySQLite.withConnection(atPath: dotfilesDB.path) { db in
+                try db.tableExists("threads")
+            }
+        }
+        #expect(throws: SourceError.self) {
+            _ = try CodexHistoryReader(databasePath: dotfilesDB.path).readSummary(cutoffDate: cutoff)
+        }
+
+        try FileManager.default.removeItem(at: dotfilesDB)
+        let fifoRC = dotfilesDB.withUnsafeFileSystemRepresentation { ptr in
+            ptr.map { mkfifo($0, 0o600) } ?? -1
+        }
+        #expect(fifoRC == 0)
+        #expect(throws: SourceError.self) {
+            _ = try codexReader.readSummary(cutoffDate: cutoff)
+        }
+    }
+
+    @Test("CursorHistoryReader supports symlinked trusted roots while rejecting symlinks and non-regular files underneath")
+    func cursorHistoryRejectsSymlinksAndNonRegularFiles() throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let outsideDir = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        let outsideState = outsideDir.appendingPathComponent("state.vscdb")
+        let outsideTracking = outsideDir.appendingPathComponent("ai-code-tracking.db")
+        try executeSQL(outsideState.path, statements: [
+            "CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB);",
+            "INSERT INTO cursorDiskKV VALUES ('composerData:1', X'01');"
+        ])
+        try executeSQL(outsideTracking.path, statements: [
+            "CREATE TABLE ai_code_hashes (hash TEXT PRIMARY KEY);",
+            "INSERT INTO ai_code_hashes VALUES ('h1');"
+        ])
+
+        let dotfilesCursorSupport = root.appendingPathComponent("dotfiles/cursor-support", isDirectory: true)
+        let dotfilesGlobalStorage = dotfilesCursorSupport.appendingPathComponent("User/globalStorage", isDirectory: true)
+        try FileManager.default.createDirectory(at: dotfilesGlobalStorage, withIntermediateDirectories: true)
+        let dotfilesState = dotfilesGlobalStorage.appendingPathComponent("state.vscdb")
+        try FileManager.default.copyItem(at: outsideState, to: dotfilesState)
+
+        let dotfilesDotCursor = root.appendingPathComponent("dotfiles/dot-cursor", isDirectory: true)
+        let dotfilesTrackingDir = dotfilesDotCursor.appendingPathComponent("ai-tracking", isDirectory: true)
+        try FileManager.default.createDirectory(at: dotfilesTrackingDir, withIntermediateDirectories: true)
+        let dotfilesTracking = dotfilesTrackingDir.appendingPathComponent("ai-code-tracking.db")
+        try FileManager.default.copyItem(at: outsideTracking, to: dotfilesTracking)
+
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        let appSupport = home.appendingPathComponent("Library/Application Support", isDirectory: true)
+        try FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: appSupport.appendingPathComponent("Cursor"),
+            withDestinationURL: dotfilesCursorSupport
+        )
+        try FileManager.default.createSymbolicLink(
+            at: home.appendingPathComponent(".cursor"),
+            withDestinationURL: dotfilesDotCursor
+        )
+
+        let reader = CursorHistoryReader(homeDirectory: home.path)
+        let symlinkRootSummary = try reader.readSummary()
+        #expect(symlinkRootSummary.hasLocalDatabase == true)
+        #expect(symlinkRootSummary.composerRecordCount == 1)
+        #expect(symlinkRootSummary.trackingRowCount == 1)
+
+        try FileManager.default.removeItem(at: dotfilesState)
+        try FileManager.default.createSymbolicLink(at: dotfilesState, withDestinationURL: outsideState)
+        #expect(throws: SourceError.self) {
+            _ = try reader.readSummary()
+        }
+        try FileManager.default.removeItem(at: dotfilesState)
+        try FileManager.default.copyItem(at: outsideState, to: dotfilesState)
+
+        try FileManager.default.removeItem(at: dotfilesTracking)
+        try FileManager.default.createSymbolicLink(at: dotfilesTracking, withDestinationURL: outsideTracking)
+        #expect(throws: SourceError.self) {
+            _ = try reader.readSummary()
+        }
+        try FileManager.default.removeItem(at: dotfilesTracking)
+
+        let fifoRC = dotfilesTracking.withUnsafeFileSystemRepresentation { ptr in
+            ptr.map { mkfifo($0, 0o600) } ?? -1
+        }
+        #expect(fifoRC == 0)
+        #expect(throws: SourceError.self) {
+            _ = try reader.readSummary()
+        }
+        try FileManager.default.removeItem(at: dotfilesTracking)
+
+        try FileManager.default.removeItem(at: dotfilesTrackingDir)
+        try FileManager.default.createSymbolicLink(at: dotfilesTrackingDir, withDestinationURL: outsideDir)
+        #expect(throws: SourceError.self) {
             _ = try reader.readSummary()
         }
     }

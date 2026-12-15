@@ -1072,7 +1072,9 @@ final class AppStore {
 
     func setCapacityMultiplierOverride(_ multiplier: Double?, for accountID: String) {
         commitPreferences { prefs in
-            prefs.capacityMultiplierOverrides[accountID] = multiplier
+            prefs.capacityMultiplierOverrides[accountID] = multiplier.flatMap {
+                PlanCapacity.isValidMultiplier($0) ? $0 : nil
+            }
         }
     }
 

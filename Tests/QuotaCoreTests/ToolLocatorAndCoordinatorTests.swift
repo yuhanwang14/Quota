@@ -2856,6 +2856,139 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(await counter.codex7dCount == 2)
         #expect(await recorder.sawStaleBroadcast)
     }
+
+    @Test("Legacy raw path in historyFileStamps triggers one Codex reload and persists only SHA-256 digest")
+    func legacyRawPathHistoryStampReloadsOnceAndOverwritesWithDigest() async throws {
+        let dir = try createCanonicalTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let utc = TimeZone(identifier: "UTC")!
+        let clock = MutableClock(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let home = dir.appendingPathComponent("home", isDirectory: true)
+        let codexDir = home.appendingPathComponent(".codex", isDirectory: true)
+        try FileManager.default.createDirectory(at: codexDir, withIntermediateDirectories: true)
+        let dbPath = codexDir.appendingPathComponent("state_5.sqlite").path
+        try createCodexSQLite(at: dbPath, threadCreatedAt: 1_784_887_200)
+
+        let codexReader = CodexHistoryReader(homeDirectory: home.path, timeZone: utc)
+        let modDate = try #require(codexReader.modificationDate())
+        let iso = ISO8601DateFormatter()
+        let modDateStr = iso.string(from: modDate)
+        let staleFetchedAtStr = iso.string(from: clock.now.addingTimeInterval(-600))
+        let cutoffDate = Date(timeIntervalSince1970: 1_784_937_600)
+
+        let ocxClient = ProgrammableOcxClient()
+        await ocxClient.setUsageAllFirstDay("2026-07-25")
+        let ocxAllReport = try await ocxClient.fetchUsage(range: .all, surface: .all, timeZone: utc)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let ocxAllJSON = String(decoding: try encoder.encode(
+            SourceFetchState(value: ocxAllReport, fetchedAt: clock.now, staleAfterSeconds: 1200)
+        ), as: UTF8.self)
+        let staleSummaryJSON = String(decoding: try encoder.encode(
+            SourceFetchState(
+                value: CodexLegacySummary(
+                    cutoffDate: cutoffDate,
+                    span: nil,
+                    threadCount: 1,
+                    mainThreadCount: 1,
+                    subagentThreadCount: 0,
+                    straddlingThreadCount: 0,
+                    cumulativeTokensUsed: 555,
+                    modelBreakdown: [],
+                    dailyByCreatedDate: []
+                ),
+                fetchedAt: clock.now.addingTimeInterval(-600),
+                staleAfterSeconds: 1800
+            )
+        ), as: UTF8.self)
+
+        let cacheURL = dir.appendingPathComponent("snapshot.json")
+        let legacyRawPath = "/Users/alice/.codex/state_5.sqlite"
+        let legacyCacheJSON = """
+        {
+          "schemaVersion": \(AppSnapshotCache.currentSchemaVersion),
+          "savedAt": "\(staleFetchedAtStr)",
+          "ocxAccounts": { "isRefreshing": false, "staleAfterSeconds": 240 },
+          "agyAccounts": { "isRefreshing": false, "staleAfterSeconds": 600 },
+          "ocxUsageToday": { "isRefreshing": false, "staleAfterSeconds": 300 },
+          "ocxUsage7d": { "isRefreshing": false, "staleAfterSeconds": 600 },
+          "ocxUsage30d": { "isRefreshing": false, "staleAfterSeconds": 600 },
+          "ocxUsageAll": \(ocxAllJSON),
+          "codexHistory": \(staleSummaryJSON),
+          "codexTokenHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "claudeHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "agyHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "agyTokenHistory": { "isRefreshing": false, "staleAfterSeconds": 600 },
+          "cursorHistory": { "isRefreshing": false, "staleAfterSeconds": 1800 },
+          "historyFileStamps": {
+            "codexHistory": { "path": "\(legacyRawPath)", "modificationDate": "\(modDateStr)" }
+          },
+          "agyTokenFileCache": {},
+          "agyTokenReaderVersion": \(AgyTokenHistoryReader.currentReaderVersion)
+        }
+        """
+        try Data(legacyCacheJSON.utf8).write(to: cacheURL)
+
+        let cacheStore = SnapshotCacheStore(fileURL: cacheURL)
+        let coordinator = RefreshCoordinator(
+            preferences: UserPreferences(),
+            ocxClient: ocxClient,
+            agyClient: MockAgyClient(),
+            codexReader: codexReader,
+            codexRolloutReader: CodexRolloutReader(homeDirectory: home.path, timeZone: utc),
+            claudeReader: ClaudeHistoryReader(filePath: dir.appendingPathComponent("missing-claude.json").path),
+            agyHistoryReader: AgyHistoryReader(databasePath: dir.appendingPathComponent("missing-agy.db").path),
+            agyTokenReader: AgyTokenHistoryReader(directories: [dir.appendingPathComponent("missing-agy-dir").path], timeZone: utc),
+            cursorReader: CursorHistoryReader(
+                stateVscdbPath: dir.appendingPathComponent("missing-c1.db").path,
+                aiTrackingDbPath: dir.appendingPathComponent("missing-c2.db").path
+            ),
+            cacheStore: cacheStore,
+            nowProvider: { clock.now }
+        )
+        await coordinator.loadCachedSnapshot()
+        await coordinator.refreshHistoryLazily(force: false)
+
+        let snapAfterFirst = await coordinator.currentSnapshot()
+        #expect(snapAfterFirst.codexHistory.value?.cumulativeTokensUsed == 1000)
+        #expect(snapAfterFirst.codexHistory.fetchedAt == clock.now)
+
+        let persisted = try #require(cacheStore.load())
+        let resolvedDBPath = try #require(codexReader.resolveDatabasePath())
+        #expect(persisted.historyFileStamps["codexHistory"]?.path == HistoryFileStamp.pathDigest(for: resolvedDBPath))
+        let persistedText = String(decoding: try Data(contentsOf: cacheURL), as: UTF8.self)
+        #expect(!persistedText.contains("/Users/"))
+        #expect(!persistedText.contains("state_5.sqlite"))
+        #expect(!persistedText.contains(resolvedDBPath))
+
+        clock.advance(by: 400)
+        await coordinator.refreshHistoryLazily(force: false)
+        let snapAfterSecond = await coordinator.currentSnapshot()
+        #expect(snapAfterSecond.codexHistory.fetchedAt == Date(timeIntervalSince1970: 1_800_000_000))
+
+        let restarted = RefreshCoordinator(
+            preferences: UserPreferences(),
+            ocxClient: ocxClient,
+            agyClient: MockAgyClient(),
+            codexReader: codexReader,
+            codexRolloutReader: CodexRolloutReader(homeDirectory: home.path, timeZone: utc),
+            claudeReader: ClaudeHistoryReader(filePath: dir.appendingPathComponent("missing-claude.json").path),
+            agyHistoryReader: AgyHistoryReader(databasePath: dir.appendingPathComponent("missing-agy.db").path),
+            agyTokenReader: AgyTokenHistoryReader(directories: [dir.appendingPathComponent("missing-agy-dir").path], timeZone: utc),
+            cursorReader: CursorHistoryReader(
+                stateVscdbPath: dir.appendingPathComponent("missing-c1.db").path,
+                aiTrackingDbPath: dir.appendingPathComponent("missing-c2.db").path
+            ),
+            cacheStore: cacheStore,
+            nowProvider: { clock.now }
+        )
+        await restarted.loadCachedSnapshot()
+        clock.advance(by: 400)
+        await restarted.refreshHistoryLazily(force: false)
+        let snapAfterRestart = await restarted.currentSnapshot()
+        #expect(snapAfterRestart.codexHistory.fetchedAt == Date(timeIntervalSince1970: 1_800_000_000))
+    }
 }
 
 private actor RollingMockOcxClient: OcxDataClient {

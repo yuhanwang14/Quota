@@ -590,6 +590,179 @@ struct OptionalDataSourcesTests {
         #expect(!usageTooltip.contains("Antigravity"))
         #expect(!usageTooltip.contains("Codex"))
     }
+
+    @Test("Disabling Codex or agy clears per-file caches and prevents persisting or loading disabled source caches")
+    func disabledSourcesClearAndFilterPerFileCaches() async throws {
+        let home = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let utc = TimeZone(identifier: "UTC")!
+        let rolloutEntry = CodexRolloutFileCacheEntry(
+            readerVersion: CodexRolloutReader.currentReaderVersion,
+            fingerprint: CodexRolloutFileFingerprint(
+                pathHash: "abc123def4567890",
+                fileSize: 120,
+                mtimeSec: 1_784_887_200,
+                mtimeNsec: 0,
+                device: 1,
+                inode: 2
+            ),
+            threadID: "t-disabled",
+            forkedFromID: nil,
+            totalTuples: [],
+            events: [
+                CodexCachedTokenEvent(
+                    totalTupleIndex: nil,
+                    timestamp: 1_784_887_260,
+                    day: nil,
+                    model: "gpt-5.6-sol",
+                    nonCachedInputTokens: 100,
+                    cachedInputTokens: 0,
+                    cacheWriteTokens: 0,
+                    outputTokens: 20,
+                    reasoningOutputTokens: 0
+                )
+            ]
+        )
+        let agyEntry = AgyTokenFileCacheEntry(
+            readerVersion: AgyTokenHistoryReader.currentReaderVersion,
+            timeZoneIdentifier: utc.identifier,
+            priceCatalogVersion: ModelPriceCatalog.version,
+            fingerprint: AgyTokenDBFingerprint(
+                rootIndex: 0,
+                fileHash: "1122334455667788",
+                fileSize: 4096,
+                mtimeSec: 1_784_887_200,
+                mtimeNsec: 0,
+                walSize: nil,
+                walMtimeSec: nil,
+                walMtimeNsec: nil
+            ),
+            dailyBuckets: [
+                AgyTokenDayPoint(
+                    date: "2026-07-24",
+                    steps: 1,
+                    nonCachedInputTokens: 50,
+                    outputTokens: 10,
+                    cacheReadTokens: 0,
+                    cacheWriteTokens: 0,
+                    thinkingTokens: 0,
+                    models: []
+                )
+            ]
+        )
+        let emptyCodexSummary = CodexRolloutHistorySummary(
+            cutoffDate: nil,
+            totals: CodexRolloutTotals(),
+            span: nil,
+            threadCount: 0,
+            mainThreadCount: 0,
+            subagentThreadCount: 0,
+            straddlingThreadCount: 0,
+            resolvedFileCount: 0,
+            models: [],
+            dailyByDate: []
+        )
+        let emptyAgySummary = AgyTokenHistorySummary(
+            totals: AgyTokenTotals(),
+            span: nil,
+            scannedDatabaseCount: 0,
+            failedDatabaseCount: 0,
+            models: [],
+            dailyByDate: []
+        )
+        let cacheURL = home.appendingPathComponent("cache/snapshot.json")
+        let cacheStore = SnapshotCacheStore(fileURL: cacheURL)
+        let seededCache = AppSnapshotCache(
+            schemaVersion: AppSnapshotCache.currentSchemaVersion,
+            savedAt: Date(),
+            ocxAccounts: SourceFetchState(staleAfterSeconds: 240),
+            agyAccounts: SourceFetchState(staleAfterSeconds: 600),
+            ocxUsageToday: SourceFetchState(staleAfterSeconds: 300),
+            codexTokenHistory: SourceFetchState(
+                value: emptyCodexSummary,
+                fetchedAt: Date(),
+                staleAfterSeconds: 1800
+            ),
+            agyTokenHistory: SourceFetchState(
+                value: emptyAgySummary,
+                fetchedAt: Date(),
+                staleAfterSeconds: 600
+            ),
+            historyFileStamps: [
+                "codexHistory": HistoryFileStamp(path: "/Users/alice/.codex/state_5.sqlite", modificationDate: Date()),
+                "codexTokenHistory": HistoryFileStamp(path: "/Users/alice/.codex/state_5.sqlite", modificationDate: Date()),
+                "agyHistory": HistoryFileStamp(path: "work", modificationDate: Date()),
+                "claudeHistory": HistoryFileStamp(path: nil, modificationDate: Date())
+            ],
+            codexRolloutFileCache: ["abc123def4567890": rolloutEntry],
+            codexRolloutReaderVersion: CodexRolloutReader.currentReaderVersion,
+            codexRolloutCutoffDate: Date(timeIntervalSince1970: 1_784_937_600),
+            codexRolloutTimeZoneIdentifier: utc.identifier,
+            agyTokenFileCache: ["0:1122334455667788": agyEntry],
+            agyTokenReaderVersion: AgyTokenHistoryReader.currentReaderVersion,
+            agyTokenTimeZoneIdentifier: utc.identifier
+        )
+        try cacheStore.save(seededCache)
+
+        let enabledCoordinator = RefreshCoordinator(
+            preferences: UserPreferences(),
+            ocxClient: OcxCLIClient(runner: CommandRunner(locator: ToolLocator(homeDirectory: home.path, extraBinDirectories: [], zstdDirectories: []))),
+            agyClient: AgyCLIClient(runner: CommandRunner(locator: ToolLocator(homeDirectory: home.path, extraBinDirectories: [], zstdDirectories: []))),
+            codexReader: CodexHistoryReader(homeDirectory: home.path, timeZone: utc),
+            codexRolloutReader: CodexRolloutReader(homeDirectory: home.path, timeZone: utc),
+            claudeReader: ClaudeHistoryReader(homeDirectory: home.path),
+            agyHistoryReader: AgyHistoryReader(homeDirectory: home.path),
+            agyTokenReader: AgyTokenHistoryReader(homeDirectory: home.path, timeZone: utc),
+            agyAccountDiscovery: AgyAccountDiscovery(homeDirectory: home.path),
+            cursorReader: CursorHistoryReader(homeDirectory: home.path),
+            cacheStore: cacheStore
+        )
+        await enabledCoordinator.loadCachedSnapshot()
+        await enabledCoordinator.updatePreferences(UserPreferences(disabledSources: [.codex, .agy]))
+
+        let afterDisable = try #require(cacheStore.load())
+        #expect(afterDisable.codexRolloutFileCache.isEmpty)
+        #expect(afterDisable.codexRolloutTimeZoneIdentifier == nil)
+        #expect(afterDisable.agyTokenFileCache.isEmpty)
+        #expect(afterDisable.agyTokenTimeZoneIdentifier == nil)
+        #expect(afterDisable.historyFileStamps["codexHistory"] == nil)
+        #expect(afterDisable.historyFileStamps["codexTokenHistory"] == nil)
+        #expect(afterDisable.historyFileStamps["agyHistory"] == nil)
+        #expect(afterDisable.historyFileStamps["claudeHistory"] != nil)
+
+        try cacheStore.save(seededCache)
+        let disabledOnLaunch = RefreshCoordinator(
+            preferences: UserPreferences(disabledSources: [.codex, .agy]),
+            ocxClient: OcxCLIClient(runner: CommandRunner(locator: ToolLocator(homeDirectory: home.path, extraBinDirectories: [], zstdDirectories: []))),
+            agyClient: AgyCLIClient(runner: CommandRunner(locator: ToolLocator(homeDirectory: home.path, extraBinDirectories: [], zstdDirectories: []))),
+            codexReader: CodexHistoryReader(homeDirectory: home.path, timeZone: utc),
+            codexRolloutReader: CodexRolloutReader(homeDirectory: home.path, timeZone: utc),
+            claudeReader: ClaudeHistoryReader(homeDirectory: home.path),
+            agyHistoryReader: AgyHistoryReader(homeDirectory: home.path),
+            agyTokenReader: AgyTokenHistoryReader(homeDirectory: home.path, timeZone: utc),
+            agyAccountDiscovery: AgyAccountDiscovery(homeDirectory: home.path),
+            cursorReader: CursorHistoryReader(homeDirectory: home.path),
+            cacheStore: cacheStore
+        )
+        await disabledOnLaunch.loadCachedSnapshot()
+        await disabledOnLaunch.updatePreferences(UserPreferences(ocxPollIntervalSeconds: 30, disabledSources: [.codex, .agy]))
+
+        let afterLoadWhileDisabled = try #require(cacheStore.load())
+        #expect(afterLoadWhileDisabled.codexRolloutFileCache.isEmpty)
+        #expect(afterLoadWhileDisabled.codexRolloutTimeZoneIdentifier == nil)
+        #expect(afterLoadWhileDisabled.agyTokenFileCache.isEmpty)
+        #expect(afterLoadWhileDisabled.agyTokenTimeZoneIdentifier == nil)
+        #expect(afterLoadWhileDisabled.historyFileStamps["codexHistory"] == nil)
+        #expect(afterLoadWhileDisabled.historyFileStamps["codexTokenHistory"] == nil)
+        #expect(afterLoadWhileDisabled.historyFileStamps["agyHistory"] == nil)
+        #expect(afterLoadWhileDisabled.historyFileStamps["claudeHistory"] != nil)
+
+        let rawJSON = String(decoding: try Data(contentsOf: cacheURL), as: UTF8.self)
+        #expect(!rawJSON.contains("abc123def4567890"))
+        #expect(!rawJSON.contains("1122334455667788"))
+        #expect(!rawJSON.contains("/Users/"))
+    }
 }
 
 private actor ShellCallCounter {

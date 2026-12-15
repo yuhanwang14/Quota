@@ -498,6 +498,38 @@ struct PlanTierTests {
         #expect(PlanBadgeLevel(multiplier: 10) == .top)
         #expect(PlanBadgeLevel(multiplier: 20) == .top)
     }
+
+    @Test("Abnormal plan multipliers fall back to safe defaults without crashing")
+    func abnormalPlanMultipliersFallbackSafely() throws {
+        let abnormalValues: [Double] = [
+            .nan,
+            .infinity,
+            -.infinity,
+            0,
+            -1,
+            -1e20,
+            Double(Int.max),
+            1e20,
+            .greatestFiniteMagnitude
+        ]
+        for abnormal in abnormalValues {
+            #expect(PlanCapacity.isValidMultiplier(abnormal) == false)
+            #expect(PlanCapacity.formatMultiplier(abnormal) == "×1")
+            #expect(PlanBadgeLevel(multiplier: abnormal) == .entry)
+        }
+
+        let claudeMax = makeAccount(id: "ocx:anthropic:max", provider: .anthropic, plan: "max_5x")
+        let ultraGemini = makeAccount(id: "agy:Gemini Models", source: .agy, provider: .antigravity, plan: "Google AI Ultra")
+        for abnormal in abnormalValues {
+            #expect(PlanCapacity.effectiveMultiplier(for: claudeMax, overrides: [claudeMax.id: abnormal]) == 5)
+            #expect(PlanCapacity.effectiveMultiplier(for: ultraGemini, overrides: [ultraGemini.id: abnormal]) == 20)
+        }
+        #expect(PlanCapacity.effectiveMultiplier(for: claudeMax, overrides: [claudeMax.id: 10]) == 10)
+
+        let prefsJSON = #"{"capacityMultiplierOverrides":{"huge":1e30,"neg":-2,"zero":0,"valid":6.25}}"#
+        let decodedPrefs = try JSONDecoder().decode(UserPreferences.self, from: Data(prefsJSON.utf8))
+        #expect(decodedPrefs.capacityMultiplierOverrides == ["valid": 6.25])
+    }
 }
 
 private struct PlanTierFixtureAgyClient: AgyDataClient {

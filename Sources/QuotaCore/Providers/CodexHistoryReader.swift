@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct CodexHistoryReader: Sendable {
@@ -31,27 +32,72 @@ public struct CodexHistoryReader: Sendable {
     }
 
     public func resolveDatabasePath() -> String? {
+        try? resolveVerifiedDatabaseTarget()?.filePath
+    }
+
+    func resolveVerifiedDatabaseTarget() throws -> LocalFileGuard.VerifiedTarget? {
         if let customDatabasePath {
-            return FileManager.default.fileExists(atPath: customDatabasePath) ? customDatabasePath : nil
+            switch LocalFileGuard.resolveCustomTarget(forFilePath: customDatabasePath) {
+            case .success(let target):
+                return target
+            case .failure(.missing):
+                return nil
+            case .failure(.rejected(let reason)), .failure(.failed(let reason)):
+                throw SourceError.databaseOpenFailed(summary: TextSanitizer.sanitizeErrorSummary(reason))
+            }
         }
-        let codexDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex", isDirectory: true)
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: codexDir.path) else {
+
+        let dirFD: Int32
+        let canonicalDir: String
+        let codexRoot = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex", isDirectory: true).path
+        switch LocalFileGuard.openVerifiedTrustedRoot(rootPath: codexRoot, relativeComponents: []) {
+        case .success(let dir):
+            dirFD = dir.fd
+            canonicalDir = dir.canonicalPath
+        case .failure(.missing):
+            return nil
+        case .failure(.rejected(let reason)), .failure(.failed(let reason)):
+            throw SourceError.databaseOpenFailed(summary: TextSanitizer.sanitizeErrorSummary(reason))
+        }
+        defer { Darwin.close(dirFD) }
+
+        guard let entries = LocalFileGuard.listDirectoryEntries(fd: dirFD) else {
             return nil
         }
 
-        let stateFiles = entries.compactMap { name -> (version: Int, path: String)? in
-            guard name.hasPrefix("state_"), name.hasSuffix(".sqlite") else { return nil }
+        let stateFiles = entries.compactMap { name -> (version: Int, name: String)? in
+            guard LocalFileGuard.isSafeSingleFilenameComponent(name),
+                  name.hasPrefix("state_"),
+                  name.hasSuffix(".sqlite") else {
+                return nil
+            }
             let start = name.index(name.startIndex, offsetBy: "state_".count)
             let end = name.index(name.endIndex, offsetBy: -".sqlite".count)
-            guard start < end, let version = Int(name[start..<end]) else { return nil }
-            return (version, codexDir.appendingPathComponent(name).path)
+            guard start < end, let version = Int(name[start..<end]) else {
+                return nil
+            }
+            return (version, name)
         }
-        return stateFiles.sorted { $0.version > $1.version }.first?.path
+        guard let selected = stateFiles.sorted(by: { $0.version > $1.version }).first else {
+            return nil
+        }
+
+        switch LocalFileGuard.verifyLeafTarget(inDirectoryFD: dirFD, canonicalDirectory: canonicalDir, fileName: selected.name) {
+        case .success(let target):
+            return target
+        case .failure(.missing):
+            return nil
+        case .failure(.rejected(let reason)), .failure(.failed(let reason)):
+            throw SourceError.databaseOpenFailed(summary: TextSanitizer.sanitizeErrorSummary(reason))
+        }
     }
 
     public func modificationDate() -> Date? {
-        guard let path = resolveDatabasePath() else { return nil }
-        return ReadOnlySQLite.combinedModificationDate(atPath: path)
+        guard let target = try? resolveVerifiedDatabaseTarget() else { return nil }
+        return ReadOnlySQLite.combinedModificationDate(
+            atPath: target.filePath,
+            expectedContainmentDirectory: target.containmentDirectory
+        )
     }
 
     public static func computeCutoffDate(
@@ -103,7 +149,7 @@ public struct CodexHistoryReader: Sendable {
     }
 
     public func readSummary(cutoffDate: Date) throws -> CodexLegacySummary {
-        guard let dbPath = resolveDatabasePath() else {
+        guard let target = try resolveVerifiedDatabaseTarget() else {
             throw SourceError.fileMissing
         }
 
@@ -117,7 +163,10 @@ public struct CodexHistoryReader: Sendable {
             let source: String?
         }
 
-        let rows: [RawThreadRow] = try ReadOnlySQLite.withConnection(atPath: dbPath) { db in
+        let rows: [RawThreadRow] = try ReadOnlySQLite.withConnection(
+            atPath: target.filePath,
+            expectedContainmentDirectory: target.containmentDirectory
+        ) { db in
             let cols = try db.tableColumns("threads")
             guard cols.contains("created_at"), cols.contains("tokens_used") else {
                 throw SourceError.decodeFailed(summary: "threads schema missing required columns")

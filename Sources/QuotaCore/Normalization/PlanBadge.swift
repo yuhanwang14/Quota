@@ -6,9 +6,10 @@ public enum PlanBadgeLevel: Equatable, Sendable {
     case top
 
     public init(multiplier: Double) {
-        if multiplier >= 10 {
+        let safe = PlanCapacity.sanitizedMultiplier(multiplier)
+        if safe >= 10 {
             self = .top
-        } else if multiplier > 1 {
+        } else if safe > 1 {
             self = .middle
         } else {
             self = .entry
