@@ -1747,7 +1747,7 @@ private struct OverviewTableItem: Identifiable {
         let childItems = row.sources.map { src in
             OverviewTableItem(
                 id: src.id,
-                displayName: src.displayName,
+                displayName: src.localizedDisplayName(),
                 subtitle: nil,
                 family: row.family,
                 logoKey: nil,
@@ -1775,8 +1775,8 @@ private struct OverviewTableItem: Identifiable {
 
         return OverviewTableItem(
             id: row.id,
-            displayName: row.displayName,
-            subtitle: row.subtitle,
+            displayName: row.localizedDisplayName(),
+            subtitle: row.localizedSubtitle(),
             family: row.family,
             logoKey: row.logoKey,
             isAmbiguous: row.isAmbiguous,

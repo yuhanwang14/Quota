@@ -127,8 +127,9 @@ public struct QuotaInstrument: View {
     let weeklyFraction: Double?
     let alert: CompanionAlertLevel
     let compact: Bool
-    let direction: String
+    let direction: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     public init(
         family: CompanionModelFamily,
@@ -137,7 +138,7 @@ public struct QuotaInstrument: View {
         weeklyFraction: Double? = nil,
         alert: CompanionAlertLevel = .none,
         compact: Bool = false,
-        direction: String = "剩余"
+        direction: String? = nil
     ) {
         self.family = family
         self.fraction = fraction
@@ -153,12 +154,29 @@ public struct QuotaInstrument: View {
         let hasDual = fiveHourFraction != nil && weeklyFraction != nil
         let outerFraction = hasDual ? fiveHourFraction : fraction
         let innerFraction = hasDual ? weeklyFraction : nil
-        let alertSuffix = alert == .none ? "" : "，额度不足"
+        let resolvedDirection = direction ?? AppLocalization.string("design.direction.remaining", bundle: .module, locale: locale)
+        let alertSuffix = alert == .none ? "" : AppLocalization.string("design.instrument.low_quota_suffix", bundle: .module, locale: locale)
         let accessibilityText: String = if let fiveHourFraction, let weeklyFraction {
-            "5 小时\(direction) \(MetricFormatters.formatPercent(fiveHourFraction))，每周\(direction) \(MetricFormatters.formatPercent(weeklyFraction))\(alertSuffix)"
+            AppLocalization.format(
+                "design.instrument.accessibility.dual",
+                bundle: .module,
+                locale: locale,
+                resolvedDirection,
+                MetricFormatters.formatPercent(fiveHourFraction),
+                MetricFormatters.formatPercent(weeklyFraction),
+                alertSuffix
+            )
         } else {
-            "\(direction) \(text)\(alertSuffix)"
+            AppLocalization.format(
+                "design.instrument.accessibility.single",
+                bundle: .module,
+                locale: locale,
+                resolvedDirection,
+                text,
+                alertSuffix
+            )
         }
+        let familyDisplayName = family.displayName(locale: locale)
         QuotaDial(fraction: outerFraction, innerFraction: innerFraction, tint: family.color)
             .overlay {
                 if hasDual {
@@ -187,7 +205,7 @@ public struct QuotaInstrument: View {
                     if let symbol = alert.symbolName {
                         Image(systemName: symbol).foregroundStyle(alert.color ?? .primary)
                     }
-                    Text(family.displayName)
+                    Text(familyDisplayName)
                 }
                 .font(compact ? .caption.weight(.medium) : .subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -198,7 +216,7 @@ public struct QuotaInstrument: View {
             .padding(.bottom, compact ? 4 : 6)
             .animation(reduceMotion ? nil : QuotaStyle.transition, value: [fraction, fiveHourFraction, weeklyFraction])
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(family.displayName)
+            .accessibilityLabel(familyDisplayName)
             .accessibilityValue(accessibilityText)
     }
 }

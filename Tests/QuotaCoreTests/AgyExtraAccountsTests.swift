@@ -129,7 +129,9 @@ struct AgyExtraAccountsTests {
         let primary = try AgyQuotaMapper.map(jsonData: data)
         #expect(primary.map(\.id) == Self.primaryIDs)
         #expect(primary.allSatisfy { $0.displayName == "agy" })
-        #expect(primary.map(\.disambiguator) == ["Gemini", "Claude 与 GPT"])
+        #expect(primary.map(\.poolKind) == [.gemini, .claudeAndGPT])
+        #expect(primary.map { $0.localizedDisambiguator(locale: Locale(identifier: "zh-Hans")) } == ["Gemini", "Claude 与 GPT"])
+        #expect(primary.map { $0.localizedDisambiguator(locale: Locale(identifier: "en")) } == ["Gemini", "Claude & GPT"])
 
         let work = try AgyQuotaMapper.map(jsonData: data, extraAccount: AgyExtraAccount(name: "work", homeDirectory: "/tmp/w"))
         let personal = try AgyQuotaMapper.map(jsonData: data, extraAccount: AgyExtraAccount(name: "personal", homeDirectory: "/tmp/p"))
@@ -137,6 +139,7 @@ struct AgyExtraAccountsTests {
         #expect(personal.map(\.id) == ["agy-personal:Gemini Models", "agy-personal:Claude and GPT models"])
         #expect(work.allSatisfy { $0.displayName == "work" })
         #expect(work.map(\.disambiguator) == primary.map(\.disambiguator))
+        #expect(work.map(\.poolKind) == primary.map(\.poolKind))
         #expect(work.map(\.primaryWindows) == primary.map(\.primaryWindows))
         #expect(Set(primary.map(\.id) + work.map(\.id) + personal.map(\.id)).count == 6)
     }

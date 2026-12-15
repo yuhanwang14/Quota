@@ -24,7 +24,7 @@ struct DetailCursorView: View {
         ) {
             if let err = state.lastError, state.value != nil {
                 DetailNoticeBanner(
-                    message: "重读失败（\(err.shortChineseDescription)），当前显示缓存",
+                    message: "重读失败（\(err.shortDescription(locale: store.locale))），当前显示缓存",
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
@@ -114,7 +114,7 @@ struct DetailCursorView: View {
         direction: QuotaDisplayDirection
     ) -> some View {
         HStack(spacing: 10) {
-            Text(window.label)
+            Text(window.localizedLabel(locale: store.locale))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .frame(width: 96, alignment: .leading)
@@ -192,6 +192,7 @@ struct DetailCursorView: View {
         direction: QuotaDisplayDirection
     ) -> String {
         var lines: [String] = []
+        let windowLabel = window.localizedLabel(locale: store.locale)
         switch window.metric {
         case .utilization:
             if let rawUsed = window.metric.rawUsedFraction {
@@ -200,12 +201,12 @@ struct DetailCursorView: View {
                 case .remaining:
                     let remPct = MetricFormatters.formatPercent(window.metric.remainingFraction)
                     lines.append(rawUsed > 1.0
-                        ? "\(window.label) · 剩余 \(remPct)（原始已用 \(rawPct)）"
-                        : "\(window.label) · 剩余 \(remPct)")
+                        ? "\(windowLabel) · 剩余 \(remPct)（原始已用 \(rawPct)）"
+                        : "\(windowLabel) · 剩余 \(remPct)")
                 case .used:
                     lines.append(rawUsed > 1.0
-                        ? "\(window.label) · 已用 \(rawPct)（已超额）"
-                        : "\(window.label) · 已用 \(rawPct)")
+                        ? "\(windowLabel) · 已用 \(rawPct)（已超额）"
+                        : "\(windowLabel) · 已用 \(rawPct)")
                 }
             }
         case .disabled:

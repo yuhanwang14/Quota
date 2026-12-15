@@ -138,6 +138,7 @@ struct MediumQuotaView: View {
 struct LowWindowRow: View {
     let rankedWindow: RankedWindow
     let now: Date
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let alertColor = rankedWindow.window.alertLevel.color
@@ -146,7 +147,7 @@ struct LowWindowRow: View {
                 Text(rankedWindow.account.name)
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
-                Text(rankedWindow.window.label)
+                Text(rankedWindow.window.localizedLabel(locale: locale))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 2)

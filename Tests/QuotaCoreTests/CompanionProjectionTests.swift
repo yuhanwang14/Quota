@@ -24,6 +24,7 @@ struct CompanionProjectionTests {
         plan: String?,
         remaining: Double,
         slotTag: String? = nil,
+        slotKind: CompanionSlotKind? = nil,
         disambiguator: String? = nil,
         needsReauth: Bool = false,
         extraWindows: [QuotaWindow] = []
@@ -36,6 +37,7 @@ struct CompanionProjectionTests {
             displayName: displayName,
             disambiguator: disambiguator,
             slotTag: slotTag,
+            slotKind: slotKind,
             plan: plan,
             isActive: true,
             needsReauth: needsReauth,
@@ -44,7 +46,14 @@ struct CompanionProjectionTests {
         )
     }
 
-    private func agyPool(id: String, displayName: String, plan: String?, remaining: Double, pool: String = "Gemini") -> QuotaAccount {
+    private func agyPool(
+        id: String,
+        displayName: String,
+        plan: String?,
+        remaining: Double,
+        pool: String? = "Gemini",
+        poolKind: CompanionPoolKind? = .gemini
+    ) -> QuotaAccount {
         QuotaAccount(
             id: id,
             source: .agy,
@@ -52,6 +61,7 @@ struct CompanionProjectionTests {
             accountKind: .modelGroup,
             displayName: displayName,
             disambiguator: pool,
+            poolKind: poolKind,
             plan: plan,
             isActive: true,
             health: .healthy,
@@ -61,14 +71,14 @@ struct CompanionProjectionTests {
 
     private func quotaSnapshot() -> CoordinatorSnapshot {
         let ocx = [
-            ocxAccount(id: "ocx-claude-max", provider: .anthropic, displayName: "o***e", plan: "default_claude_max_5x", remaining: 0.20, slotTag: "槽1"),
+            ocxAccount(id: "ocx-claude-max", provider: .anthropic, displayName: "o***e", plan: "default_claude_max_5x", remaining: 0.20, slotTag: nil, slotKind: .slot(1)),
             ocxAccount(id: "ocx-claude-pro", provider: .anthropic, displayName: "k***7", plan: "pro", remaining: 0.80),
             ocxAccount(id: "ocx-gpt-pro", provider: .openai, displayName: "z***1", plan: "pro", remaining: 0.50),
             ocxAccount(id: "ocx-gpt-plus", provider: .openai, displayName: "m***n", plan: "plus", remaining: 1.00)
         ]
         let agy = [
             agyPool(id: "agy:Gemini Models", displayName: "q***z", plan: "Google AI Ultra", remaining: 0.10),
-            agyPool(id: "agy:Claude and GPT Models", displayName: "q***z", plan: "Google AI Ultra", remaining: 0.60, pool: "Claude 与 GPT")
+            agyPool(id: "agy:Claude and GPT Models", displayName: "q***z", plan: "Google AI Ultra", remaining: 0.60, pool: nil, poolKind: .claudeAndGPT)
         ]
         let extra = [agyPool(id: "agy-work:Gemini Models", displayName: "w***k", plan: "Google AI Pro", remaining: 0.90)]
         return CoordinatorSnapshot(
@@ -193,14 +203,19 @@ struct CompanionProjectionTests {
         #expect(max.planTitle == "Max 5x")
         #expect(max.planLevel == .middle)
         #expect(max.slotTag == "槽1")
+        #expect(max.slotKind == .slot(1))
         #expect(max.isStarred)
         #expect(max.id.count == 16)
         #expect(!max.id.contains("ocx"))
         #expect(max.windows.map(\.label) == ["周"])
+        #expect(max.windows.map(\.kind) == [.weekly])
         #expect(max.windows.first?.alertLevel == .amber)
 
         let antigravity = try #require(companion.groups.first { $0.group == .antigravity }).accounts
         let ultra = try #require(antigravity.first { $0.poolLabel == "Gemini" && $0.name == "q***z" })
+        #expect(ultra.poolKind == .gemini)
+        let cg = try #require(antigravity.first { $0.poolKind == .claudeAndGPT && $0.name == "q***z" })
+        #expect(cg.poolLabel == "Claude 与 GPT")
         #expect(ultra.planTitle == "Ultra")
         #expect(ultra.planLevel == .top)
         #expect(Set(companion.groups.flatMap(\.accounts).map(\.id)).count == 7)
@@ -218,7 +233,7 @@ struct CompanionProjectionTests {
                 plan: "plus",
                 remaining: 0.6,
                 needsReauth: true,
-                extraWindows: [weeklyWindow(remaining: 0.3, label: longLabel)]
+                extraWindows: [QuotaWindow(id: "custom-long", label: longLabel, kind: .custom, metric: .utilization(usedFraction: 0.7))]
             )
         ]
         var snapshot = CoordinatorSnapshot(ocxAccounts: SourceFetchState(value: accounts, fetchedAt: now))
@@ -263,10 +278,10 @@ struct CompanionProjectionTests {
 
         let maskedClaude = projected.filter { $0.name == "o***e" }
         #expect(maskedClaude.count == 2)
-        #expect(maskedClaude.allSatisfy { $0.poolLabel == "Pro · " + $0.id.prefix(4) && $0.slotTag == "槽1" })
+        #expect(maskedClaude.allSatisfy { $0.poolLabel == "Pro · " + $0.id.prefix(4) && $0.slotTag == "槽1" && $0.slotKind == .slot(1) })
         let pooledCodex = projected.filter { $0.name == "OpenAI" }
         #expect(pooledCodex.count == 2)
-        #expect(pooledCodex.allSatisfy { $0.poolLabel == "Plus · " + $0.id.prefix(4) && $0.slotTag == "池" })
+        #expect(pooledCodex.allSatisfy { $0.poolLabel == "Plus · " + $0.id.prefix(4) && $0.slotTag == "池" && $0.slotKind == .pool })
         let apiKeys = projected.filter { $0.name.hasPrefix("DeepSeek API") }
         #expect(apiKeys.count == 2)
         #expect(apiKeys.allSatisfy { $0.name == "DeepSeek API · " + $0.id.prefix(4) && $0.poolLabel == nil })
@@ -314,7 +329,8 @@ struct CompanionProjectionTests {
         let companion = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: UserPreferences(), usageReports: [:], now: now, timeZone: utc)
         let projected = companion.groups.flatMap(\.accounts)
         #expect(projected.count == primary.count + lab.count + studio.count)
-        #expect(Set(projected.compactMap(\.poolLabel)) == Set(primary.compactMap(\.disambiguator)))
+        #expect(Set(projected.compactMap(\.poolLabel)) == Set(primary.compactMap { $0.localizedDisambiguator(locale: Locale(identifier: "zh-Hans")) }))
+        #expect(Set(projected.compactMap(\.poolKind)) == Set(primary.compactMap(\.poolKind)))
 
         let maskedNames = Set(projected.map(\.name).filter { $0.hasPrefix("q***z · ") })
         #expect(maskedNames.count == 2)

@@ -84,7 +84,7 @@ struct DetailDiagnosticsView: View {
         let pathText = isDisabled
             ? "已关闭"
             : (info.resolvedPath.map { DiagnosticsFormatter.sanitizePath($0) } ?? "未检测到")
-        let methodText = isDisabled ? "已关闭" : info.method.rawValue
+        let methodText = isDisabled ? "已关闭" : info.method.displayTitle(locale: store.locale)
 
         return HStack(spacing: 12) {
             Text(name)
@@ -192,7 +192,7 @@ struct DetailDiagnosticsView: View {
 
                 Table(diag.sources) {
                     TableColumn("数据源") { entry in
-                        Text(DiagnosticsFormatter.sanitizeDiagnosticText(entry.label))
+                        Text(DiagnosticsFormatter.sanitizeDiagnosticText(entry.localizedLabel(locale: store.locale)))
                             .font(.system(size: 12, weight: .medium))
                     }
                     .width(min: 125, ideal: 145)
@@ -208,7 +208,7 @@ struct DetailDiagnosticsView: View {
                                     .font(.system(size: 10))
                                     .foregroundStyle(.secondary)
                             }
-                            Text(DiagnosticsFormatter.sanitizeDiagnosticText(entry.statusText))
+                            Text(DiagnosticsFormatter.sanitizeDiagnosticText(entry.localizedStatusText(locale: store.locale)))
                                 .font(.system(size: 12))
                                 .foregroundStyle(entry.isError ? Color.orange : Color.secondary)
                         }
@@ -244,9 +244,9 @@ struct DetailDiagnosticsView: View {
                 Table(diag.localFiles) {
                     TableColumn("项目") { file in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(DiagnosticsFormatter.sanitizeDiagnosticText(file.label))
+                            Text(DiagnosticsFormatter.sanitizeDiagnosticText(file.localizedLabel(locale: store.locale)))
                                 .font(.system(size: 12, weight: .medium))
-                            if let note = file.note {
+                            if let note = file.localizedNote(locale: store.locale) {
                                 Text(DiagnosticsFormatter.sanitizeDiagnosticText(note))
                                     .font(.system(size: 10))
                                     .foregroundStyle(.secondary)
@@ -267,7 +267,7 @@ struct DetailDiagnosticsView: View {
                     .width(min: 170, ideal: 195)
 
                     TableColumn("大小") { file in
-                        Text(file.exists ? DiagnosticsFormatter.formatByteSize(file.byteSize) : file.missingStatusText)
+                        Text(file.exists ? DiagnosticsFormatter.formatByteSize(file.byteSize) : file.missingStatusText(locale: store.locale))
                             .font(.system(size: 11))
                             .monospacedDigit()
                             .foregroundStyle(file.isMissingError ? Color.orange : (file.exists ? Color.primary : Color.secondary))

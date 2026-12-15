@@ -11,8 +11,9 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     public let requests: Int?
     public let cacheHitRate: Double?
     public let isExample: Bool
+    public let languageCode: String?
 
-    public init(snapshot: CompanionSnapshot, isExample: Bool) {
+    public init(snapshot: CompanionSnapshot, isExample: Bool, languageCode: String? = nil) {
         let today = snapshot.usage(for: .today)
         generatedAt = snapshot.generatedAt
         quotaUpdatedAt = snapshot.quotaUpdatedAt
@@ -23,14 +24,15 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         requests = today?.requests
         cacheHitRate = today?.cacheHitRate
         self.isExample = isExample
+        self.languageCode = languageCode
     }
 
     public func isToday(at date: Date) -> Bool {
         CompanionSnapshot.isSameMacDay(generatedAt, as: date, timeZoneIdentifier: timeZoneIdentifier)
     }
 
-    public static func context(snapshot: CompanionSnapshot?, isExample: Bool) throws -> [String: Data] {
-        let payload = try snapshot.map { try JSONEncoder().encode(Self(snapshot: $0, isExample: isExample)) }
+    public static func context(snapshot: CompanionSnapshot?, isExample: Bool, languageCode: String? = nil) throws -> [String: Data] {
+        let payload = try snapshot.map { try JSONEncoder().encode(Self(snapshot: $0, isExample: isExample, languageCode: languageCode)) }
         return [contextKey: payload ?? Data()]
     }
 

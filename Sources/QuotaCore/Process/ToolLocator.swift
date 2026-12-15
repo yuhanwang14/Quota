@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import MachO
+import QuotaShared
 
 public enum ManagedTool: String, CaseIterable, Codable, Sendable {
     case ocx
@@ -23,11 +24,11 @@ public enum ManagedTool: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    public var mismatchErrorMessage: String {
+    public var localizedMismatchMessage: LocalizedStringResource {
         switch self {
-        case .ocx: return "不是 ocx"
-        case .agy: return "不是 agy"
-        case .zstd: return "不是 zstd"
+        case .ocx: return CoreL10n.resource("tool.mismatch.ocx", defaultValue: "Not ocx")
+        case .agy: return CoreL10n.resource("tool.mismatch.agy", defaultValue: "Not agy")
+        case .zstd: return CoreL10n.resource("tool.mismatch.zstd", defaultValue: "Not zstd")
         }
     }
 
@@ -49,17 +50,40 @@ public enum ManagedTool: String, CaseIterable, Codable, Sendable {
 public enum ManualToolPathValidation: Equatable, Sendable {
     case empty
     case valid(normalizedPath: String)
-    case invalid(errorMessage: String)
+    case invalid(error: LocalizedStringResource)
 }
 
 public enum ToolDiscoveryMethod: String, Codable, Sendable {
-    case manualOverride = "手动指定"
-    case nvmDefaultAlias = "静态扫描（nvm default）"
-    case nvmVersions = "静态扫描（nvm 版本目录）"
-    case staticPath = "静态扫描（标准路径）"
-    case zshFallback = "交互 Shell 回退（zsh -lic）"
-    case notFound = "未找到"
-    case indeterminate = "暂未确定"
+    case manualOverride
+    case nvmDefaultAlias
+    case nvmVersions
+    case staticPath
+    case zshFallback
+    case notFound
+    case indeterminate
+
+    public var localizedTitle: LocalizedStringResource {
+        switch self {
+        case .manualOverride:
+            return CoreL10n.resource("tool.discovery.manual_override", defaultValue: "Manual")
+        case .nvmDefaultAlias:
+            return CoreL10n.resource("tool.discovery.nvm_default", defaultValue: "Static scan (nvm default)")
+        case .nvmVersions:
+            return CoreL10n.resource("tool.discovery.nvm_versions", defaultValue: "Static scan (nvm versions)")
+        case .staticPath:
+            return CoreL10n.resource("tool.discovery.static_path", defaultValue: "Static scan (standard paths)")
+        case .zshFallback:
+            return CoreL10n.resource("tool.discovery.zsh_fallback", defaultValue: "Interactive shell fallback (zsh -lic)")
+        case .notFound:
+            return CoreL10n.resource("tool.discovery.not_found", defaultValue: "Not found")
+        case .indeterminate:
+            return CoreL10n.resource("tool.discovery.indeterminate", defaultValue: "Indeterminate")
+        }
+    }
+
+    public func displayTitle(locale: Locale = .current) -> String {
+        AppLocalization.string(localizedTitle, locale: locale)
+    }
 }
 
 public struct ToolDiscoveryInfo: Equatable, Codable, Sendable {
@@ -616,30 +640,30 @@ public actor ToolLocator {
         let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .empty }
         guard !trimmed.contains("\0") else {
-            return .invalid(errorMessage: tool.mismatchErrorMessage)
+            return .invalid(error: tool.localizedMismatchMessage)
         }
 
         let expanded = (trimmed as NSString).expandingTildeInPath
         guard expanded.hasPrefix("/"), !expanded.hasSuffix("/") else {
-            return .invalid(errorMessage: tool.mismatchErrorMessage)
+            return .invalid(error: tool.localizedMismatchMessage)
         }
 
         let originalName = (expanded as NSString).lastPathComponent
         guard !originalName.isEmpty, originalName != ".", originalName != ".." else {
-            return .invalid(errorMessage: tool.mismatchErrorMessage)
+            return .invalid(error: tool.localizedMismatchMessage)
         }
 
         var linkStat = stat()
         guard lstat(expanded, &linkStat) == 0 else {
-            return .invalid(errorMessage: tool.mismatchErrorMessage)
+            return .invalid(error: tool.localizedMismatchMessage)
         }
         let linkType = linkStat.st_mode & S_IFMT
         guard linkType == S_IFREG || linkType == S_IFLNK else {
-            return .invalid(errorMessage: tool.mismatchErrorMessage)
+            return .invalid(error: tool.localizedMismatchMessage)
         }
 
         guard let resolvedPtr = Darwin.realpath(expanded, nil) else {
-            return .invalid(errorMessage: tool.mismatchErrorMessage)
+            return .invalid(error: tool.localizedMismatchMessage)
         }
         defer { free(resolvedPtr) }
         let resolvedPath = String(cString: resolvedPtr)
@@ -647,19 +671,19 @@ public actor ToolLocator {
         var targetStat = stat()
         guard stat(resolvedPath, &targetStat) == 0,
               (targetStat.st_mode & S_IFMT) == S_IFREG else {
-            return .invalid(errorMessage: tool.mismatchErrorMessage)
+            return .invalid(error: tool.localizedMismatchMessage)
         }
 
         guard Darwin.access(resolvedPath, X_OK) == 0,
               FileManager.default.isExecutableFile(atPath: expanded) else {
-            return .invalid(errorMessage: tool.mismatchErrorMessage)
+            return .invalid(error: tool.localizedMismatchMessage)
         }
 
         let resolvedName = (resolvedPath as NSString).lastPathComponent
         switch tool {
         case .ocx:
             guard tool.allowedExecutableNames.contains(originalName) else {
-                return .invalid(errorMessage: tool.mismatchErrorMessage)
+                return .invalid(error: tool.localizedMismatchMessage)
             }
             let isSelfTarget = (linkType == S_IFREG)
                 && (linkStat.st_dev == targetStat.st_dev)
@@ -668,18 +692,18 @@ public actor ToolLocator {
             let isOpencodexBinTarget = (parentDir == "/opencodex/bin" || parentDir.hasSuffix("/opencodex/bin"))
                 && resolvedName.hasPrefix("ocx")
             guard isSelfTarget || isOpencodexBinTarget else {
-                return .invalid(errorMessage: tool.mismatchErrorMessage)
+                return .invalid(error: tool.localizedMismatchMessage)
             }
         case .agy:
             guard originalName == "agy",
                   resolvedName == "agy",
                   hasMachOHeader(atPath: resolvedPath) else {
-                return .invalid(errorMessage: tool.mismatchErrorMessage)
+                return .invalid(error: tool.localizedMismatchMessage)
             }
         case .zstd:
             guard originalName == "zstd",
                   resolvedName == "zstd" || resolvedName.hasPrefix("zstd") else {
-                return .invalid(errorMessage: tool.mismatchErrorMessage)
+                return .invalid(error: tool.localizedMismatchMessage)
             }
         }
 

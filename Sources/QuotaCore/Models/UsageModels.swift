@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import QuotaShared
 
 enum UsageRowID {
     static func baseID(from rawLabel: String?, fallback: String = "unknown") -> String {
@@ -61,13 +62,21 @@ public enum UsageRange: String, CaseIterable, Codable, Sendable {
     case thirtyDays = "30d"
     case all = "all"
 
-    public var displayTitle: String {
+    public var localizedTitle: LocalizedStringResource {
         switch self {
-        case .today: return "今日"
-        case .sevenDays: return "7 天"
-        case .thirtyDays: return "30 天"
-        case .all: return "全部"
+        case .today: return CoreL10n.resource("usage.range.today", defaultValue: "Today")
+        case .sevenDays: return CoreL10n.resource("usage.range.seven_days", defaultValue: "7 Days")
+        case .thirtyDays: return CoreL10n.resource("usage.range.thirty_days", defaultValue: "30 Days")
+        case .all: return CoreL10n.resource("usage.range.all", defaultValue: "All")
         }
+    }
+
+    public func displayTitle(locale: Locale) -> String {
+        AppLocalization.string(localizedTitle, locale: locale)
+    }
+
+    public var displayTitle: String {
+        displayTitle(locale: .current)
     }
 }
 

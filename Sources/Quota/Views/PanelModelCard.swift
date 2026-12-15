@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PanelModelCardView: View {
     let model: OverviewBreakdownRow
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -10,7 +11,7 @@ struct PanelModelCardView: View {
                 Circle()
                     .fill(ModelFamilyStyle.color(for: model.family ?? .other))
                     .frame(width: 8, height: 8)
-                Text(TextSanitizer.sanitize(model.displayName))
+                Text(TextSanitizer.sanitize(model.localizedDisplayName(locale: locale)))
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
             }
@@ -78,14 +79,10 @@ struct PanelModelCardView: View {
     }
 
     private func sourceName(_ source: OverviewBreakdownSource) -> some View {
-        let modelSuffix = " · \(source.canonicalModel)"
-        let providerTitle = source.displayName.hasSuffix(modelSuffix)
-            ? String(source.displayName.dropLast(modelSuffix.count))
-            : source.displayName
         return VStack(alignment: .leading, spacing: 1) {
-            Text(TextSanitizer.sanitize(providerTitle))
+            Text(source.localizedProviderTitle(locale: locale))
                 .lineLimit(1)
-            Text(TextSanitizer.sanitize(source.canonicalModel))
+            Text(TextSanitizer.sanitize(source.localizedCanonicalModel(locale: locale)))
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

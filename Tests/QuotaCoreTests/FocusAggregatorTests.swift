@@ -101,7 +101,9 @@ struct FocusAggregatorTests {
             preferences: UserPreferences()
         )
         #expect(status.alertLevel == .amber)
-        #expect(status.backupHints == ["备用可用：b***9 剩 72%"])
+        #expect(status.backupHints == [FocusBackupHint(accountName: "b***9", remainingFraction: 0.72)])
+        #expect(status.localizedBackupHints(locale: Locale(identifier: "zh-Hans")) == ["备用可用：b***9 剩 72%"])
+        #expect(status.localizedBackupHints(locale: Locale(identifier: "en")) == ["Backup available: b***9 (72% left)"])
     }
 
     @Test("Color 4: Active <= 5% or abnormal without eligible same-provider backup triggers .red")
@@ -150,9 +152,12 @@ struct FocusAggregatorTests {
         #expect(fallbackStatus.resolvedPinnedIDs == ["ocx:openai:1", "agy:Gemini Models"])
 
         prefs.displayDirection = .remaining
-        let tooltip = fallbackStatus.summaryText(direction: .remaining)
-        #expect(tooltip.contains("最低剩余 90%"))
-        #expect(tooltip.contains("Antigravity 剩余 89%"))
+        let zhTooltip = fallbackStatus.summaryText(direction: .remaining, locale: Locale(identifier: "zh-Hans"))
+        #expect(zhTooltip.contains("最低剩余 90%"))
+        #expect(zhTooltip.contains("Antigravity 剩余 89%"))
+        let enTooltip = fallbackStatus.summaryText(direction: .remaining, locale: Locale(identifier: "en"))
+        #expect(enTooltip.contains("Min Remaining 90%"))
+        #expect(enTooltip.contains("Antigravity Remaining 89%"))
     }
 
     @Test("Disabled-only pins fall back, inactive backup pins do not trigger red dot, and duplicate IDs do not crash")

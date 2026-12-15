@@ -4,13 +4,31 @@ import SwiftUI
 public extension CompanionModelFamily {
     static let ringFamilies: [CompanionModelFamily] = [.claude, .gpt, .gemini]
 
-    var displayName: String {
+    var localizedName: LocalizedStringResource {
+        switch self {
+        case .claude: LocalizedStringResource(stringLiteral: "Claude")
+        case .gpt: LocalizedStringResource(stringLiteral: "GPT")
+        case .gemini: LocalizedStringResource(stringLiteral: "Gemini")
+        case .other:
+            LocalizedStringResource(
+                "design.family.other",
+                defaultValue: "Other",
+                bundle: .atURL(Bundle.module.bundleURL)
+            )
+        }
+    }
+
+    func displayName(locale: Locale) -> String {
         switch self {
         case .claude: "Claude"
         case .gpt: "GPT"
         case .gemini: "Gemini"
-        case .other: "其他"
+        case .other: AppLocalization.string("design.family.other", bundle: .module, locale: locale)
         }
+    }
+
+    var displayName: String {
+        displayName(locale: .current)
     }
 
     var color: Color {

@@ -1,15 +1,24 @@
 import CryptoKit
 import Foundation
+import QuotaShared
 
 public enum PanelTabKind: String, CaseIterable, Codable, Sendable {
     case quota
     case usage
 
-    public var displayTitle: String {
+    public var localizedTitle: LocalizedStringResource {
         switch self {
-        case .quota: return "额度"
-        case .usage: return "用量"
+        case .quota: return CoreL10n.resource("panel.tab.quota", defaultValue: "Quota")
+        case .usage: return CoreL10n.resource("panel.tab.usage", defaultValue: "Usage")
         }
+    }
+
+    public func displayTitle(locale: Locale) -> String {
+        AppLocalization.string(localizedTitle, locale: locale)
+    }
+
+    public var displayTitle: String {
+        displayTitle(locale: .current)
     }
 
     public init(from decoder: Decoder) throws {
@@ -64,38 +73,43 @@ public enum SourceError: Error, Equatable, Codable, Sendable {
         return false
     }
 
-    public var shortChineseDescription: String {
+    public var localizedShortDescription: LocalizedStringResource {
         switch self {
         case .binaryNotFound(let tool):
-            return "未找到 \(tool)"
+            return CoreL10n.resource("error.source.binary_not_found", defaultValue: "\(tool) not found")
         case .daemonOffline(let tool):
-            return "\(tool) 未运行"
+            return CoreL10n.resource("error.source.daemon_offline", defaultValue: "\(tool) is not running")
         case .networkUnavailable:
-            return "网络不可用"
+            return CoreL10n.resource("error.source.network_unavailable", defaultValue: "Network Unavailable")
         case .timeout(let seconds):
-            return "请求超时（\(seconds)s）"
+            return CoreL10n.resource("error.source.timeout", defaultValue: "Request timed out (\(seconds)s)")
         case .nonZeroExit(let code, _):
-            return "命令异常（\(code)）"
+            let exitCode = Int(code)
+            return CoreL10n.resource("error.source.non_zero_exit", defaultValue: "Command Failed (\(exitCode))")
         case .decodeFailed:
-            return "解析失败"
+            return CoreL10n.resource("error.source.decode_failed", defaultValue: "Parse failed")
         case .databaseBusy:
-            return "数据库繁忙"
+            return CoreL10n.resource("error.source.database_busy", defaultValue: "Database busy")
         case .fileMissing:
-            return "未找到本地文件"
+            return CoreL10n.resource("error.source.file_missing", defaultValue: "Local file not found")
         case .databaseOpenFailed:
-            return "数据库读取失败"
+            return CoreL10n.resource("error.source.database_open_failed", defaultValue: "Database read failed")
         case .partialRead(let failedDatabases, let failedDirectories, _):
             if failedDatabases > 0 && failedDirectories > 0 {
-                return "部分库读取失败 \(failedDatabases) 个（目录 \(failedDirectories) 个）"
+                return CoreL10n.resource("error.source.partial_read.both", defaultValue: "Failed to read \(failedDatabases) DBs (\(failedDirectories) dirs)")
             }
             if failedDatabases > 0 {
-                return "部分库读取失败 \(failedDatabases) 个"
+                return CoreL10n.resource("error.source.partial_read.databases", defaultValue: "Failed to read \(failedDatabases) DBs")
             }
             if failedDirectories > 0 {
-                return "部分目录读取失败 \(failedDirectories) 个"
+                return CoreL10n.resource("error.source.partial_read.directories", defaultValue: "Failed to read \(failedDirectories) dirs")
             }
-            return "部分读取"
+            return CoreL10n.resource("error.source.partial_read.generic", defaultValue: "Partial read")
         }
+    }
+
+    public func shortDescription(locale: Locale = .current) -> String {
+        AppLocalization.string(localizedShortDescription, locale: locale)
     }
 
     public func sanitized() -> SourceError {
@@ -387,11 +401,19 @@ public enum QuotaDisplayDirection: String, CaseIterable, Codable, Sendable {
     case remaining
     case used
 
-    public var displayTitle: String {
+    public var localizedTitle: LocalizedStringResource {
         switch self {
-        case .remaining: return "剩余"
-        case .used: return "已用"
+        case .remaining: return CoreL10n.resource("direction.remaining", defaultValue: "Remaining")
+        case .used: return CoreL10n.resource("direction.used", defaultValue: "Used")
         }
+    }
+
+    public func displayTitle(locale: Locale) -> String {
+        AppLocalization.string(localizedTitle, locale: locale)
+    }
+
+    public var displayTitle: String {
+        displayTitle(locale: .current)
     }
 }
 
@@ -401,13 +423,21 @@ public enum MenuBarMode: String, CaseIterable, Codable, Sendable {
     case dualRings
     case logoAndTokens
 
-    public var displayTitle: String {
+    public var localizedTitle: LocalizedStringResource {
         switch self {
-        case .providerRings: return "三色圆环"
-        case .numberedRings: return "圆环内数字"
-        case .dualRings: return "双层圆环"
-        case .logoAndTokens: return "图标与今日 token"
+        case .providerRings: return CoreL10n.resource("menubar.mode.provider_rings", defaultValue: "Three-Color Rings")
+        case .numberedRings: return CoreL10n.resource("menubar.mode.numbered_rings", defaultValue: "Numbers in Rings")
+        case .dualRings: return CoreL10n.resource("menubar.mode.dual_rings", defaultValue: "Dual Rings")
+        case .logoAndTokens: return CoreL10n.resource("menubar.mode.logo_and_tokens", defaultValue: "Logo & Today's Tokens")
         }
+    }
+
+    public func displayTitle(locale: Locale) -> String {
+        AppLocalization.string(localizedTitle, locale: locale)
+    }
+
+    public var displayTitle: String {
+        displayTitle(locale: .current)
     }
 }
 

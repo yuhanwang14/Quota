@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 import Security
 
 public struct AppVersion: Comparable, Hashable, Codable, Sendable {
@@ -435,6 +436,7 @@ public enum AppUpdateError: Error, Equatable, Sendable {
     case invalidSHA256File
     case checksumMismatch
     case downloadFailed(String)
+    case invalidResponse
     case notEligible(UpdateInstallEligibility)
     case mountFailed(String)
     case invalidAppBundle(String)
@@ -443,34 +445,43 @@ public enum AppUpdateError: Error, Equatable, Sendable {
     case replaceFailed(String)
     case relaunchFailed(String)
 
-    public var shortChineseDescription: String {
+    public var localizedShortDescription: LocalizedStringResource {
         switch self {
         case .httpError(let statusCode):
-            return "请求失败（HTTP \(statusCode)）"
+            return CoreL10n.resource("updater.error.http", defaultValue: "Request failed (HTTP \(statusCode))")
         case .invalidRelease:
-            return "发布信息无效"
+            return CoreL10n.resource("updater.error.invalid_release", defaultValue: "Invalid release info")
         case .invalidSHA256File:
-            return "校验文件无效"
+            return CoreL10n.resource("updater.error.invalid_sha256", defaultValue: "Invalid checksum file")
         case .checksumMismatch:
-            return "校验和验证失败"
+            return CoreL10n.resource("updater.error.checksum_mismatch", defaultValue: "Checksum verification failed")
         case .downloadFailed(let summary):
             let clean = TextSanitizer.sanitizeErrorSummary(summary)
-            return clean.isEmpty ? "下载失败" : "下载失败：\(clean)"
+            if clean.isEmpty {
+                return CoreL10n.resource("updater.error.download_failed", defaultValue: "Download failed")
+            }
+            return CoreL10n.resource("updater.error.download_failed_with_reason", defaultValue: "Download failed: \(clean)")
+        case .invalidResponse:
+            return CoreL10n.resource("updater.error.invalid_response", defaultValue: "Invalid response")
         case .notEligible:
-            return "本地构建"
+            return CoreL10n.resource("updater.error.not_eligible", defaultValue: "Local build")
         case .mountFailed:
-            return "挂载更新包失败"
+            return CoreL10n.resource("updater.error.mount_failed", defaultValue: "Failed to mount update DMG")
         case .invalidAppBundle:
-            return "更新包结构无效"
+            return CoreL10n.resource("updater.error.invalid_bundle", defaultValue: "Invalid update bundle")
         case .signatureVerificationFailed:
-            return "签名校验失败"
+            return CoreL10n.resource("updater.error.signature_verification_failed", defaultValue: "Signature verification failed")
         case .versionMismatch:
-            return "版本校验失败"
+            return CoreL10n.resource("updater.error.version_mismatch", defaultValue: "Version verification failed")
         case .replaceFailed:
-            return "替换应用失败"
+            return CoreL10n.resource("updater.error.replace_failed", defaultValue: "Failed to replace app")
         case .relaunchFailed:
-            return "重启应用失败"
+            return CoreL10n.resource("updater.error.relaunch_failed", defaultValue: "Failed to relaunch app")
         }
+    }
+
+    public func shortDescription(locale: Locale = .current) -> String {
+        AppLocalization.string(localizedShortDescription, locale: locale)
     }
 }
 

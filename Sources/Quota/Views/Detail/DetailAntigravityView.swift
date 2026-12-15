@@ -22,7 +22,7 @@ struct DetailAntigravityView: View {
                 return .placeholder(
                     isRefreshing: isRefreshing,
                     error: error,
-                    emptyMessage: emptyMessage,
+                    emptyMessage: AppLocalization.string(emptyMessage, locale: store.locale),
                     onRetry: {
                         if metaState.value == nil && tokenState.value == nil {
                             store.retryAntigravitySources(retryMetadata: true, retryTokens: true)
@@ -51,7 +51,7 @@ struct DetailAntigravityView: View {
         ) {
             if let banner = policy.tokenBanner {
                 DetailNoticeBanner(
-                    message: banner.message,
+                    message: AppLocalization.string(banner.message, locale: store.locale),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
@@ -62,7 +62,7 @@ struct DetailAntigravityView: View {
             }
             if let banner = policy.metaBanner {
                 DetailNoticeBanner(
-                    message: banner.message,
+                    message: AppLocalization.string(banner.message, locale: store.locale),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
@@ -141,7 +141,7 @@ struct DetailAntigravityView: View {
                 } else {
                     Table(items, sortOrder: $workspaceSortOrder) {
                         TableColumn("工作区", value: \.workspaceName) { row in
-                            Text(row.workspaceName)
+                            Text(row.localizedWorkspaceName(locale: store.locale))
                                 .font(.system(size: 12, weight: .medium))
                         }
                         .width(min: 200, ideal: 280)

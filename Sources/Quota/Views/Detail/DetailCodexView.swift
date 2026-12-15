@@ -20,7 +20,7 @@ struct DetailCodexView: View {
                 return .placeholder(
                     isRefreshing: isRefreshing,
                     error: error,
-                    emptyMessage: emptyMessage,
+                    emptyMessage: AppLocalization.string(emptyMessage, locale: store.locale),
                     onRetry: { store.retrySource(retryKey) }
                 )
             }
@@ -44,7 +44,7 @@ struct DetailCodexView: View {
         ) {
             if let banner = policy.rolloutBanner {
                 DetailNoticeBanner(
-                    message: banner.message,
+                    message: AppLocalization.string(banner.message, locale: store.locale),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
@@ -55,7 +55,7 @@ struct DetailCodexView: View {
             }
             if let banner = policy.legacyBanner {
                 DetailNoticeBanner(
-                    message: banner.message,
+                    message: AppLocalization.string(banner.message, locale: store.locale),
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,
@@ -121,7 +121,7 @@ struct DetailCodexView: View {
                     DetailStatCard(
                         title: "线程累计",
                         value: MetricFormatters.formatTokens(legacy.cumulativeTokensUsed),
-                        subtitle: policy.missingRolloutSubtitle,
+                        subtitle: AppLocalization.string(policy.missingRolloutSubtitle, locale: store.locale),
                         reduceTransparency: store.reduceTransparency,
                         tooltip: MetricFormatters.formatTokensTooltip(legacy.cumulativeTokensUsed)
                     )

@@ -118,7 +118,7 @@ enum MenuBarIconRenderer {
         if focus.agyTrack.isOffline {
             lines.append("Antigravity 离线")
         }
-        lines.append(contentsOf: focus.backupHints)
+        lines.append(contentsOf: focus.localizedBackupHints(locale: Locale(identifier: "zh-Hans")))
         if let updatedAt {
             lines.append("更新于 \(MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: Locale(identifier: "zh-Hans")))")
         }
@@ -164,7 +164,7 @@ enum MenuBarIconRenderer {
         if reading.showsDualLayer, let fiveHour = reading.fiveHour, let weekly = reading.weekly {
             return "\(label)：5h \(formatted(fiveHour)) · 周 \(formatted(weekly))"
         }
-        return "\(label)：\(reading.bottleneckKind.displayTitle) \(formatted(reading.bottleneck))"
+        return "\(label)：\(reading.bottleneckKind.displayTitle(locale: Locale(identifier: "zh-Hans"))) \(formatted(reading.bottleneck))"
     }
 
     private static func makeRingsImage(

@@ -179,6 +179,7 @@ private struct AccountRow: View {
     let account: CompanionAccount
     let tint: Color
     let now: Date
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -217,7 +218,7 @@ private struct AccountRow: View {
 
     private var tags: some View {
         HStack(spacing: 6) {
-            ForEach(Array([account.slotTag, account.poolLabel].compactMap { $0 }.enumerated()), id: \.offset) { _, tag in
+            ForEach(Array([account.localizedSlotTag(locale: locale), account.localizedPoolLabel(locale: locale)].compactMap { $0 }.enumerated()), id: \.offset) { _, tag in
                 Text(tag).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
             if let title = account.planTitle {
@@ -294,12 +295,13 @@ private struct WindowRow: View {
     let tint: Color
     let now: Date
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let alertColor = window.alertLevel.color
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
-            Text(window.label)
+            Text(window.localizedLabel(locale: locale))
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 26, alignment: .leading)

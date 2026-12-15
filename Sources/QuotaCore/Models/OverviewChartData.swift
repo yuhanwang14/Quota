@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 public struct OverviewCacheKey: Equatable, Hashable, Sendable {
     public let ocxDataVersion: UInt64
@@ -108,12 +109,39 @@ public struct OverviewHeatmapWeek: Identifiable, Equatable, Sendable {
 public struct OverviewHeatmapMonthLabel: Identifiable, Equatable, Sendable {
     public let id: String
     public let columnIndex: Int
-    public let title: String
+    public let month: Int?
+    private let fallbackTitle: String
 
     public init(id: String, columnIndex: Int, title: String) {
         self.id = id
         self.columnIndex = columnIndex
-        self.title = title
+        self.month = nil
+        self.fallbackTitle = title
+    }
+
+    public init(id: String, columnIndex: Int, month: Int) {
+        self.id = id
+        self.columnIndex = columnIndex
+        self.month = month
+        self.fallbackTitle = "\(month)"
+    }
+
+    public var title: String {
+        title(locale: .current)
+    }
+
+    public func title(locale: Locale) -> String {
+        guard let month, (1...12).contains(month) else {
+            return fallbackTitle
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: AppLocalization.resolvedLanguageCode(for: locale))
+        let symbols = formatter.shortMonthSymbols ?? []
+        guard symbols.indices.contains(month - 1) else {
+            return fallbackTitle
+        }
+        return symbols[month - 1]
     }
 }
 
@@ -425,7 +453,7 @@ public struct OverviewChartData: Equatable, Sendable {
                     monthLabels.append(OverviewHeatmapMonthLabel(
                         id: "\(colIndex)-\(info.key)",
                         columnIndex: colIndex,
-                        title: "\(info.month)月"
+                        month: info.month
                     ))
                     lastLabelCol = colIndex
                 }

@@ -340,22 +340,35 @@ struct PanelUsageF10Tests {
         snapshot.codexTokenHistory.isRefreshing = true
         #expect(PanelUsageStatusHelper.isTabRefreshing(tab: .usage, range: .all, isComputingOverview: false, snapshot: snapshot))
 
-        let tooltip = PanelUsageStatusHelper.errorTooltip(tab: .usage, range: .all, snapshot: snapshot)
-        #expect(tooltip?.contains("Codex 历史") == true)
-        #expect(tooltip?.contains("zstd") == true)
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
+        let zhTooltip = PanelUsageStatusHelper.errorTooltip(tab: .usage, range: .all, snapshot: snapshot, locale: zh)
+        #expect(zhTooltip?.contains("Codex 历史") == true)
+        #expect(zhTooltip?.contains("zstd") == true)
+        let enTooltip = PanelUsageStatusHelper.errorTooltip(tab: .usage, range: .all, snapshot: snapshot, locale: en)
+        #expect(enTooltip?.contains("Codex History") == true)
 
         #expect(PanelUsageStatusHelper.formatPanelModelSecondaryText(
-            requests: 0, requestsLabel: "0", tokensLabel: "25.0K"
+            requests: 0, requestsLabel: "0", tokensLabel: "25.0K", locale: zh
         ) == "25.0K")
         #expect(PanelUsageStatusHelper.formatPanelModelSecondaryText(
-            requests: 12, requestsLabel: "12", tokensLabel: "25.0K"
+            requests: 12, requestsLabel: "12", tokensLabel: "25.0K", locale: zh
         ) == "12 次 · 25.0K")
+        #expect(PanelUsageStatusHelper.formatPanelModelSecondaryText(
+            requests: 1, requestsLabel: "1", tokensLabel: "25.0K", locale: en
+        ) == "1 request · 25.0K")
+        #expect(PanelUsageStatusHelper.formatPanelModelSecondaryText(
+            requests: 12, requestsLabel: "12", tokensLabel: "25.0K", locale: en
+        ) == "12 requests · 25.0K")
         #expect(PanelUsageStatusHelper.formatPanelRemainingModelsTitle(
-            expanded: false, remainingCount: 3, totalRequests: 0, requestsLabel: "0"
+            expanded: false, remainingCount: 3, totalRequests: 0, requestsLabel: "0", locale: zh
         ) == "其余 3 个模型")
         #expect(PanelUsageStatusHelper.formatPanelRemainingModelsTitle(
-            expanded: false, remainingCount: 3, totalRequests: 7, requestsLabel: "7"
+            expanded: false, remainingCount: 3, totalRequests: 7, requestsLabel: "7", locale: zh
         ) == "其余 3 个模型（7 次）")
+        #expect(PanelUsageStatusHelper.formatPanelRemainingModelsTitle(
+            expanded: false, remainingCount: 3, totalRequests: 7, requestsLabel: "7", locale: en
+        ) == "3 other models (7 requests)")
     }
 
     @Test("F13 #7: PanelOverviewCache cancels stale B computation on same-range A -> B -> A race and gates display by expected key")

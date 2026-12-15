@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 public enum CompanionSyncFailure: Equatable, Sendable {
     case network
@@ -11,27 +12,31 @@ public enum CompanionSyncFailure: Equatable, Sendable {
     case payloadRejected
     case other(code: Int)
 
-    public var shortChineseDescription: String {
+    public var localizedShortDescription: LocalizedStringResource {
         switch self {
         case .network:
-            return "网络不可用"
+            return CoreL10n.resource("companion.sync.failure.network", defaultValue: "Network Unavailable")
         case .notAuthenticated:
-            return "未登录 iCloud"
+            return CoreL10n.resource("companion.sync.failure.not_authenticated", defaultValue: "Not signed in to iCloud")
         case .quotaExceeded:
-            return "iCloud 空间不足"
+            return CoreL10n.resource("companion.sync.failure.quota_exceeded", defaultValue: "iCloud storage full")
         case .temporarilyUnavailable:
-            return "iCloud 暂时不可用"
+            return CoreL10n.resource("companion.sync.failure.temporarily_unavailable", defaultValue: "iCloud temporarily unavailable")
         case .accountRestricted:
-            return "iCloud 受限"
+            return CoreL10n.resource("companion.sync.failure.account_restricted", defaultValue: "iCloud restricted")
         case .configuration:
-            return "iCloud 配置错误"
+            return CoreL10n.resource("companion.sync.failure.configuration", defaultValue: "iCloud configuration error")
         case .zoneDeletedByUser:
-            return "云端数据已在 iCloud 设置中删除"
+            return CoreL10n.resource("companion.sync.failure.zone_deleted", defaultValue: "Cloud data deleted in iCloud settings")
         case .payloadRejected:
-            return "同步数据无效"
+            return CoreL10n.resource("companion.sync.failure.payload_rejected", defaultValue: "Invalid sync data")
         case .other(let code):
-            return "同步失败（\(code)）"
+            return CoreL10n.resource("companion.sync.failure.other", defaultValue: "Sync failed (\(code))")
         }
+    }
+
+    public func shortDescription(locale: Locale = .current) -> String {
+        AppLocalization.string(localizedShortDescription, locale: locale)
     }
 }
 
@@ -64,24 +69,25 @@ public enum CompanionSyncStatus: Equatable, Sendable {
         }
     }
 
-    public func displayText(now: Date) -> String {
+    public func displayText(now: Date, locale: Locale = .current) -> String {
         switch self {
         case .off:
-            return "已关闭"
+            return CoreL10n.string("companion.sync.status.off", locale: locale)
         case .localBuild:
-            return "本地构建，无法同步"
+            return CoreL10n.string("companion.sync.status.local_build", locale: locale)
         case .waiting:
-            return "等待同步"
+            return CoreL10n.string("companion.sync.status.waiting", locale: locale)
         case .notSignedIn:
-            return "未登录 iCloud"
+            return CoreL10n.string("companion.sync.status.not_signed_in", locale: locale)
         case .synced(let date):
-            return "已同步 · \(MetricFormatters.formatRelativeAge(since: date, now: now, locale: Locale(identifier: "zh-Hans")))"
+            let age = MetricFormatters.formatRelativeAge(since: date, now: now, locale: locale)
+            return CoreL10n.format("companion.sync.status.synced", locale: locale, age)
         case .failed(let failure):
-            return failure.shortChineseDescription
+            return failure.shortDescription(locale: locale)
         case .deleting:
-            return "正在删除"
+            return CoreL10n.string("companion.sync.status.deleting", locale: locale)
         case .deletionFailed(let failure):
-            return "删除失败：\(failure.shortChineseDescription)"
+            return CoreL10n.format("companion.sync.status.deletion_failed", locale: locale, failure.shortDescription(locale: locale))
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 public enum ModelFamily: String, Codable, Sendable, CaseIterable {
     case claude
@@ -6,13 +7,26 @@ public enum ModelFamily: String, Codable, Sendable, CaseIterable {
     case gemini
     case other
 
-    public var displayName: String {
+    public var localizedDisplayName: LocalizedStringResource {
+        switch self {
+        case .claude: return LocalizedStringResource(stringLiteral: "Claude")
+        case .gpt: return LocalizedStringResource(stringLiteral: "GPT")
+        case .gemini: return LocalizedStringResource(stringLiteral: "Gemini")
+        case .other: return CoreL10n.resource("provider.group.other", defaultValue: "Other")
+        }
+    }
+
+    public func displayName(locale: Locale) -> String {
         switch self {
         case .claude: return "Claude"
         case .gpt: return "GPT"
         case .gemini: return "Gemini"
-        case .other: return "其他"
+        case .other: return CoreL10n.string("provider.group.other", locale: locale)
         }
+    }
+
+    public var displayName: String {
+        displayName(locale: .current)
     }
 }
 
@@ -75,10 +89,10 @@ public enum ModelCanonicalizer {
         return .other
     }
 
-    public static func displayName(forCanonicalID id: String) -> String {
+    public static func displayName(forCanonicalID id: String, locale: Locale = .current) -> String {
         let safeID = TextSanitizer.sanitizeField(id)
         if safeID == unclassifiedID {
-            return "未归类"
+            return CoreL10n.string("common.unclassified", locale: locale)
         }
         if safeID == TextSanitizer.pathRedactedPlaceholder {
             return safeID
@@ -164,14 +178,14 @@ public enum ModelCanonicalizer {
         return provider.rawValue
     }
 
-    public static func providerDisplayName(forKey key: String) -> String {
+    public static func providerDisplayName(forKey key: String, locale: Locale = .current) -> String {
         let normalized = TextSanitizer.sanitizeField(key.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
         switch normalized {
         case "openai": return "OpenAI"
-        case "codex-native": return "Codex 原生"
+        case "codex-native": return CoreL10n.string("source.codex_native", locale: locale)
         case "anthropic": return "Anthropic"
-        case "anthropic2": return "Anthropic 槽2"
-        case "anthropic-native": return "Anthropic 原生"
+        case "anthropic2": return CoreL10n.string("provider.anthropic_slot2", locale: locale)
+        case "anthropic-native": return CoreL10n.string("provider.anthropic_native", locale: locale)
         case "claude-code": return "Claude Code"
         case "google-antigravity", "antigravity": return "Antigravity"
         case "agy": return "agy"
@@ -181,7 +195,7 @@ public enum ModelCanonicalizer {
         case "xai": return "xAI"
         case "opencode-go": return "OpenCode Go"
         case "opencode-free": return "OpenCode Free"
-        case "unknown", "": return "未归类"
+        case "unknown", "": return CoreL10n.string("common.unclassified", locale: locale)
         default: return normalized
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 struct LossyDecodableArray<Element: Decodable>: Decodable {
     let elements: [Element]
@@ -118,7 +119,7 @@ public enum OcxQuotaMapper {
             let isDuplicateName = (groupNameCounts[displayName] ?? 0) > 1
 
             let accountKind = resolveAccountKind(raw: raw, provider: provider)
-            let slotTag = resolveSlotTag(raw: raw, provider: provider)
+            let slotKind = resolveSlotKind(raw: raw, provider: provider)
 
             let disambiguator: String?
             if isApiKey(raw) {
@@ -146,7 +147,8 @@ public enum OcxQuotaMapper {
                 accountKind: accountKind,
                 displayName: displayName,
                 disambiguator: disambiguator,
-                slotTag: slotTag,
+                slotTag: nil,
+                slotKind: slotKind,
                 plan: raw.plan.map { TextSanitizer.sanitizeField($0) },
                 isActive: raw.active ?? false,
                 isPaused: raw.paused ?? false,
@@ -198,18 +200,18 @@ public enum OcxQuotaMapper {
         return .oauth
     }
 
-    private static func resolveSlotTag(raw: RawAccount, provider: ProviderID) -> String? {
+    private static func resolveSlotKind(raw: RawAccount, provider: ProviderID) -> CompanionSlotKind? {
         if provider == .openai || raw.type?.lowercased() == "codex" {
             if raw.slotKind == "native-main" || raw.id == "__main__" {
-                return "原生"
+                return .native
             }
             if raw.slotKind == "pool" {
-                return "池"
+                return .pool
             }
             return nil
         }
-        if provider == .anthropic { return "槽1" }
-        if provider == .anthropic2 { return "槽2" }
+        if provider == .anthropic { return .slot(1) }
+        if provider == .anthropic2 { return .slot(2) }
         return nil
     }
 
@@ -249,7 +251,7 @@ public enum OcxQuotaMapper {
         if let pct = quota.weeklyPercent, pct.isFinite {
             primary.append(QuotaWindow(
                 id: "weekly",
-                label: "周",
+                label: "week",
                 kind: .weekly,
                 metric: .utilization(usedFraction: max(0, pct / 100.0)),
                 resetAt: quota.weeklyResetAt?.date
@@ -259,7 +261,7 @@ public enum OcxQuotaMapper {
         if let pct = quota.monthlyPercent, pct.isFinite {
             primary.append(QuotaWindow(
                 id: "monthly",
-                label: "月",
+                label: "month",
                 kind: .monthly,
                 metric: .utilization(usedFraction: max(0, pct / 100.0)),
                 resetAt: quota.monthlyResetAt?.date
@@ -269,8 +271,11 @@ public enum OcxQuotaMapper {
         let rawCustoms = quota.customWindows?.elements ?? []
         var customConverted: [QuotaWindow] = []
         for (idx, item) in rawCustoms.enumerated() {
-            let rawLabel = item.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "自定义 \(idx + 1)"
+            let trimmed = item.label?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawLabel = (trimmed?.isEmpty == false ? trimmed : nil) ?? "custom-\(idx + 1)"
             let label = TextSanitizer.sanitize(rawLabel)
+            let fallbackKind: QuotaWindowFallbackKind? = (trimmed == nil || trimmed?.isEmpty == true) ? .custom : nil
+            let fallbackIndex: Int? = fallbackKind == nil ? nil : idx + 1
             let resetAt = item.resetAt?.date
             let metric = parseCustomMetric(label: label, percent: item.percent)
             let kind: QuotaWindowKind
@@ -283,6 +288,8 @@ public enum OcxQuotaMapper {
                 id: "custom-\(idx)-\(label)",
                 label: label,
                 kind: kind,
+                fallbackKind: fallbackKind,
+                fallbackIndex: fallbackIndex,
                 metric: metric,
                 resetAt: resetAt
             ))
@@ -296,8 +303,11 @@ public enum OcxQuotaMapper {
 
         let rawDisplays = quota.displayWindows?.elements ?? []
         for (idx, item) in rawDisplays.enumerated() {
-            let rawLabel = item.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "子窗口 \(idx + 1)"
+            let trimmed = item.label?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawLabel = (trimmed?.isEmpty == false ? trimmed : nil) ?? "subwindow-\(idx + 1)"
             let label = TextSanitizer.sanitize(rawLabel)
+            let fallbackKind: QuotaWindowFallbackKind? = (trimmed == nil || trimmed?.isEmpty == true) ? .subwindow : nil
+            let fallbackIndex: Int? = fallbackKind == nil ? nil : idx + 1
             let kind: QuotaWindowKind = (item.scope?.lowercased() == "model") ? .modelScoped : .custom
             let metric: QuotaMetric
             if let pct = item.percent, pct.isFinite {
@@ -310,6 +320,8 @@ public enum OcxQuotaMapper {
                 id: "display-\(idx)-\(label)",
                 label: label,
                 kind: kind,
+                fallbackKind: fallbackKind,
+                fallbackIndex: fallbackIndex,
                 metric: metric,
                 resetAt: item.resetAt?.date,
                 weeklyAllowanceFraction: allowance

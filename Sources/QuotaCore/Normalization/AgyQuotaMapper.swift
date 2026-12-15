@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 public struct AgyAccountIdentity: Equatable, Sendable {
     public static let primaryFallbackName = "agy"
@@ -96,12 +97,23 @@ public enum AgyQuotaMapper {
         return groups.map { group in
             let rawName = group.name ?? "Antigravity"
             let safeGroupID = TextSanitizer.safeAccountIDComponent(rawName)
-            let poolName = normalizedGroupDisplayName(rawName)
+            let poolMeta = normalizedGroup(rawName)
             let buckets = group.buckets?.elements ?? []
 
             let windows: [QuotaWindow] = buckets.enumerated().map { idx, bucket in
                 let kind = windowKind(for: bucket.window)
-                let fallbackLabel = TextSanitizer.sanitize(bucket.name ?? bucket.id ?? "窗口 \(idx + 1)")
+                let fallbackLabel: String
+                let fallbackKind: QuotaWindowFallbackKind?
+                let fallbackIndex: Int?
+                if let explicit = bucket.name ?? bucket.id {
+                    fallbackLabel = TextSanitizer.sanitize(explicit)
+                    fallbackKind = nil
+                    fallbackIndex = nil
+                } else {
+                    fallbackLabel = "window-\(idx + 1)"
+                    fallbackKind = kind == .modelScoped || kind == .custom || kind == .balance ? .window : nil
+                    fallbackIndex = fallbackKind == nil ? nil : idx + 1
+                }
                 let label = windowLabel(for: kind, fallback: fallbackLabel)
                 let sanitizedDescription = bucket.description.map { TextSanitizer.sanitize($0) }
                 let metric: QuotaMetric
@@ -119,6 +131,8 @@ public enum AgyQuotaMapper {
                     id: safeBucketID,
                     label: label,
                     kind: kind,
+                    fallbackKind: fallbackKind,
+                    fallbackIndex: fallbackIndex,
                     metric: metric,
                     resetAt: resetAt,
                     humanDescription: sanitizedDescription
@@ -132,7 +146,8 @@ public enum AgyQuotaMapper {
                 provider: .antigravity,
                 accountKind: .modelGroup,
                 displayName: accountName,
-                disambiguator: poolName,
+                disambiguator: poolMeta.disambiguator,
+                poolKind: poolMeta.poolKind,
                 slotTag: nil,
                 plan: nil,
                 isActive: true,
@@ -159,7 +174,9 @@ public enum AgyQuotaMapper {
                 accountKind: account.accountKind,
                 displayName: identity.name,
                 disambiguator: account.disambiguator,
+                poolKind: account.poolKind,
                 slotTag: account.slotTag,
+                slotKind: account.slotKind,
                 plan: identity.plan,
                 isActive: account.isActive,
                 isPaused: account.isPaused,
@@ -183,15 +200,15 @@ public enum AgyQuotaMapper {
         return geminiGroupNames.contains(account.id[account.id.index(after: separator)...].lowercased())
     }
 
-    private static func normalizedGroupDisplayName(_ rawName: String) -> String {
+    private static func normalizedGroup(_ rawName: String) -> (disambiguator: String?, poolKind: CompanionPoolKind?) {
         let lower = rawName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if geminiGroupNames.contains(lower) {
-            return "Gemini"
+            return ("Gemini", .gemini)
         }
         if lower == "claude and gpt models" || lower == "claude & gpt" {
-            return "Claude 与 GPT"
+            return (nil, .claudeAndGPT)
         }
-        return TextSanitizer.sanitize(rawName)
+        return (TextSanitizer.sanitize(rawName), nil)
     }
 
     private static func windowKind(for rawWindow: String?) -> QuotaWindowKind {
@@ -210,8 +227,8 @@ public enum AgyQuotaMapper {
     private static func windowLabel(for kind: QuotaWindowKind, fallback: String) -> String {
         switch kind {
         case .fiveHour: return "5h"
-        case .weekly: return "周"
-        case .monthly: return "月"
+        case .weekly: return "week"
+        case .monthly: return "month"
         case .modelScoped, .custom, .balance: return fallback
         }
     }

@@ -361,7 +361,8 @@ struct PlanTierTests {
 
         let primary = try #require(snapshot.agyAccounts.value)
         #expect(primary.map(\.displayName) == ["q***z", "q***z"])
-        #expect(primary.map(\.disambiguator) == ["Gemini", "Claude 与 GPT"])
+        #expect(primary.map(\.poolKind) == [.gemini, .claudeAndGPT])
+        #expect(primary.map { $0.localizedDisambiguator(locale: Locale(identifier: "zh-Hans")) } == ["Gemini", "Claude 与 GPT"])
         #expect(primary.allSatisfy { $0.plan == "Google AI Ultra" })
         #expect(primary.compactMap { PlanBadge(account: $0)?.title } == ["Ultra", "Ultra"])
         #expect(primary.compactMap { PlanBadge(account: $0)?.level } == [.top, .top])

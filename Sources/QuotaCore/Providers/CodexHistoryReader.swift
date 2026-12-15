@@ -189,7 +189,7 @@ public struct CodexHistoryReader: Sendable {
                 let updatedDate = TimestampNormalizer.date(fromNumeric: updatedSec) ?? Date(timeIntervalSince1970: updatedSec)
                 let tokens = row.int64(at: 2) ?? 0
                 let modelRaw = row.text(at: 3)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let model = modelRaw.isEmpty ? "未归类" : TextSanitizer.sanitize(modelRaw)
+                let model = modelRaw.isEmpty ? ModelCanonicalizer.unclassifiedID : TextSanitizer.sanitize(modelRaw)
                 return RawThreadRow(
                     createdAt: createdDate,
                     updatedAt: updatedDate,

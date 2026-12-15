@@ -318,7 +318,7 @@ final class AppUpdateController {
         } catch is CancellationError {
             return
         } catch let updateError as AppUpdateError {
-            status = .failed(updateError.shortChineseDescription)
+            status = .failed(updateError.shortDescription())
         } catch {
             status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
         }
@@ -363,7 +363,7 @@ final class AppUpdateController {
         } catch is CancellationError {
             return nil
         } catch let updateError as AppUpdateError {
-            status = .failed(updateError.shortChineseDescription)
+            status = .failed(updateError.shortDescription())
             return nil
         } catch {
             status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
@@ -395,7 +395,7 @@ final class AppUpdateController {
             return
         } catch let updateError as AppUpdateError {
             clearStagedDownload()
-            status = .failed(updateError.shortChineseDescription)
+            status = .failed(updateError.shortDescription())
         } catch {
             clearStagedDownload()
             status = .failed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))

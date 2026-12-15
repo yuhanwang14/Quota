@@ -762,10 +762,13 @@ struct ToolLocatorAndCoordinatorTests {
             accounts: []
         )
 
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
         let summary = DiagnosticsFormatter.buildSanitizedSummary(
             snapshot: snap,
             diagnostics: diag,
-            homeDirectory: "/Users/secretuser"
+            homeDirectory: "/Users/secretuser",
+            locale: zh
         )
         #expect(!summary.contains("secretuser"))
         #expect(!summary.contains("alice@example.com"))
@@ -774,6 +777,15 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(summary.contains("~/.nvm/versions/node/v23.11.1/bin/ocx"))
         #expect(summary.contains("静态扫描（nvm default）"))
         #expect(summary.contains("覆盖 80%"))
+
+        let enSummary = DiagnosticsFormatter.buildSanitizedSummary(
+            snapshot: snap,
+            diagnostics: diag,
+            homeDirectory: "/Users/secretuser",
+            locale: en
+        )
+        #expect(enSummary.contains("Static scan (nvm default)"))
+        #expect(enSummary.contains("coverage 80%"))
     }
 
     @Test("P1-1: Diagnostic summary and text sanitizer redact embedded home paths, other absolute paths, and secrets")
@@ -958,24 +970,26 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(ToolLocator.validateManualPath(validAgy.path, for: .agy) == .valid(normalizedPath: validAgy.path))
         #expect(ToolLocator.validateManualPath(symlinkValidAgy.path, for: .agy) == .valid(normalizedPath: symlinkValidAgy.path))
 
-        #expect(ToolLocator.validateManualPath(aliasToOcx.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath(ocxSymlinkWrongDir.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath(ocxSymlinkWrongPrefix.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath(ocxSymlinkFakePkg.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath(scriptAgy.path, for: .agy) == .invalid(errorMessage: "不是 agy"))
-        #expect(ToolLocator.validateManualPath(symlinkScriptAgy.path, for: .agy) == .invalid(errorMessage: "不是 agy"))
-        #expect(ToolLocator.validateManualPath(symlinkWrongTargetNameAgy.path, for: .agy) == .invalid(errorMessage: "不是 agy"))
-        #expect(ToolLocator.validateManualPath(wrongNameMachO.path, for: .agy) == .invalid(errorMessage: "不是 agy"))
+        #expect(ToolLocator.validateManualPath(aliasToOcx.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(ocxSymlinkWrongDir.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(ocxSymlinkWrongPrefix.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(ocxSymlinkFakePkg.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(scriptAgy.path, for: .agy) == .invalid(error: ManagedTool.agy.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(symlinkScriptAgy.path, for: .agy) == .invalid(error: ManagedTool.agy.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(symlinkWrongTargetNameAgy.path, for: .agy) == .invalid(error: ManagedTool.agy.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(wrongNameMachO.path, for: .agy) == .invalid(error: ManagedTool.agy.localizedMismatchMessage))
 
-        #expect(ToolLocator.validateManualPath(validAgy.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath(validOcx.path, for: .agy) == .invalid(errorMessage: "不是 agy"))
-        #expect(ToolLocator.validateManualPath(wrongBinary.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath(wrongBinary.path, for: .agy) == .invalid(errorMessage: "不是 agy"))
-        #expect(ToolLocator.validateManualPath(nonExecOcx.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath(dirNamedOcx.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath(brokenSymlinkOcx.path, for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath("ocx", for: .ocx) == .invalid(errorMessage: "不是 ocx"))
-        #expect(ToolLocator.validateManualPath("./ocx", for: .ocx) == .invalid(errorMessage: "不是 ocx"))
+        #expect(ToolLocator.validateManualPath(validAgy.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(validOcx.path, for: .agy) == .invalid(error: ManagedTool.agy.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(wrongBinary.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(wrongBinary.path, for: .agy) == .invalid(error: ManagedTool.agy.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(nonExecOcx.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(dirNamedOcx.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath(brokenSymlinkOcx.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath("ocx", for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(ToolLocator.validateManualPath("./ocx", for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
+        #expect(CoreL10n.string(ManagedTool.ocx.localizedMismatchMessage, locale: Locale(identifier: "zh-Hans")) == "不是 ocx")
+        #expect(CoreL10n.string(ManagedTool.ocx.localizedMismatchMessage, locale: Locale(identifier: "en")) == "Not ocx")
 
         #expect(!FileManager.default.fileExists(atPath: markerFile.path))
 
@@ -1101,17 +1115,21 @@ struct ToolLocatorAndCoordinatorTests {
             nowProvider: { clock.now }
         )
 
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
         await diagCoordinator.refreshOcxAccounts(deepProbe: false)
         let freshDiag = await diagCoordinator.diagnosticsSnapshot()
-        let freshOcx = try #require(freshDiag.sources.first { $0.label == "ocx 额度" })
-        #expect(freshOcx.statusText == "正常")
+        let freshOcx = try #require(freshDiag.sources.first { $0.labelKind == .ocxQuota })
+        #expect(freshOcx.localizedStatusText(now: clock.now, locale: zh) == "正常")
+        #expect(freshOcx.localizedStatusText(now: clock.now, locale: en) == "Normal")
         #expect(freshOcx.isStale == false)
         #expect(freshOcx.isError == false)
 
         clock.advance(by: 600)
         let staleDiag = await diagCoordinator.diagnosticsSnapshot()
-        let staleOcx = try #require(staleDiag.sources.first { $0.label == "ocx 额度" })
-        #expect(staleOcx.statusText == "已过期 · 10 分钟前")
+        let staleOcx = try #require(staleDiag.sources.first { $0.labelKind == .ocxQuota })
+        #expect(staleOcx.localizedStatusText(now: clock.now, locale: zh) == "已过期 · 10 分钟前")
+        #expect(staleOcx.localizedStatusText(now: clock.now, locale: en) == "Expired · 10m ago")
         #expect(staleOcx.isStale == true)
         #expect(staleOcx.isError == false)
         #expect(staleOcx.fetchedAt != nil)
@@ -1329,12 +1347,13 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(partialDirSnap.agyTokenHistory.value?.failedDirectoryCount == 1)
         #expect(partialDirSnap.agyTokenHistory.value?.reusedOnErrorDatabaseCount == 1)
         #expect(partialDirSnap.agyTokenHistory.fetchedAt == firstSuccessAt)
-        #expect(partialDirSnap.agyTokenHistory.lastError == .partialRead(failedDatabases: 0, failedDirectories: 1, summary: "部分库读取失败"))
+        #expect(partialDirSnap.agyTokenHistory.lastError == .partialRead(failedDatabases: 0, failedDirectories: 1, summary: "partial DB read failed"))
 
         let diag = await coordinator.diagnosticsSnapshot()
-        let agyDiag = try #require(diag.sources.first { $0.label == "Antigravity Token 扫描" })
+        let agyDiag = try #require(diag.sources.first { $0.labelKind == .agyTokenScan })
         #expect(agyDiag.isError == true)
-        #expect(agyDiag.statusText.hasPrefix("部分读取"))
+        #expect(agyDiag.localizedStatusText(locale: Locale(identifier: "zh-Hans")).hasPrefix("部分读取"))
+        #expect(agyDiag.localizedStatusText(locale: Locale(identifier: "en")).hasPrefix("Partial read:"))
 
         chmod(dirA.path, 0o755)
         let dbBPath = dirB.appendingPathComponent("conv-b.db").path
@@ -1347,8 +1366,9 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(partialDBSnap.agyTokenHistory.value?.failedDatabaseCount == 1)
         #expect(partialDBSnap.agyTokenHistory.value?.reusedOnErrorDatabaseCount == 1)
         #expect(partialDBSnap.agyTokenHistory.fetchedAt == firstSuccessAt)
-        #expect(partialDBSnap.agyTokenHistory.lastError == .partialRead(failedDatabases: 1, failedDirectories: 0, summary: "部分库读取失败"))
-        #expect(partialDBSnap.agyTokenHistory.lastError?.shortChineseDescription == "部分库读取失败 1 个")
+        #expect(partialDBSnap.agyTokenHistory.lastError == .partialRead(failedDatabases: 1, failedDirectories: 0, summary: "partial DB read failed"))
+        #expect(partialDBSnap.agyTokenHistory.lastError?.shortDescription(locale: Locale(identifier: "zh-Hans")) == "部分库读取失败 1 个")
+        #expect(partialDBSnap.agyTokenHistory.lastError?.shortDescription(locale: Locale(identifier: "en")) == "Failed 1 DB")
 
         let dirC = tempDir.appendingPathComponent("dirC")
         try FileManager.default.createDirectory(at: dirC, withIntermediateDirectories: true)
@@ -1765,7 +1785,7 @@ struct ToolLocatorAndCoordinatorTests {
 
         clock.advance(by: 40)
         let diagBeforeRefetch = await coord.diagnosticsSnapshot()
-        let sevenDayDiag = try #require(diagBeforeRefetch.sources.first { $0.label == "ocx 7 天用量" })
+        let sevenDayDiag = try #require(diagBeforeRefetch.sources.first { $0.labelKind == .ocxSevenDays })
         #expect(sevenDayDiag.isStale)
 
         await coord.onUsageRangeSelected(.sevenDays)
@@ -2042,7 +2062,7 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(stateA.fetchedAt == Date(timeIntervalSince1970: 1_796_601_601))
 
         let diagA = await coordinator.diagnosticsSnapshot()
-        let sevenDayDiag = try #require(diagA.sources.first { $0.label == "ocx 7 天用量" })
+        let sevenDayDiag = try #require(diagA.sources.first { $0.labelKind == .ocxSevenDays })
         #expect(sevenDayDiag.isStale)
 
         let countBefore = await clientA.usageCallCount
@@ -2098,7 +2118,7 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(todayReport.generatedTimeZoneIdentifier == la.identifier)
 
         let diagB = await coordinatorB.diagnosticsSnapshot()
-        let todayDiag = try #require(diagB.sources.first { $0.label == "ocx 今日用量" })
+        let todayDiag = try #require(diagB.sources.first { $0.labelKind == .ocxToday })
         #expect(todayDiag.isStale)
     }
 
@@ -2333,7 +2353,7 @@ struct ToolLocatorAndCoordinatorTests {
                 codexTokenHistory: SourceFetchState(
                     value: oldScan.summary,
                     fetchedAt: clock.now,
-                    lastError: .partialRead(failedDatabases: 1, failedDirectories: 0, summary: "Codex rollout 部分文件跳过（超限 1）"),
+                    lastError: .partialRead(failedDatabases: 1, failedDirectories: 0, summary: "Codex rollout skipped partial files (over limit 1)"),
                     staleAfterSeconds: 1800
                 ),
                 codexRolloutFileCache: oldScan.updatedCache,

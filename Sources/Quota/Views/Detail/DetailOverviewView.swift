@@ -52,8 +52,8 @@ struct DetailOverviewView: View {
         if sourceFilter.includesOcx, store.isSourceVisible(.ocx), let err = ocxState.lastError {
             DetailNoticeBanner(
                 message: ocxState.value != nil
-                    ? "ocx 读取失败（\(err.shortChineseDescription)），当前显示缓存"
-                    : "ocx 读取失败（\(err.shortChineseDescription)）",
+                    ? "ocx 读取失败（\(err.shortDescription(locale: store.locale))），当前显示缓存"
+                    : "ocx 读取失败（\(err.shortDescription(locale: store.locale))）",
                 systemImage: "exclamationmark.triangle.fill",
                 tint: .orange,
                 reduceTransparency: store.reduceTransparency,
@@ -78,8 +78,8 @@ struct DetailOverviewView: View {
                         : "Codex 原生未找到 zstd，未计入总览"
                 }
                 return codexState.value != nil
-                    ? "Codex 原生部分读取（\(codexErr.shortChineseDescription)）"
-                    : "Codex 原生读取失败（\(codexErr.shortChineseDescription)）"
+                    ? "Codex 原生部分读取（\(codexErr.shortDescription(locale: store.locale))）"
+                    : "Codex 原生读取失败（\(codexErr.shortDescription(locale: store.locale))）"
             }()
             DetailNoticeBanner(
                 message: bannerMsg,
@@ -95,8 +95,8 @@ struct DetailOverviewView: View {
         if sourceFilter.includesClaude, store.isSourceVisible(.claude), let claudeErr = claudeState.lastError, claudeErr != .fileMissing {
             DetailNoticeBanner(
                 message: claudeState.value != nil
-                    ? "Claude Code 读取失败（\(claudeErr.shortChineseDescription)），当前显示缓存"
-                    : "Claude Code 读取失败（\(claudeErr.shortChineseDescription)）",
+                    ? "Claude Code 读取失败（\(claudeErr.shortDescription(locale: store.locale))），当前显示缓存"
+                    : "Claude Code 读取失败（\(claudeErr.shortDescription(locale: store.locale))）",
                 systemImage: "exclamationmark.triangle.fill",
                 tint: .orange,
                 reduceTransparency: store.reduceTransparency,
@@ -109,8 +109,8 @@ struct DetailOverviewView: View {
         if sourceFilter.includesAgy, store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
             DetailNoticeBanner(
                 message: agyState.value != nil
-                    ? "agy 扫描失败（\(agyErr.shortChineseDescription)），当前显示缓存"
-                    : "agy 扫描失败（\(agyErr.shortChineseDescription)）",
+                    ? "agy 扫描失败（\(agyErr.shortDescription(locale: store.locale))），当前显示缓存"
+                    : "agy 扫描失败（\(agyErr.shortDescription(locale: store.locale))）",
                 systemImage: "exclamationmark.triangle.fill",
                 tint: .orange,
                 reduceTransparency: store.reduceTransparency,

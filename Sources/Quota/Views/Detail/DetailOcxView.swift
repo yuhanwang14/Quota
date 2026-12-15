@@ -37,7 +37,7 @@ struct DetailOcxView: View {
         ) {
             if let err = state.lastError, state.value != nil {
                 DetailNoticeBanner(
-                    message: "刷新失败（\(err.shortChineseDescription)），当前显示缓存",
+                    message: "刷新失败（\(err.shortDescription(locale: store.locale))），当前显示缓存",
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     reduceTransparency: store.reduceTransparency,

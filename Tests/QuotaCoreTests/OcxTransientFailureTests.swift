@@ -61,7 +61,8 @@ struct OcxTransientFailureTests {
             stderrText: "dial tcp 1.2.3.4:443: connect: no route to host\n"
         )
         #expect(routeError == .networkUnavailable)
-        #expect(routeError.shortChineseDescription == "网络不可用")
+        #expect(routeError.shortDescription(locale: Locale(identifier: "zh-Hans")) == "网络不可用")
+        #expect(routeError.shortDescription(locale: Locale(identifier: "en")) == "Network Unavailable")
         #expect(routeError.sanitized() == .networkUnavailable)
 
         let offlineError = try await fetchError(

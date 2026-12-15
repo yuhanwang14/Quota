@@ -13,7 +13,9 @@ struct NormalizationTests {
 
         let codexMain = try #require(accounts.first { $0.id == "ocx:openai:__main__" })
         #expect(codexMain.accountKind == .codexNative)
-        #expect(codexMain.slotTag == "原生")
+        #expect(codexMain.slotKind == .native)
+        #expect(codexMain.localizedSlotTag(locale: Locale(identifier: "zh-Hans")) == "原生")
+        #expect(codexMain.localizedSlotTag(locale: Locale(identifier: "en")) == "Native")
         #expect(codexMain.displayName == "a***1")
         #expect(codexMain.disambiguator == nil)
         #expect(codexMain.autoSwitchUsedThreshold == 0.80)
@@ -25,7 +27,9 @@ struct NormalizationTests {
 
         let codexDemoPool = try #require(accounts.first { $0.id == "ocx:openai:chatgpt-1" })
         #expect(codexDemoPool.accountKind == .codexPool)
-        #expect(codexDemoPool.slotTag == "池")
+        #expect(codexDemoPool.slotKind == .pool)
+        #expect(codexDemoPool.localizedSlotTag(locale: Locale(identifier: "zh-Hans")) == "池")
+        #expect(codexDemoPool.localizedSlotTag(locale: Locale(identifier: "en")) == "Pool")
         #expect(codexDemoPool.isActive == true)
         #expect(codexDemoPool.displayName == "b***2")
         #expect(codexDemoPool.disambiguator == nil)
@@ -34,10 +38,14 @@ struct NormalizationTests {
         let codexPoolProlite = try #require(accounts.first { $0.id == "ocx:openai:chatgpt-2" })
         #expect(codexPoolProlite.displayName == "c***3")
         #expect(codexPoolProlite.disambiguator == nil)
-        #expect(codexPoolProlite.slotTag == "池")
+        #expect(codexPoolProlite.slotKind == .pool)
+        #expect(codexPoolProlite.localizedSlotTag(locale: Locale(identifier: "zh-Hans")) == "池")
+        #expect(codexPoolProlite.localizedSlotTag(locale: Locale(identifier: "en")) == "Pool")
 
         let anthropic1 = try #require(accounts.first { $0.provider == .anthropic })
-        #expect(anthropic1.slotTag == "槽1")
+        #expect(anthropic1.slotKind == .slot(1))
+        #expect(anthropic1.localizedSlotTag(locale: Locale(identifier: "zh-Hans")) == "槽1")
+        #expect(anthropic1.localizedSlotTag(locale: Locale(identifier: "en")) == "Slot 1")
         #expect(anthropic1.displayName == "d***4")
         #expect(anthropic1.upstreamUpdatedAt == Date(timeIntervalSince1970: 1_700_000_000.123))
         let fiveHour = try #require(anthropic1.primaryWindows.first { $0.kind == .fiveHour })
@@ -52,7 +60,8 @@ struct NormalizationTests {
         #expect(fable.metric == .utilization(usedFraction: 0.0))
 
         let raven = try #require(accounts.first { $0.plan == "default_raven" })
-        #expect(raven.slotTag == "槽2")
+        #expect(raven.slotKind == .slot(2))
+        #expect(raven.localizedSlotTag(locale: Locale(identifier: "zh-Hans")) == "槽2")
         let raven5h = try #require(raven.primaryWindows.first { $0.kind == .fiveHour })
         #expect(raven5h.resetAt == nil)
 
@@ -167,7 +176,9 @@ struct NormalizationTests {
 
         let claudeGpt = try #require(accounts.first { $0.id == "agy:Claude and GPT models" })
         #expect(claudeGpt.displayName == "agy")
-        #expect(claudeGpt.disambiguator == "Claude 与 GPT")
+        #expect(claudeGpt.poolKind == .claudeAndGPT)
+        #expect(claudeGpt.localizedDisambiguator(locale: Locale(identifier: "zh-Hans")) == "Claude 与 GPT")
+        #expect(claudeGpt.localizedDisambiguator(locale: Locale(identifier: "en")) == "Claude & GPT")
         let cg5h = try #require(claudeGpt.primaryWindows.first { $0.kind == .fiveHour })
         let cgWeekly = try #require(claudeGpt.primaryWindows.first { $0.kind == .weekly })
         if case .disabled = cg5h.metric {

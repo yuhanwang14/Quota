@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import QuotaShared
 
 public struct PanelDailyBucket: Identifiable, Equatable, Sendable {
     public let id: String
@@ -602,7 +603,7 @@ public struct PanelUsageVisualData: Equatable, Sendable {
                 monthLabels.append(OverviewHeatmapMonthLabel(
                     id: "\(colIndex)-\(info.key)",
                     columnIndex: colIndex,
-                    title: "\(info.month)月"
+                    month: info.month
                 ))
             }
 
@@ -723,47 +724,62 @@ public enum PanelUsageStatusHelper {
     public static func errorTooltip(
         tab: PanelTabKind,
         range: UsageRange,
-        snapshot: CoordinatorSnapshot
+        snapshot: CoordinatorSnapshot,
+        locale: Locale = .current
     ) -> String? {
         let availability = snapshot.sourceAvailability
         var errors: [String] = []
         if availability.isQuotaActive(.ocx), let e = snapshot.ocxAccounts.lastError {
-            errors.append("ocx 额度：\(e.shortChineseDescription)")
+            errors.append(CoreL10n.format("panel.error.ocx_quota", locale: locale, e.shortDescription(locale: locale)))
         }
         if availability.isQuotaActive(.agy) {
             if let e = snapshot.agyAccounts.lastError {
-                errors.append("Antigravity 额度：\(e.shortChineseDescription)")
+                errors.append(CoreL10n.format("panel.error.agy_quota", locale: locale, e.shortDescription(locale: locale)))
             }
             for (name, state) in snapshot.agyExtraAccounts.sorted(by: { $0.key < $1.key }) {
                 if let e = state.lastError {
-                    errors.append("\(AgyExtraAccount.label(forName: name)) 额度：\(e.shortChineseDescription)")
+                    errors.append(
+                        CoreL10n.format(
+                            "panel.error.agy_extra_quota",
+                            locale: locale,
+                            AgyExtraAccount.label(forName: name),
+                            e.shortDescription(locale: locale)
+                        )
+                    )
                 }
             }
         }
         if availability.isActive(.ocx), let e = snapshot.ocxUsageToday.lastError {
-            errors.append("今日用量：\(e.shortChineseDescription)")
+            errors.append(CoreL10n.format("panel.error.today_usage", locale: locale, e.shortDescription(locale: locale)))
         }
         if tab == .usage {
             if availability.isActive(.ocx),
                range != .today,
                let e = snapshot.usageState(for: range).lastError {
-                errors.append("\(range.displayTitle)用量：\(e.shortChineseDescription)")
+                errors.append(
+                    CoreL10n.format(
+                        "panel.error.range_usage",
+                        locale: locale,
+                        range.displayTitle(locale: locale),
+                        e.shortDescription(locale: locale)
+                    )
+                )
             }
             if availability.isActive(.agy),
                let e = snapshot.agyTokenHistory.lastError,
                e != .fileMissing {
-                errors.append("agy 用量：\(e.shortChineseDescription)")
+                errors.append(CoreL10n.format("panel.error.agy_usage", locale: locale, e.shortDescription(locale: locale)))
             }
             if range == .all {
                 if availability.isActive(.codex),
                    let e = snapshot.codexTokenHistory.lastError,
                    e != .fileMissing {
-                    errors.append("Codex 历史：\(e.shortChineseDescription)")
+                    errors.append(CoreL10n.format("panel.error.codex_history", locale: locale, e.shortDescription(locale: locale)))
                 }
                 if availability.isActive(.claude),
                    let e = snapshot.claudeHistory.lastError,
                    e != .fileMissing {
-                    errors.append("Claude 历史：\(e.shortChineseDescription)")
+                    errors.append(CoreL10n.format("panel.error.claude_history", locale: locale, e.shortDescription(locale: locale)))
                 }
             }
         }
@@ -773,10 +789,12 @@ public enum PanelUsageStatusHelper {
     public static func formatPanelModelSecondaryText(
         requests: Int,
         requestsLabel: String,
-        tokensLabel: String
+        tokensLabel: String,
+        locale: Locale = .current
     ) -> String {
         if requests > 0 {
-            return "\(requestsLabel) 次 · \(tokensLabel)"
+            let key = requests == 1 ? "panel.model.secondary.one" : "panel.model.secondary.other"
+            return CoreL10n.format(key, locale: locale, requestsLabel, tokensLabel)
         }
         return tokensLabel
     }
@@ -785,15 +803,21 @@ public enum PanelUsageStatusHelper {
         expanded: Bool,
         remainingCount: Int,
         totalRequests: Int,
-        requestsLabel: String
+        requestsLabel: String,
+        locale: Locale = .current
     ) -> String {
         if expanded {
-            return "收起其余 \(remainingCount) 个模型"
+            let resource = CoreL10n.resource("panel.models.collapse_remaining", defaultValue: "Collapse \(remainingCount) other models")
+            return AppLocalization.string(resource, locale: locale)
         }
+        let modelsResource = CoreL10n.resource("panel.models.expand_remaining", defaultValue: "\(remainingCount) other models")
+        let modelsText = AppLocalization.string(modelsResource, locale: locale)
         if totalRequests > 0 {
-            return "其余 \(remainingCount) 个模型（\(requestsLabel) 次）"
+            let reqKey = totalRequests == 1 ? "panel.unit.requests.one" : "panel.unit.requests.other"
+            let reqText = CoreL10n.format(reqKey, locale: locale, requestsLabel)
+            return CoreL10n.format("panel.models.expand_remaining_with_requests", locale: locale, modelsText, reqText)
         }
-        return "其余 \(remainingCount) 个模型"
+        return modelsText
     }
 }
 

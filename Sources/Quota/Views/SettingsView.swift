@@ -218,14 +218,14 @@ struct SettingsView: View {
                                 )
                             }
 
-                            if let disambig = account.disambiguator, !disambig.isEmpty {
+                            if let disambig = account.localizedDisambiguator(locale: store.locale), !disambig.isEmpty {
                                 Text(disambig)
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
 
-                            if let slot = account.slotTag, !slot.isEmpty {
+                            if let slot = account.localizedSlotTag(locale: store.locale), !slot.isEmpty {
                                 Text(slot)
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(.secondary)
@@ -522,7 +522,7 @@ private struct ToolPathSettingRow: View {
     let isEnabled: Bool
     let savedCustomPath: String?
     let discoveryInfo: ToolDiscoveryInfo?
-    let validationError: String?
+    let validationError: LocalizedStringResource?
     let onCommitPath: (String) -> Void
     let onRedetect: (String) -> Void
     let onClearError: () -> Void
@@ -585,7 +585,7 @@ private struct ToolPathSettingRow: View {
 
                     Spacer(minLength: 4)
 
-                    Text(info.method.rawValue)
+                    Text(info.method.localizedTitle)
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 } else {

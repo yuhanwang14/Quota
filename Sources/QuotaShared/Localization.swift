@@ -90,4 +90,10 @@ public enum AppLocalization {
         let template = string(key, bundle: baseBundle, languageCode: resolvedCode)
         return String(format: template, locale: Locale(identifier: resolvedCode), arguments: arguments)
     }
+
+    public static func string(_ resource: LocalizedStringResource, locale: Locale = .current) -> String {
+        var localized = resource
+        localized.locale = Locale(identifier: resolvedLanguageCode(for: locale))
+        return String(localized: localized)
+    }
 }

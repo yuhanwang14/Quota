@@ -341,7 +341,7 @@ struct DetailTemplateF11Tests {
     }
 
     @Test("F14 #7: Codex and Antigravity detail render policies resolve sub-sources independently and show zstd missing only for explicit binaryNotFound(zstd)")
-    func f14DetailSubSourceRenderPolicies() {
+    func f14DetailSubSourceRenderPolicies() throws {
         let now = Date(timeIntervalSince1970: 1_796_558_400)
         let dummyLegacy = CodexLegacySummary(
             cutoffDate: now,
@@ -362,16 +362,18 @@ struct DetailTemplateF11Tests {
             models: [], dailyByDate: []
         )
 
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
         let nonZstdFail = CodexDetailRenderPolicy.resolve(
             rolloutState: SourceFetchState(lastError: .timeout(seconds: 10), staleAfterSeconds: 1800),
             legacyState: SourceFetchState(value: dummyLegacy, fetchedAt: now, staleAfterSeconds: 1800)
         )
         #expect(nonZstdFail.isZstdMissing == false)
-        #expect(nonZstdFail.missingRolloutSubtitle != "未找到 zstd")
+        #expect(CoreL10n.string(nonZstdFail.missingRolloutSubtitle, locale: zh) != "未找到 zstd")
         #expect(nonZstdFail.mode == DetailTemplateEmptyMode.placeholder(
             isRefreshing: false,
             error: .timeout(seconds: 10),
-            emptyMessage: "未检测到 Codex 本地日志",
+            emptyMessage: CoreL10n.resource("detail.codex.empty", defaultValue: "No local Codex logs detected"),
             retryKey: .codexTokenHistory
         ))
 
@@ -380,7 +382,8 @@ struct DetailTemplateF11Tests {
             legacyState: SourceFetchState(value: dummyLegacy, fetchedAt: now, staleAfterSeconds: 1800)
         )
         #expect(zstdFail.isZstdMissing == true)
-        #expect(zstdFail.missingRolloutSubtitle == "未找到 zstd")
+        #expect(CoreL10n.string(zstdFail.missingRolloutSubtitle, locale: zh) == "未找到 zstd")
+        #expect(CoreL10n.string(zstdFail.missingRolloutSubtitle, locale: en) == "zstd not found")
 
         let rolloutRefreshing = CodexDetailRenderPolicy.resolve(
             rolloutState: SourceFetchState(isRefreshing: true, staleAfterSeconds: 1800),
@@ -390,7 +393,7 @@ struct DetailTemplateF11Tests {
         #expect(rolloutRefreshing.mode == DetailTemplateEmptyMode.placeholder(
             isRefreshing: true,
             error: nil,
-            emptyMessage: "未检测到 Codex 本地日志",
+            emptyMessage: CoreL10n.resource("detail.codex.empty", defaultValue: "No local Codex logs detected"),
             retryKey: .codexTokenHistory
         ))
 
@@ -399,10 +402,10 @@ struct DetailTemplateF11Tests {
             legacyState: SourceFetchState(lastError: .databaseOpenFailed(summary: "locked"), staleAfterSeconds: 1800)
         )
         #expect(legacyFailedFirst.mode == DetailTemplateEmptyMode.content)
-        #expect(legacyFailedFirst.legacyBanner == DetailSubSourceBannerState(
-            message: "历史累计读取失败（数据库读取失败）",
-            retryKey: .codexHistory
-        ))
+        let legacyBanner = try #require(legacyFailedFirst.legacyBanner)
+        #expect(legacyBanner.retryKey == .codexHistory)
+        #expect(CoreL10n.string(legacyBanner.message, locale: zh) == "历史累计读取失败（数据库读取失败）")
+        #expect(CoreL10n.string(legacyBanner.message, locale: en) == "History total read failed (Database read failed)")
 
         let dummyMeta = AntigravityArchiveSummary(
             totalConversations: 10,
@@ -426,7 +429,7 @@ struct DetailTemplateF11Tests {
         #expect(agyTokenFail.mode == DetailTemplateEmptyMode.placeholder(
             isRefreshing: false,
             error: .databaseOpenFailed(summary: "perm"),
-            emptyMessage: "未检测到 Antigravity Token 记录",
+            emptyMessage: CoreL10n.resource("detail.agy.empty_tokens", defaultValue: "No Antigravity token records detected"),
             retryKey: .agyTokenHistory
         ))
 
@@ -435,10 +438,10 @@ struct DetailTemplateF11Tests {
             metaState: SourceFetchState(lastError: .fileMissing, staleAfterSeconds: 1800)
         )
         #expect(agyMetaFail.mode == DetailTemplateEmptyMode.content)
-        #expect(agyMetaFail.metaBanner == DetailSubSourceBannerState(
-            message: "工作区读取失败（未找到本地文件）",
-            retryKey: .agyHistory
-        ))
+        let metaBanner = try #require(agyMetaFail.metaBanner)
+        #expect(metaBanner.retryKey == .agyHistory)
+        #expect(CoreL10n.string(metaBanner.message, locale: zh) == "工作区读取失败（未找到本地文件）")
+        #expect(CoreL10n.string(metaBanner.message, locale: en) == "Workspace read failed (Local file not found)")
     }
 }
 

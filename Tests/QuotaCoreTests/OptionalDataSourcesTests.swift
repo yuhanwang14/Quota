@@ -185,11 +185,15 @@ struct OptionalDataSourcesTests {
 
         let diag = await coordinator.diagnosticsSnapshot()
         #expect(!diag.sources.isEmpty)
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
         for entry in diag.sources {
             #expect(entry.isError == false, "unexpected error in diagnostics for \(entry.label)")
-            #expect(entry.statusText == "未安装", "unexpected status \(entry.statusText) for \(entry.label)")
+            #expect(entry.statusKind == .notInstalled, "unexpected status \(entry.statusText) for \(entry.label)")
+            #expect(entry.localizedStatusText(locale: zh) == "未安装", "unexpected status for \(entry.label)")
+            #expect(entry.localizedStatusText(locale: en) == "Not installed", "unexpected status for \(entry.label)")
         }
-        for file in diag.localFiles where file.label != "Quota 本地快照缓存" {
+        for file in diag.localFiles where file.labelKind != .quotaSnapshotCache {
             #expect(!file.isMissingError)
             #expect(file.availability == .notInstalled)
         }
@@ -225,11 +229,12 @@ struct OptionalDataSourcesTests {
         #expect(snap.cursorHistory.lastError == nil)
 
         let diag = await coordinator.diagnosticsSnapshot()
-        let claudeEntry = try #require(diag.sources.first { $0.label == "Claude Code 历史" })
+        let claudeEntry = try #require(diag.sources.first { $0.labelKind == .claudeHistory })
         #expect(claudeEntry.isError == true)
-        let agyEntry = try #require(diag.sources.first { $0.label == "Antigravity 额度" })
+        let agyEntry = try #require(diag.sources.first { $0.labelKind == .agyQuota })
         #expect(agyEntry.isError == false)
-        #expect(agyEntry.statusText == "未安装")
+        #expect(agyEntry.statusKind == .notInstalled)
+        #expect(agyEntry.localizedStatusText(locale: Locale(identifier: "zh-Hans")) == "未安装")
     }
 
     @Test("Antigravity history folders without agy CLI enable history without quota CLI error")
@@ -249,9 +254,9 @@ struct OptionalDataSourcesTests {
         #expect(snap.agyAccounts.lastError == nil)
 
         let diag = await coordinator.diagnosticsSnapshot()
-        let agyQuota = try #require(diag.sources.first { $0.label == "Antigravity 额度" })
+        let agyQuota = try #require(diag.sources.first { $0.labelKind == .agyQuota })
         #expect(agyQuota.isError == false)
-        #expect(agyQuota.statusText == "未安装")
+        #expect(agyQuota.statusKind == .notInstalled)
     }
 
     @Test("Disabled sources run no subprocess, read no files, drop cached values, and recover when re-enabled")
@@ -390,9 +395,10 @@ struct OptionalDataSourcesTests {
 
         for entry in diag.sources {
             #expect(entry.isError == false)
-            #expect(entry.statusText == "已关闭")
+            #expect(entry.statusKind == .disabled)
+            #expect(entry.localizedStatusText(locale: Locale(identifier: "zh-Hans")) == "已关闭")
         }
-        for file in diag.localFiles where file.label != "Quota 本地快照缓存" {
+        for file in diag.localFiles where file.labelKind != .quotaSnapshotCache {
             #expect(file.availability == .disabled)
             #expect(file.exists == false)
             #expect(!file.isMissingError)
@@ -455,7 +461,8 @@ struct OptionalDataSourcesTests {
         #expect(bothDisabled.alertLevel == .none)
         #expect(bothDisabled.ocxTrack.isOffline == false)
         #expect(bothDisabled.agyTrack.isOffline == false)
-        #expect(bothDisabled.summaryText(direction: .remaining) == "AI 额度，暂无可用数据")
+        #expect(bothDisabled.summaryText(direction: .remaining, locale: Locale(identifier: "zh-Hans")) == "AI 额度，暂无可用数据")
+        #expect(bothDisabled.summaryText(direction: .remaining, locale: Locale(identifier: "en")) == "AI Quota, no data available")
 
         let onlyOcxInstalled = SourceInstallationState(
             availability: [.ocx: .installed, .agy: .notInstalled, .codex: .notInstalled, .claude: .notInstalled, .cursor: .notInstalled],

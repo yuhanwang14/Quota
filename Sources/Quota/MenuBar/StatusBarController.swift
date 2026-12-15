@@ -70,7 +70,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private func statusCardText() -> String {
         MenuBarIconRenderer.statusCardText(
             content: store.menuBarContent(),
-            backupHints: store.focusStatus.backupHints,
+            backupHints: store.focusStatus.localizedBackupHints(locale: Locale(identifier: "zh-Hans")),
             updatedAt: store.snapshot.lastQuotaUpdatedAt
         )
     }

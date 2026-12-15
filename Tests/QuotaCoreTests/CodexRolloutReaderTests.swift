@@ -488,7 +488,8 @@ struct CodexRolloutReaderTests {
         #expect(capRes.summary.totals.nonCachedInputTokens == 80)
         #expect(capRes.summary.totals.outputTokens == 15)
         let diagItem = smallCapReader.diagnosticsFileItem(for: capRes.summary)
-        #expect(diagItem.note?.contains("跳过 1 行") == true)
+        #expect(diagItem.localizedNote(locale: Locale(identifier: "zh-Hans"))?.contains("跳过 1 行") == true)
+        #expect(diagItem.localizedNote(locale: Locale(identifier: "en"))?.contains("Skipped 1 line") == true)
 
         let zstFile = env.sessions.appendingPathComponent("group-timeout.jsonl.zst")
         try Data("fake".utf8).write(to: zstFile)
@@ -985,6 +986,8 @@ struct CodexRolloutReaderTests {
         #expect(degraded.summary.hasPartialFailure)
         #expect(degraded.summary.totals.requests == 1)
         #expect(degraded.summary.totals.nonCachedInputTokens == 120)
-        #expect(noZstdReader.diagnosticsFileItem(for: degraded.summary).note?.contains("缺 zstd 跳过 1 个") == true)
+        let noZstdItem = noZstdReader.diagnosticsFileItem(for: degraded.summary)
+        #expect(noZstdItem.localizedNote(locale: Locale(identifier: "zh-Hans"))?.contains("缺 zstd 跳过 1 个") == true)
+        #expect(noZstdItem.localizedNote(locale: Locale(identifier: "en"))?.contains("Skipped 1 (no zstd)") == true)
     }
 }

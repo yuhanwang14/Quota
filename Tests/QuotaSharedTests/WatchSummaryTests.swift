@@ -57,5 +57,29 @@ struct WatchSummaryTests {
         )
         let freshSummary = WatchSummary(snapshot: crossDayUsage, isExample: false)
         #expect(freshSummary.isToday(at: laterToday))
+        #expect(freshSummary.languageCode == nil)
+    }
+
+    @Test("WatchSummary preserves optional languageCode and decodes legacy payloads without languageCode")
+    func languageCodeCompatibility() throws {
+        let snapshot = CompanionSnapshot.demo()
+        let legacyJSON = """
+        {
+          "generatedAt": 0,
+          "timeZoneIdentifier": "UTC",
+          "rings": [],
+          "isExample": false
+        }
+        """
+        let decodedLegacy = try JSONDecoder().decode(WatchSummary.self, from: Data(legacyJSON.utf8))
+        #expect(decodedLegacy.languageCode == nil)
+
+        let enContext = try WatchSummary.context(snapshot: snapshot, isExample: false, languageCode: "en")
+        let readEn = try #require(WatchSummary.read(enContext))
+        #expect(readEn.languageCode == "en")
+
+        let zhContext = try WatchSummary.context(snapshot: snapshot, isExample: true, languageCode: "zh-Hans")
+        let readZh = try #require(WatchSummary.read(zhContext))
+        #expect(readZh.languageCode == "zh-Hans")
     }
 }

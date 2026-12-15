@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 public enum OverviewSourceFilter: String, CaseIterable, Codable, Sendable, Identifiable {
     case all
@@ -9,14 +10,28 @@ public enum OverviewSourceFilter: String, CaseIterable, Codable, Sendable, Ident
 
     public var id: String { rawValue }
 
-    public var displayTitle: String {
+    public var localizedTitle: LocalizedStringResource {
         switch self {
-        case .all: return "全部来源"
-        case .ocx: return "ocx 代理"
-        case .codex: return "Codex 原生"
+        case .all: return CoreL10n.resource("overview.filter.all", defaultValue: "All Sources")
+        case .ocx: return CoreL10n.resource("source.ocx_proxy", defaultValue: "ocx Proxy")
+        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Codex Native")
+        case .claude: return LocalizedStringResource(stringLiteral: "Claude Code")
+        case .agy: return LocalizedStringResource(stringLiteral: "Antigravity")
+        }
+    }
+
+    public func displayTitle(locale: Locale) -> String {
+        switch self {
+        case .all: return CoreL10n.string("overview.filter.all", locale: locale)
+        case .ocx: return CoreL10n.string("source.ocx_proxy", locale: locale)
+        case .codex: return CoreL10n.string("source.codex_native", locale: locale)
         case .claude: return "Claude Code"
         case .agy: return "Antigravity"
         }
+    }
+
+    public var displayTitle: String {
+        displayTitle(locale: .current)
     }
 
     public var includesOcx: Bool { self == .all || self == .ocx }
@@ -311,6 +326,7 @@ public struct OverviewDayPoint: Identifiable, Equatable, Codable, Sendable {
 public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendable {
     public let id: String
     public let providerKey: String
+    public let rawProviderKey: String?
     public let displayName: String
     public let canonicalModel: String
     public let requests: Int
@@ -331,6 +347,7 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
     public init(
         id: String,
         providerKey: String,
+        rawProviderKey: String? = nil,
         displayName: String,
         canonicalModel: String,
         requests: Int,
@@ -350,6 +367,7 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
     ) {
         self.id = id
         self.providerKey = providerKey
+        self.rawProviderKey = rawProviderKey
         self.displayName = displayName
         self.canonicalModel = canonicalModel
         self.requests = requests
@@ -371,6 +389,7 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
     private enum CodingKeys: String, CodingKey {
         case id
         case providerKey
+        case rawProviderKey
         case displayName
         case canonicalModel
         case requests
@@ -394,6 +413,7 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
         self.init(
             id: try c.decode(String.self, forKey: .id),
             providerKey: try c.decode(String.self, forKey: .providerKey),
+            rawProviderKey: try c.decodeIfPresent(String.self, forKey: .rawProviderKey),
             displayName: try c.decode(String.self, forKey: .displayName),
             canonicalModel: try c.decode(String.self, forKey: .canonicalModel),
             requests: try c.decode(Int.self, forKey: .requests),
@@ -413,6 +433,28 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
         )
     }
 
+    public func localizedCanonicalModel(locale: Locale = .current) -> String {
+        if canonicalModel == ModelCanonicalizer.unclassifiedID {
+            return CoreL10n.string("common.unclassified", locale: locale)
+        }
+        return canonicalModel
+    }
+
+    public func localizedProviderTitle(locale: Locale = .current) -> String {
+        if let rawProviderKey {
+            return TextSanitizer.sanitize(ModelCanonicalizer.providerDisplayName(forKey: rawProviderKey, locale: locale))
+        }
+        let suffix = " · \(canonicalModel)"
+        if displayName.hasSuffix(suffix) {
+            return TextSanitizer.sanitize(String(displayName.dropLast(suffix.count)))
+        }
+        return TextSanitizer.sanitize(ModelCanonicalizer.providerDisplayName(forKey: providerKey, locale: locale))
+    }
+
+    public func localizedDisplayName(locale: Locale = .current) -> String {
+        "\(localizedProviderTitle(locale: locale)) · \(localizedCanonicalModel(locale: locale))"
+    }
+
     public var cacheHitRate: Double? {
         TokenCacheMath.cacheHitRate(
             cacheReadTokens: cacheReadTokens,
@@ -426,6 +468,7 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
     public let key: String
     public let displayName: String
     public let subtitle: String?
+    public let rawProviderKeys: [String]?
     public let family: ModelFamily?
     public let logoKey: String?
     public let isAmbiguous: Bool
@@ -451,6 +494,7 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
         key: String,
         displayName: String,
         subtitle: String? = nil,
+        rawProviderKeys: [String]? = nil,
         family: ModelFamily? = nil,
         logoKey: String? = nil,
         isAmbiguous: Bool = false,
@@ -475,6 +519,7 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
         self.key = key
         self.displayName = displayName
         self.subtitle = subtitle
+        self.rawProviderKeys = rawProviderKeys
         self.family = family
         self.logoKey = logoKey
         self.isAmbiguous = isAmbiguous
@@ -501,6 +546,7 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
         case key
         case displayName
         case subtitle
+        case rawProviderKeys
         case family
         case logoKey
         case isAmbiguous
@@ -529,6 +575,7 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
             key: try c.decode(String.self, forKey: .key),
             displayName: try c.decode(String.self, forKey: .displayName),
             subtitle: try c.decodeIfPresent(String.self, forKey: .subtitle),
+            rawProviderKeys: try c.decodeIfPresent([String].self, forKey: .rawProviderKeys),
             family: try c.decodeIfPresent(ModelFamily.self, forKey: .family),
             logoKey: try c.decodeIfPresent(String.self, forKey: .logoKey),
             isAmbiguous: try c.decode(Bool.self, forKey: .isAmbiguous),
@@ -549,6 +596,30 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
             throughputTokensPerSec: try c.decodeIfPresent(Double.self, forKey: .throughputTokensPerSec),
             sources: try c.decodeIfPresent([OverviewBreakdownSource].self, forKey: .sources) ?? []
         )
+    }
+
+    public func localizedDisplayName(locale: Locale = .current) -> String {
+        if key == "codex-native" {
+            return DataSourceKind.codex.displayName(locale: locale)
+        }
+        if id.hasPrefix("app:") && (key == "unknown" || key.isEmpty) {
+            return CoreL10n.string("common.unknown", locale: locale)
+        }
+        if isUnclassified || key == ModelCanonicalizer.unclassifiedID || displayName == ModelCanonicalizer.unclassifiedID {
+            return CoreL10n.string("common.unclassified", locale: locale)
+        }
+        return displayName
+    }
+
+    public func localizedSubtitle(locale: Locale = .current) -> String? {
+        if let rawProviderKeys, !rawProviderKeys.isEmpty {
+            let detail = TextSanitizer.sanitize(
+                rawProviderKeys.map { ModelCanonicalizer.providerDisplayName(forKey: $0, locale: locale) }.joined(separator: " + ")
+            )
+            let name = localizedDisplayName(locale: locale)
+            return detail != name ? detail : nil
+        }
+        return subtitle
     }
 
     public var cacheHitRate: Double? {
@@ -1532,6 +1603,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
     ) -> [OverviewBreakdownSource] {
         struct Acc {
             let providerKey: String
+            let rawProviderKey: String
             let providerTitle: String
             let canonicalModel: String
             var requests: Int = 0
@@ -1556,19 +1628,22 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             if Task.isCancelled { return [] }
             let sanitizedProviderRaw = TextSanitizer.sanitize(src.provider)
             let providerKey = TextSanitizer.sanitize(ModelCanonicalizer.canonicalProviderKey(ProviderID(rawValue: sanitizedProviderRaw)))
-            let providerTitle = TextSanitizer.sanitize(ModelCanonicalizer.providerDisplayName(forKey: sanitizedProviderRaw))
+            let providerTitle = TextSanitizer.sanitize(ModelCanonicalizer.providerDisplayName(forKey: sanitizedProviderRaw, locale: Locale(identifier: "en")))
             let canonical = ModelCanonicalizer.canonicalID(src.rawModel)
-            let safeCanonical = TextSanitizer.sanitize(
-                canonical == ModelCanonicalizer.unclassifiedID ? "未归类" : canonical
-            )
+            let safeCanonical = TextSanitizer.sanitize(canonical)
             let safeFallback = TextSanitizer.sanitize(fallbackCanonicalID)
             let finalCanonical = safeCanonical.isEmpty ? safeFallback : safeCanonical
-            let key = "\(providerTitle)|\(finalCanonical)"
+            let key = "\(sanitizedProviderRaw)|\(finalCanonical)"
             let srcFree = isFreeUsageSource(provider: sanitizedProviderRaw, rawModel: src.rawModel)
 
             var acc = map[key] ?? {
                 order.append(key)
-                return Acc(providerKey: providerKey, providerTitle: providerTitle, canonicalModel: finalCanonical)
+                return Acc(
+                    providerKey: providerKey,
+                    rawProviderKey: sanitizedProviderRaw,
+                    providerTitle: providerTitle,
+                    canonicalModel: finalCanonical
+                )
             }()
 
             acc.requests = SaturatingMath.addInt(acc.requests, max(0, src.requests))
@@ -1607,8 +1682,9 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 fallbackCacheRead: acc.totalCacheRead
             )
             return OverviewBreakdownSource(
-                id: "src:\(safeFallback):\(acc.providerTitle):\(acc.canonicalModel)",
+                id: "src:\(safeFallback):\(acc.rawProviderKey):\(acc.canonicalModel)",
                 providerKey: acc.providerKey,
+                rawProviderKey: acc.rawProviderKey,
                 displayName: "\(acc.providerTitle) · \(acc.canonicalModel)",
                 canonicalModel: acc.canonicalModel,
                 requests: acc.requests,
@@ -1719,13 +1795,16 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             let safeDisplay = TextSanitizer.sanitize(prov.displayName)
             let rawKeys = Set(prov.rawProviders.map { $0.lowercased() })
             let rawDetail = TextSanitizer.sanitize(
-                prov.rawProviders.map { ModelCanonicalizer.providerDisplayName(forKey: $0) }.joined(separator: " + ")
+                prov.rawProviders.map {
+                    ModelCanonicalizer.providerDisplayName(forKey: $0, locale: Locale(identifier: "en"))
+                }.joined(separator: " + ")
             )
             return OverviewBreakdownRow(
                 id: "provider:\(safeKey)",
                 key: safeKey,
                 displayName: safeDisplay,
                 subtitle: rawDetail != safeDisplay ? rawDetail : nil,
+                rawProviderKeys: prov.rawProviders,
                 family: nil,
                 logoKey: logoKey(forProviderKey: prov.key),
                 isAmbiguous: false,
@@ -1834,7 +1913,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             rows.append(OverviewBreakdownRow(
                 id: "app:codex-native",
                 key: "codex-native",
-                displayName: "Codex 原生",
+                displayName: "Codex Native",
                 subtitle: nil,
                 family: nil,
                 logoKey: "codex",
@@ -1924,8 +2003,8 @@ public struct OverviewReport: Equatable, Codable, Sendable {
     private static func displayName(forAppClient client: String) -> String {
         let trimmed = TextSanitizer.sanitize(client.trimmingCharacters(in: .whitespacesAndNewlines))
         switch trimmed.lowercased() {
-        case "unclassified": return "未归类"
-        case "unknown", "": return "未知"
+        case "unclassified": return ModelCanonicalizer.unclassifiedID
+        case "unknown", "": return "unknown"
         case "codex": return "Codex"
         case "claude", "claude-code", "claude_code": return "Claude Code"
         case "cursor": return "Cursor"

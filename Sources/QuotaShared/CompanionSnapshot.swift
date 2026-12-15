@@ -71,19 +71,139 @@ public struct CompanionRing: Codable, Sendable, Equatable {
     }
 }
 
+public enum CompanionWindowKind: String, Codable, Sendable, Equatable, Hashable {
+    case fiveHour
+    case weekly
+    case monthly
+    case daily
+    case other
+
+    public func localizedLabel(fallback: String, locale: Locale = .current) -> String {
+        switch self {
+        case .fiveHour:
+            AppLocalization.string("window.five_hour.short", bundle: .module, locale: locale)
+        case .weekly:
+            AppLocalization.string("window.weekly.short", bundle: .module, locale: locale)
+        case .monthly:
+            AppLocalization.string("window.monthly.short", bundle: .module, locale: locale)
+        case .daily:
+            AppLocalization.string("window.daily.short", bundle: .module, locale: locale)
+        case .other:
+            fallback
+        }
+    }
+}
+
+public enum CompanionSlotKind: Codable, Sendable, Equatable, Hashable {
+    case native
+    case pool
+    case slot(Int)
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "native":
+            self = .native
+        case "pool":
+            self = .pool
+        default:
+            let suffix: Substring? = if raw.hasPrefix("slot:") {
+                raw.dropFirst("slot:".count)
+            } else if raw.hasPrefix("slot") {
+                raw.dropFirst("slot".count)
+            } else {
+                nil
+            }
+            if let suffix, let number = Int(suffix), number > 0 {
+                self = .slot(number)
+            } else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "Unknown CompanionSlotKind value"
+                )
+            }
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .native:
+            try container.encode("native")
+        case .pool:
+            try container.encode("pool")
+        case .slot(let number):
+            try container.encode("slot:\(number)")
+        }
+    }
+
+    public func localizedLabel(locale: Locale = .current) -> String {
+        switch self {
+        case .native:
+            AppLocalization.string("slot.native", bundle: .module, locale: locale)
+        case .pool:
+            AppLocalization.string("slot.pool", bundle: .module, locale: locale)
+        case .slot(let number):
+            AppLocalization.format("slot.numbered", bundle: .module, locale: locale, number)
+        }
+    }
+}
+
+public enum CompanionPoolKind: String, Codable, Sendable, Equatable, Hashable {
+    case gemini
+    case claudeAndGPT
+
+    public func localizedLabel(locale: Locale = .current) -> String {
+        switch self {
+        case .gemini:
+            AppLocalization.string("pool.gemini", bundle: .module, locale: locale)
+        case .claudeAndGPT:
+            AppLocalization.string("pool.claude_and_gpt", bundle: .module, locale: locale)
+        }
+    }
+}
+
 public struct CompanionWindow: Codable, Sendable, Equatable {
     public let label: String
+    public let kind: CompanionWindowKind?
     public let remainingFraction: Double?
     public let resetsAt: Date?
     public let isDisabled: Bool
     public let alertLevel: CompanionAlertLevel
 
-    public init(label: String, remainingFraction: Double?, resetsAt: Date?, isDisabled: Bool, alertLevel: CompanionAlertLevel) {
+    public init(
+        label: String,
+        kind: CompanionWindowKind? = nil,
+        remainingFraction: Double?,
+        resetsAt: Date?,
+        isDisabled: Bool,
+        alertLevel: CompanionAlertLevel
+    ) {
         self.label = label
+        self.kind = kind
         self.remainingFraction = remainingFraction
         self.resetsAt = resetsAt
         self.isDisabled = isDisabled
         self.alertLevel = alertLevel
+    }
+
+    public func localizedLabel(locale: Locale = .current) -> String {
+        if let kind {
+            return kind.localizedLabel(fallback: label, locale: locale)
+        }
+        switch label {
+        case "5h":
+            return CompanionWindowKind.fiveHour.localizedLabel(fallback: label, locale: locale)
+        case "周":
+            return CompanionWindowKind.weekly.localizedLabel(fallback: label, locale: locale)
+        case "月":
+            return CompanionWindowKind.monthly.localizedLabel(fallback: label, locale: locale)
+        case "日":
+            return CompanionWindowKind.daily.localizedLabel(fallback: label, locale: locale)
+        default:
+            return label
+        }
     }
 }
 
@@ -91,7 +211,9 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
     public let poolLabel: String?
+    public let poolKind: CompanionPoolKind?
     public let slotTag: String?
+    public let slotKind: CompanionSlotKind?
     public let planTitle: String?
     public let planLevel: CompanionPlanLevel?
     public let isStarred: Bool
@@ -102,7 +224,9 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
         id: String,
         name: String,
         poolLabel: String?,
+        poolKind: CompanionPoolKind? = nil,
         slotTag: String?,
+        slotKind: CompanionSlotKind? = nil,
         planTitle: String?,
         planLevel: CompanionPlanLevel?,
         isStarred: Bool,
@@ -112,12 +236,59 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
         self.id = id
         self.name = name
         self.poolLabel = poolLabel
+        self.poolKind = poolKind
         self.slotTag = slotTag
+        self.slotKind = slotKind
         self.planTitle = planTitle
         self.planLevel = planLevel
         self.isStarred = isStarred
         self.status = status
         self.windows = windows
+    }
+
+    public func localizedSlotTag(locale: Locale = .current) -> String? {
+        Self.localizedSlotTag(slotKind: slotKind, legacyTag: slotTag, locale: locale)
+    }
+
+    public func localizedPoolLabel(locale: Locale = .current) -> String? {
+        Self.localizedPoolLabel(poolKind: poolKind, legacyLabel: poolLabel, locale: locale)
+    }
+
+    public static func localizedSlotTag(
+        slotKind: CompanionSlotKind?,
+        legacyTag: String?,
+        locale: Locale = .current
+    ) -> String? {
+        if let slotKind {
+            return slotKind.localizedLabel(locale: locale)
+        }
+        guard let legacyTag else { return nil }
+        switch legacyTag {
+        case "原生":
+            return CompanionSlotKind.native.localizedLabel(locale: locale)
+        case "池":
+            return CompanionSlotKind.pool.localizedLabel(locale: locale)
+        default:
+            if legacyTag.hasPrefix("槽"), let number = Int(legacyTag.dropFirst("槽".count)), number > 0 {
+                return CompanionSlotKind.slot(number).localizedLabel(locale: locale)
+            }
+            return legacyTag
+        }
+    }
+
+    public static func localizedPoolLabel(
+        poolKind: CompanionPoolKind?,
+        legacyLabel: String?,
+        locale: Locale = .current
+    ) -> String? {
+        if let poolKind {
+            return poolKind.localizedLabel(locale: locale)
+        }
+        guard let legacyLabel else { return nil }
+        if legacyLabel == "Claude 与 GPT" {
+            return CompanionPoolKind.claudeAndGPT.localizedLabel(locale: locale)
+        }
+        return legacyLabel
     }
 }
 
@@ -282,18 +453,23 @@ public extension CompanionSnapshot {
         now >= usageStaleAt
     }
 
-    func quotaFreshnessText(now: Date) -> String {
-        Self.freshnessText(since: quotaFreshnessDate, now: now)
+    func quotaFreshnessText(now: Date, locale: Locale = .current) -> String {
+        Self.freshnessText(since: quotaFreshnessDate, now: now, locale: locale)
     }
 
-    func usageFreshnessText(now: Date) -> String {
-        Self.freshnessText(since: usageFreshnessDate, now: now)
+    func usageFreshnessText(now: Date, locale: Locale = .current) -> String {
+        Self.freshnessText(since: usageFreshnessDate, now: now, locale: locale)
     }
 
-    private static func freshnessText(since date: Date, now: Date) -> String {
+    private static func freshnessText(since date: Date, now: Date, locale: Locale) -> String {
         if now.timeIntervalSince(date) < 60 {
-            return "刚刚更新"
+            return AppLocalization.string("snapshot.freshness.just_updated", bundle: .module, locale: locale)
         }
-        return "更新于 \(MetricFormatters.formatRelativeAge(since: date, now: now))"
+        return AppLocalization.format(
+            "snapshot.freshness.updated_ago",
+            bundle: .module,
+            locale: locale,
+            MetricFormatters.formatRelativeAge(since: date, now: now, locale: locale)
+        )
     }
 }

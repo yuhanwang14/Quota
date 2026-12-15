@@ -138,14 +138,14 @@ struct UsageTabView: View {
             if let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
                 let age = MetricFormatters.formatRelativeAge(since: fetchedAt)
                 SourceInlineBanner(
-                    message: "ocx \(err.shortChineseDescription) · \(age)",
+                    message: "ocx \(err.shortDescription(locale: store.locale)) · \(age)",
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.ocxUsage(range, .all)) }
                 )
             } else if report != nil {
                 SourceInlineBanner(
-                    message: "ocx \(err.shortChineseDescription)",
+                    message: "ocx \(err.shortDescription(locale: store.locale))",
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.ocxUsage(range, .all)) }
@@ -177,7 +177,7 @@ struct UsageTabView: View {
         if range == .all, report != nil {
             if availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
                 SourceInlineBanner(
-                    message: "Codex \(codexErr.shortChineseDescription)",
+                    message: "Codex \(codexErr.shortDescription(locale: store.locale))",
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.codexTokenHistory) }
@@ -185,7 +185,7 @@ struct UsageTabView: View {
             }
             if availability.isActive(.claude), let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
                 SourceInlineBanner(
-                    message: "Claude Code \(claudeErr.shortChineseDescription)",
+                    message: "Claude Code \(claudeErr.shortDescription(locale: store.locale))",
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.claudeHistory) }
@@ -201,7 +201,7 @@ struct UsageTabView: View {
     }
 
     private func agyBannerMessage(error: SourceError, agyState: SourceFetchState<AgyTokenHistorySummary>) -> String {
-        var details: [String] = ["agy \(error.shortChineseDescription)"]
+        var details: [String] = ["agy \(error.shortDescription(locale: store.locale))"]
         if let agyVal = agyState.value {
             if agyVal.reusedOnErrorDatabaseCount > 0 {
                 details.append("复用旧缓存 \(agyVal.reusedOnErrorDatabaseCount) 库")
@@ -323,7 +323,7 @@ struct UsageTabView: View {
                         let share = Double(model.totalTokens) / Double(total)
                         let family = model.family ?? .other
                         HStack(spacing: 8) {
-                            Text(TextSanitizer.sanitize(model.displayName))
+                            Text(TextSanitizer.sanitize(model.localizedDisplayName(locale: store.locale)))
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
                                 .frame(width: 118, alignment: .leading)
@@ -877,7 +877,7 @@ struct UsageTabView: View {
                     .fill(ModelFamilyStyle.color(for: family))
                     .frame(width: 6, height: 6)
 
-                Text(TextSanitizer.sanitize(model.displayName))
+                Text(TextSanitizer.sanitize(model.localizedDisplayName(locale: store.locale)))
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
 
@@ -943,7 +943,7 @@ struct UsageTabView: View {
                 } else if availability.isActive(.ocx), let err = ocxState.lastError {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text(err.shortChineseDescription)
+                    Text(err.shortDescription(locale: store.locale))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -955,7 +955,7 @@ struct UsageTabView: View {
                 } else if availability.isActive(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("agy \(agyErr.shortChineseDescription)")
+                    Text("agy \(agyErr.shortDescription(locale: store.locale))")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -967,7 +967,7 @@ struct UsageTabView: View {
                 } else if range == .all, availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("Codex \(codexErr.shortChineseDescription)")
+                    Text("Codex \(codexErr.shortDescription(locale: store.locale))")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -979,7 +979,7 @@ struct UsageTabView: View {
                 } else if range == .all, availability.isActive(.claude), let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text("Claude Code \(claudeErr.shortChineseDescription)")
+                    Text("Claude Code \(claudeErr.shortDescription(locale: store.locale))")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -1000,7 +1000,7 @@ struct UsageTabView: View {
 
     private func modelSourceTooltip(_ model: OverviewBreakdownRow) -> String {
         var lines: [String] = []
-        let safeDisplay = TextSanitizer.sanitize(model.displayName)
+        let safeDisplay = TextSanitizer.sanitize(model.localizedDisplayName(locale: store.locale))
         let exact = MetricFormatters.formatTokensExact(model.totalTokens)
         let eng = MetricFormatters.formatTokensEnglish(model.totalTokens)
         let cost = MetricFormatters.formatCostUsd(model.estimatedCostUsd)

@@ -185,8 +185,10 @@ struct HistoryReadersTests {
         #expect(quotaWS.stepCount == 15)
         let scratchWS = try #require(wsSummary.workspaces.first { $0.workspaceName == "scratch" })
         #expect(scratchWS.conversationCount == 1)
-        let unsetWS = try #require(wsSummary.workspaces.first { $0.workspaceName == "未指定" })
+        let unsetWS = try #require(wsSummary.workspaces.first { $0.workspaceName == AntigravityWorkspaceRow.unspecifiedKey })
         #expect(unsetWS.conversationCount == 1)
+        #expect(unsetWS.localizedWorkspaceName(locale: Locale(identifier: "zh-Hans")) == "未指定")
+        #expect(unsetWS.localizedWorkspaceName(locale: Locale(identifier: "en")) == "Unspecified")
     }
 
     @Test("Cursor history reader queries only composerData:% in cursorDiskKV")

@@ -153,7 +153,7 @@ struct DetailSourcePlaceholder: View {
                 } else if let error {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                    Text(error.shortChineseDescription)
+                    Text(error.localizedShortDescription)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                     Spacer()

@@ -1,31 +1,219 @@
 import Foundation
+import QuotaShared
+
+public enum LocalFileDiagnosticKind: String, Codable, Sendable {
+    case codexStateDB
+    case codexRolloutLogs
+    case claudeStatsCache
+    case agySummaryDB
+    case agyConversationDBs
+    case cursorStateDB
+    case cursorTrackDB
+    case quotaSnapshotCache
+
+    public func localizedLabel(locale: Locale = .current) -> String {
+        switch self {
+        case .codexStateDB: return CoreL10n.string("diagnostics.file.codex_state_db", locale: locale)
+        case .codexRolloutLogs: return CoreL10n.string("diagnostics.file.codex_rollout_logs", locale: locale)
+        case .claudeStatsCache: return CoreL10n.string("diagnostics.file.claude_stats_cache", locale: locale)
+        case .agySummaryDB: return CoreL10n.string("diagnostics.file.agy_summary_db", locale: locale)
+        case .agyConversationDBs: return CoreL10n.string("diagnostics.file.agy_conversation_dbs", locale: locale)
+        case .cursorStateDB: return CoreL10n.string("diagnostics.file.cursor_state_db", locale: locale)
+        case .cursorTrackDB: return CoreL10n.string("diagnostics.file.cursor_track_db", locale: locale)
+        case .quotaSnapshotCache: return CoreL10n.string("diagnostics.file.quota_snapshot_cache", locale: locale)
+        }
+    }
+}
+
+public enum LocalFileNoteKind: Equatable, Codable, Sendable {
+    case codexStateDBMissing
+    case codexRolloutSummary(
+        resolved: Int,
+        reused: Int,
+        missing: Int,
+        missingZstd: Int,
+        overLimit: Int,
+        timedOut: Int,
+        failed: Int,
+        skippedLines: Int
+    )
+    case agyConversationDBCount(files: Int, extraDirectories: Int)
+
+    public func localizedText(locale: Locale = .current) -> String? {
+        switch self {
+        case .codexStateDBMissing:
+            return CoreL10n.string("diagnostics.file.note.codex_state_missing", locale: locale)
+        case .codexRolloutSummary(
+            let resolved,
+            let reused,
+            let missing,
+            let missingZstd,
+            let overLimit,
+            let timedOut,
+            let failed,
+            let skippedLines
+        ):
+            var parts: [String] = []
+            let resolvedRes = CoreL10n.resource("diagnostics.rollout.parsed_files", defaultValue: "Parsed \(resolved) files")
+            parts.append(AppLocalization.string(resolvedRes, locale: locale))
+            if reused > 0 {
+                parts.append(CoreL10n.format("diagnostics.rollout.reused_cache", locale: locale, reused))
+            }
+            if missing > 0 {
+                parts.append(CoreL10n.format("diagnostics.rollout.missing", locale: locale, missing))
+            }
+            if missingZstd > 0 {
+                parts.append(CoreL10n.format("diagnostics.rollout.missing_zstd", locale: locale, missingZstd))
+            }
+            if overLimit > 0 {
+                parts.append(CoreL10n.format("diagnostics.rollout.over_limit", locale: locale, overLimit))
+            }
+            if timedOut > 0 {
+                parts.append(CoreL10n.format("diagnostics.rollout.timed_out", locale: locale, timedOut))
+            }
+            if failed > 0 {
+                parts.append(CoreL10n.format("diagnostics.rollout.failed", locale: locale, failed))
+            }
+            if skippedLines > 0 {
+                let res = CoreL10n.resource("diagnostics.rollout.skipped_lines", defaultValue: "Skipped \(skippedLines) lines")
+                parts.append(AppLocalization.string(res, locale: locale))
+            }
+            return parts.joined(separator: " / ")
+        case .agyConversationDBCount(let files, let extraDirectories):
+            guard files > 0 else { return nil }
+            let dirSuffix: String
+            if extraDirectories > 0 {
+                let dirRes = CoreL10n.resource("diagnostics.file.note.agy_extra_dirs", defaultValue: " (+\(extraDirectories) other dirs)")
+                dirSuffix = AppLocalization.string(dirRes, locale: locale)
+            } else {
+                dirSuffix = ""
+            }
+            let key = files == 1 ? "diagnostics.file.note.agy_db_count.one" : "diagnostics.file.note.agy_db_count.other"
+            return CoreL10n.format(key, locale: locale, files, dirSuffix)
+        }
+    }
+}
+
+public enum SourceDiagnosticKind: String, Codable, Sendable {
+    case ocxQuota
+    case agyQuota
+    case ocxToday
+    case ocxSevenDays
+    case ocxThirtyDays
+    case ocxAll
+    case codexLegacy
+    case codexRollout
+    case claudeHistory
+    case agyHistory
+    case agyTokenScan
+    case cursorHistory
+
+    public func localizedLabel(locale: Locale = .current) -> String {
+        switch self {
+        case .ocxQuota: return CoreL10n.string("diagnostics.source.ocx_quota", locale: locale)
+        case .agyQuota: return CoreL10n.string("diagnostics.source.agy_quota", locale: locale)
+        case .ocxToday: return CoreL10n.string("diagnostics.source.ocx_today", locale: locale)
+        case .ocxSevenDays: return CoreL10n.string("diagnostics.source.ocx_7d", locale: locale)
+        case .ocxThirtyDays: return CoreL10n.string("diagnostics.source.ocx_30d", locale: locale)
+        case .ocxAll: return CoreL10n.string("diagnostics.source.ocx_all", locale: locale)
+        case .codexLegacy: return CoreL10n.string("diagnostics.source.codex_legacy", locale: locale)
+        case .codexRollout: return CoreL10n.string("diagnostics.source.codex_rollout", locale: locale)
+        case .claudeHistory: return CoreL10n.string("diagnostics.source.claude_history", locale: locale)
+        case .agyHistory: return CoreL10n.string("diagnostics.source.agy_history", locale: locale)
+        case .agyTokenScan: return CoreL10n.string("diagnostics.source.agy_token_scan", locale: locale)
+        case .cursorHistory: return CoreL10n.string("diagnostics.source.cursor_history", locale: locale)
+        }
+    }
+}
+
+public enum SourceDiagnosticStatusKind: Equatable, Codable, Sendable {
+    case disabled
+    case notInstalled
+    case refreshing
+    case partialRead(SourceError)
+    case errorCached(SourceError)
+    case error(SourceError)
+    case expired(fetchedAt: Date?)
+    case healthy
+    case notLoaded
+
+    public func localizedText(now: Date = Date(), locale: Locale = .current) -> String {
+        switch self {
+        case .disabled:
+            return CoreL10n.string("diagnostics.status.disabled", locale: locale)
+        case .notInstalled:
+            return CoreL10n.string("diagnostics.status.not_installed", locale: locale)
+        case .refreshing:
+            return CoreL10n.string("diagnostics.status.refreshing", locale: locale)
+        case .partialRead(let err):
+            return CoreL10n.format("diagnostics.status.partial_read", locale: locale, err.shortDescription(locale: locale))
+        case .errorCached(let err):
+            return CoreL10n.format("diagnostics.status.error_cached", locale: locale, err.shortDescription(locale: locale))
+        case .error(let err):
+            return CoreL10n.format("diagnostics.status.error", locale: locale, err.shortDescription(locale: locale))
+        case .expired(let fetchedAt):
+            let ageText = Self.formatExpiredAge(since: fetchedAt, now: now, locale: locale)
+            return CoreL10n.format("diagnostics.status.expired", locale: locale, ageText)
+        case .healthy:
+            return CoreL10n.string("diagnostics.status.healthy", locale: locale)
+        case .notLoaded:
+            return CoreL10n.string("diagnostics.status.not_loaded", locale: locale)
+        }
+    }
+
+    public static func formatExpiredAge(since date: Date?, now: Date, locale: Locale = .current) -> String {
+        guard let date else { return CoreL10n.string("diagnostics.status.unknown_time", locale: locale) }
+        let interval = max(0, now.timeIntervalSince(date))
+        guard interval.isFinite else { return CoreL10n.string("diagnostics.status.unknown_time", locale: locale) }
+        if interval < 3_600 {
+            let minutes = max(1, Int(interval) / 60)
+            let res = CoreL10n.resource("metric.relative.minutes_ago_full", defaultValue: "\(minutes)m ago")
+            return AppLocalization.string(res, locale: locale)
+        }
+        return MetricFormatters.formatRelativeAge(since: date, now: now, locale: locale)
+    }
+}
 
 public struct LocalFileDiagnosticItem: Identifiable, Equatable, Codable, Sendable {
-    public var id: String { label }
+    public var id: String { labelKind?.rawValue ?? label }
     public let label: String
+    public let labelKind: LocalFileDiagnosticKind?
     public let displayPath: String
     public let exists: Bool
     public let byteSize: Int64?
     public let modifiedAt: Date?
     public let note: String?
+    public let noteKind: LocalFileNoteKind?
     public let availability: DataSourceAvailability
 
     public init(
         label: String,
+        labelKind: LocalFileDiagnosticKind? = nil,
         displayPath: String,
         exists: Bool,
         byteSize: Int64?,
         modifiedAt: Date?,
         note: String? = nil,
+        noteKind: LocalFileNoteKind? = nil,
         availability: DataSourceAvailability = .installed
     ) {
         self.label = label
+        self.labelKind = labelKind
         self.displayPath = displayPath
         self.exists = exists
         self.byteSize = byteSize
         self.modifiedAt = modifiedAt
         self.note = note
+        self.noteKind = noteKind
         self.availability = availability
+    }
+
+    public func localizedLabel(locale: Locale = .current) -> String {
+        labelKind?.localizedLabel(locale: locale) ?? label
+    }
+
+    public func localizedNote(locale: Locale = .current) -> String? {
+        noteKind?.localizedText(locale: locale) ?? note
     }
 
     public var isMissingError: Bool {
@@ -33,18 +221,24 @@ public struct LocalFileDiagnosticItem: Identifiable, Equatable, Codable, Sendabl
     }
 
     public var missingStatusText: String {
+        missingStatusText(locale: .current)
+    }
+
+    public func missingStatusText(locale: Locale = .current) -> String {
         switch availability {
-        case .installed: return "缺失"
-        case .notInstalled: return "未安装"
-        case .disabled: return "已关闭"
+        case .installed: return CoreL10n.string("diagnostics.availability.missing", locale: locale)
+        case .notInstalled: return CoreL10n.string("diagnostics.availability.not_installed", locale: locale)
+        case .disabled: return CoreL10n.string("diagnostics.availability.disabled", locale: locale)
         }
     }
 }
 
 public struct SourceDiagnosticEntry: Identifiable, Equatable, Sendable {
-    public var id: String { label }
+    public var id: String { labelKind?.rawValue ?? label }
     public let label: String
+    public let labelKind: SourceDiagnosticKind?
     public let statusText: String
+    public let statusKind: SourceDiagnosticStatusKind?
     public let isError: Bool
     public let isStale: Bool
     public let fetchedAt: Date?
@@ -53,7 +247,9 @@ public struct SourceDiagnosticEntry: Identifiable, Equatable, Sendable {
 
     public init(
         label: String,
+        labelKind: SourceDiagnosticKind? = nil,
         statusText: String,
+        statusKind: SourceDiagnosticStatusKind? = nil,
         isError: Bool,
         isStale: Bool = false,
         fetchedAt: Date?,
@@ -61,12 +257,22 @@ public struct SourceDiagnosticEntry: Identifiable, Equatable, Sendable {
         consecutiveFailures: Int
     ) {
         self.label = label
+        self.labelKind = labelKind
         self.statusText = statusText
+        self.statusKind = statusKind
         self.isError = isError
         self.isStale = isStale
         self.fetchedAt = fetchedAt
         self.lastDurationMs = lastDurationMs
         self.consecutiveFailures = consecutiveFailures
+    }
+
+    public func localizedLabel(locale: Locale = .current) -> String {
+        labelKind?.localizedLabel(locale: locale) ?? label
+    }
+
+    public func localizedStatusText(now: Date = Date(), locale: Locale = .current) -> String {
+        statusKind?.localizedText(now: now, locale: locale) ?? statusText
     }
 }
 
@@ -136,35 +342,72 @@ public enum DiagnosticsFormatter {
     public static func buildSanitizedSummary(
         snapshot: CoordinatorSnapshot,
         diagnostics: DiagnosticsSnapshot,
-        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
+        homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        locale: Locale = .current
     ) -> String {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
 
         var lines: [String] = []
-        lines.append("Quota 数据源诊断摘要（\(iso.string(from: diagnostics.generatedAt))）")
+        lines.append(CoreL10n.format("diagnostics.summary.title", locale: locale, iso.string(from: diagnostics.generatedAt)))
         lines.append("")
-        lines.append("【命令行工具】")
-        lines.append(formatToolLine(name: "ocx", info: diagnostics.ocxTool, homeDirectory: homeDirectory))
-        lines.append(formatToolLine(name: "agy", info: diagnostics.agyTool, homeDirectory: homeDirectory))
-        lines.append(formatToolLine(name: "zstd", info: diagnostics.zstdTool, homeDirectory: homeDirectory))
+        lines.append(CoreL10n.string("diagnostics.summary.section.tools", locale: locale))
+        lines.append(formatToolLine(name: "ocx", info: diagnostics.ocxTool, homeDirectory: homeDirectory, locale: locale))
+        lines.append(formatToolLine(name: "agy", info: diagnostics.agyTool, homeDirectory: homeDirectory, locale: locale))
+        lines.append(formatToolLine(name: "zstd", info: diagnostics.zstdTool, homeDirectory: homeDirectory, locale: locale))
 
         lines.append("")
-        lines.append("【数据源状态与耗时】")
+        lines.append(CoreL10n.string("diagnostics.summary.section.sources", locale: locale))
         for entry in diagnostics.sources {
             let durText = entry.lastDurationMs.map { "\($0) ms" } ?? "—"
-            let timeText = entry.fetchedAt.map { iso.string(from: $0) } ?? "未读取"
-            let failText = entry.consecutiveFailures > 0 ? " · 连续失败 \(entry.consecutiveFailures) 次" : ""
-            let safeLabel = sanitizeDiagnosticText(entry.label, homeDirectory: homeDirectory)
-            let safeStatus = sanitizeDiagnosticText(entry.statusText, homeDirectory: homeDirectory)
-            lines.append("- \(safeLabel)：\(safeStatus) · 耗时 \(durText) · 更新 \(timeText)\(failText)")
+            let timeText = entry.fetchedAt.map { iso.string(from: $0) }
+                ?? CoreL10n.string("diagnostics.summary.not_fetched", locale: locale)
+            let failText: String
+            if entry.consecutiveFailures > 0 {
+                let failRes = CoreL10n.resource(
+                    "diagnostics.summary.consecutive_failures",
+                    defaultValue: " · \(entry.consecutiveFailures) consecutive failures"
+                )
+                failText = AppLocalization.string(failRes, locale: locale)
+            } else {
+                failText = ""
+            }
+            let safeLabel = sanitizeDiagnosticText(entry.localizedLabel(locale: locale), homeDirectory: homeDirectory)
+            let safeStatus = sanitizeDiagnosticText(
+                entry.localizedStatusText(now: diagnostics.generatedAt, locale: locale),
+                homeDirectory: homeDirectory
+            )
+            lines.append(
+                CoreL10n.format(
+                    "diagnostics.summary.source_line",
+                    locale: locale,
+                    safeLabel,
+                    safeStatus,
+                    durText,
+                    timeText,
+                    failText
+                )
+            )
         }
 
         lines.append("")
-        lines.append("【ocx 覆盖率与截断标志】")
+        lines.append(CoreL10n.string("diagnostics.summary.section.coverage", locale: locale))
         if let today = snapshot.ocxUsageToday.value {
             let t = today.truncation
-            lines.append("- 今日：覆盖 \(MetricFormatters.formatPercent(today.summary.coverageRatio))（测得 \(today.summary.measuredRequests)/\(today.summary.requests)，未上报 \(today.summary.unreportedRequests)）· 截断=\(today.mayBeTruncated ? "是" : "否")")
+            let truncatedText = today.mayBeTruncated
+                ? CoreL10n.string("common.yes", locale: locale)
+                : CoreL10n.string("common.no", locale: locale)
+            lines.append(
+                CoreL10n.format(
+                    "diagnostics.summary.coverage_today",
+                    locale: locale,
+                    MetricFormatters.formatPercent(today.summary.coverageRatio),
+                    today.summary.measuredRequests,
+                    today.summary.requests,
+                    today.summary.unreportedRequests,
+                    truncatedText
+                )
+            )
             if t.isAnyTruncated {
                 lines.append("  historyTruncated=\(t.historyTruncated), entriesTruncated=\(t.entriesTruncated), entriesDropped=\(t.entriesDropped), usageIncomplete=\(t.usageIncomplete)")
                 if let reason = t.usageIncompleteReason, !reason.isEmpty {
@@ -172,29 +415,51 @@ public enum DiagnosticsFormatter {
                 }
             }
         } else {
-            lines.append("- 今日：暂无数据")
+            lines.append(CoreL10n.string("diagnostics.summary.today_no_data", locale: locale))
         }
         if let all = snapshot.ocxUsageAll.value {
             let t = all.truncation
-            lines.append("- 全部：覆盖 \(MetricFormatters.formatPercent(all.summary.coverageRatio))（测得 \(all.summary.measuredRequests)/\(all.summary.requests)）· 天数 \(all.days.count)")
+            lines.append(
+                CoreL10n.format(
+                    "diagnostics.summary.coverage_all",
+                    locale: locale,
+                    MetricFormatters.formatPercent(all.summary.coverageRatio),
+                    all.summary.measuredRequests,
+                    all.summary.requests,
+                    all.days.count
+                )
+            )
             lines.append("  historyTruncated=\(t.historyTruncated), entriesTruncated=\(t.entriesTruncated), entriesDropped=\(t.entriesDropped), usageIncomplete=\(t.usageIncomplete), daysLimitHit=\(all.days.count >= 366)")
             if let reason = t.usageIncompleteReason, !reason.isEmpty {
                 lines.append("  reason=\(sanitizeDiagnosticText(reason, homeDirectory: homeDirectory))")
             }
         } else {
-            lines.append("- 全部：暂无数据")
+            lines.append(CoreL10n.string("diagnostics.summary.all_no_data", locale: locale))
         }
 
         lines.append("")
-        lines.append("【本地文件元数据】")
+        lines.append(CoreL10n.string("diagnostics.summary.section.files", locale: locale))
         for file in diagnostics.localFiles {
             let safePath = sanitizePath(file.displayPath, homeDirectory: homeDirectory)
-            let stateText = file.exists ? "存在" : file.missingStatusText
+            let stateText = file.exists
+                ? CoreL10n.string("diagnostics.file.exists", locale: locale)
+                : file.missingStatusText(locale: locale)
             let sizeText = formatByteSize(file.byteSize)
             let mtimeText = file.modifiedAt.map { iso.string(from: $0) } ?? "—"
-            let noteText = file.note.map { " · \(sanitizeDiagnosticText($0, homeDirectory: homeDirectory))" } ?? ""
-            let safeLabel = sanitizeDiagnosticText(file.label, homeDirectory: homeDirectory)
-            lines.append("- \(safeLabel)：\(safePath) [\(stateText)] 大小 \(sizeText) · 修改 \(mtimeText)\(noteText)")
+            let noteText = file.localizedNote(locale: locale).map { " · \(sanitizeDiagnosticText($0, homeDirectory: homeDirectory))" } ?? ""
+            let safeLabel = sanitizeDiagnosticText(file.localizedLabel(locale: locale), homeDirectory: homeDirectory)
+            lines.append(
+                CoreL10n.format(
+                    "diagnostics.summary.file_line",
+                    locale: locale,
+                    safeLabel,
+                    safePath,
+                    stateText,
+                    sizeText,
+                    mtimeText,
+                    noteText
+                )
+            )
         }
 
         return finalizeForClipboard(lines.joined(separator: "\n"), homeDirectory: homeDirectory)
@@ -203,10 +468,18 @@ public enum DiagnosticsFormatter {
     private static func formatToolLine(
         name: String,
         info: ToolDiscoveryInfo,
-        homeDirectory: String
+        homeDirectory: String,
+        locale: Locale
     ) -> String {
-        let pathText = info.resolvedPath.map { sanitizePath($0, homeDirectory: homeDirectory) } ?? "未检测到"
-        return "- \(name)：\(pathText)（\(info.method.rawValue)）"
+        let pathText = info.resolvedPath.map { sanitizePath($0, homeDirectory: homeDirectory) }
+            ?? CoreL10n.string("diagnostics.tool.not_detected", locale: locale)
+        return CoreL10n.format(
+            "diagnostics.summary.tool_line",
+            locale: locale,
+            name,
+            pathText,
+            info.method.displayTitle(locale: locale)
+        )
     }
 
     private static func redactStandalonePath(_ rawPath: String, homeDirectory: String) -> String {
@@ -419,14 +692,14 @@ public enum DiagnosticsFormatter {
 public enum DetailTemplateEmptyMode: Equatable, Sendable {
     case content
     case missingTokensLayout
-    case placeholder(isRefreshing: Bool, error: SourceError?, emptyMessage: String, retryKey: RefreshSourceKey)
+    case placeholder(isRefreshing: Bool, error: SourceError?, emptyMessage: LocalizedStringResource, retryKey: RefreshSourceKey)
 }
 
 public struct DetailSubSourceBannerState: Equatable, Sendable {
-    public let message: String
+    public let message: LocalizedStringResource
     public let retryKey: RefreshSourceKey
 
-    public init(message: String, retryKey: RefreshSourceKey) {
+    public init(message: LocalizedStringResource, retryKey: RefreshSourceKey) {
         self.message = message
         self.retryKey = retryKey
     }
@@ -437,7 +710,7 @@ public struct CodexDetailRenderPolicy: Equatable, Sendable {
     public let mode: DetailTemplateEmptyMode
     public let rolloutBanner: DetailSubSourceBannerState?
     public let legacyBanner: DetailSubSourceBannerState?
-    public let missingRolloutSubtitle: String
+    public let missingRolloutSubtitle: LocalizedStringResource
 
     public static func resolve(
         rolloutState: SourceFetchState<CodexRolloutHistorySummary>,
@@ -458,7 +731,7 @@ public struct CodexDetailRenderPolicy: Equatable, Sendable {
                 return .placeholder(
                     isRefreshing: rolloutState.isRefreshing,
                     error: rolloutState.lastError,
-                    emptyMessage: "未检测到 Codex 本地日志",
+                    emptyMessage: CoreL10n.resource("detail.codex.empty", defaultValue: "No local Codex logs detected"),
                     retryKey: .codexTokenHistory
                 )
             }
@@ -468,7 +741,7 @@ public struct CodexDetailRenderPolicy: Equatable, Sendable {
             return .placeholder(
                 isRefreshing: legacyState.isRefreshing,
                 error: legacyState.lastError,
-                emptyMessage: "未检测到 Codex 本地日志",
+                emptyMessage: CoreL10n.resource("detail.codex.empty", defaultValue: "No local Codex logs detected"),
                 retryKey: .codexTokenHistory
             )
         }()
@@ -476,13 +749,16 @@ public struct CodexDetailRenderPolicy: Equatable, Sendable {
         let rolloutBanner: DetailSubSourceBannerState? = {
             if let err = rolloutState.lastError, rolloutState.value != nil {
                 return DetailSubSourceBannerState(
-                    message: "逐日日志刷新失败（\(err.shortChineseDescription)），当前显示缓存",
+                    message: CoreL10n.resource(
+                        "detail.codex.banner.rollout_refresh_failed_cached",
+                        defaultValue: "Daily log refresh failed (\(err.localizedShortDescription)), showing cached"
+                    ),
                     retryKey: .codexTokenHistory
                 )
             }
             if let rollout = rolloutState.value, rollout.hasPartialFailure {
                 return DetailSubSourceBannerState(
-                    message: "部分日志读取失败",
+                    message: CoreL10n.resource("detail.codex.banner.partial_read_failed", defaultValue: "Some logs failed to read"),
                     retryKey: .codexTokenHistory
                 )
             }
@@ -493,30 +769,36 @@ public struct CodexDetailRenderPolicy: Equatable, Sendable {
             guard let err = legacyState.lastError else { return nil }
             if legacyState.value != nil {
                 return DetailSubSourceBannerState(
-                    message: "历史累计刷新失败（\(err.shortChineseDescription)），当前显示缓存",
+                    message: CoreL10n.resource(
+                        "detail.codex.banner.legacy_refresh_failed_cached",
+                        defaultValue: "History total refresh failed (\(err.localizedShortDescription)), showing cached"
+                    ),
                     retryKey: .codexHistory
                 )
             }
             if rolloutState.value != nil {
                 return DetailSubSourceBannerState(
-                    message: "历史累计读取失败（\(err.shortChineseDescription)）",
+                    message: CoreL10n.resource(
+                        "detail.codex.banner.legacy_read_failed",
+                        defaultValue: "History total read failed (\(err.localizedShortDescription))"
+                    ),
                     retryKey: .codexHistory
                 )
             }
             return nil
         }()
 
-        let missingRolloutSubtitle: String = {
+        let missingRolloutSubtitle: LocalizedStringResource = {
             if isZstdMissing {
-                return "未找到 zstd"
+                return CoreL10n.resource("detail.codex.missing_rollout.zstd_missing", defaultValue: "zstd not found")
             }
             if rolloutState.isRefreshing {
-                return "扫描中…"
+                return CoreL10n.resource("detail.codex.missing_rollout.scanning", defaultValue: "Scanning…")
             }
             if let err = rolloutState.lastError {
-                return err.shortChineseDescription
+                return err.localizedShortDescription
             }
-            return "无逐日明细"
+            return CoreL10n.resource("detail.codex.missing_rollout.no_daily", defaultValue: "No daily breakdown")
         }()
 
         return CodexDetailRenderPolicy(
@@ -547,7 +829,7 @@ public struct AntigravityDetailRenderPolicy: Equatable, Sendable {
                 return .placeholder(
                     isRefreshing: tokenState.isRefreshing,
                     error: tokenState.lastError,
-                    emptyMessage: "未检测到 Antigravity Token 记录",
+                    emptyMessage: CoreL10n.resource("detail.agy.empty_tokens", defaultValue: "No Antigravity token records detected"),
                     retryKey: .agyTokenHistory
                 )
             }
@@ -557,7 +839,7 @@ public struct AntigravityDetailRenderPolicy: Equatable, Sendable {
             return .placeholder(
                 isRefreshing: metaState.isRefreshing,
                 error: metaState.lastError,
-                emptyMessage: "未检测到 Antigravity 本地记录",
+                emptyMessage: CoreL10n.resource("detail.agy.empty_local", defaultValue: "No local Antigravity records detected"),
                 retryKey: .agyHistory
             )
         }()
@@ -565,7 +847,10 @@ public struct AntigravityDetailRenderPolicy: Equatable, Sendable {
         let tokenBanner: DetailSubSourceBannerState? = {
             guard let err = tokenState.lastError, tokenState.value != nil else { return nil }
             return DetailSubSourceBannerState(
-                message: "Token 扫描失败（\(err.shortChineseDescription)），当前显示缓存",
+                message: CoreL10n.resource(
+                    "detail.agy.banner.token_scan_failed_cached",
+                    defaultValue: "Token scan failed (\(err.localizedShortDescription)), showing cached"
+                ),
                 retryKey: .agyTokenHistory
             )
         }()
@@ -574,13 +859,19 @@ public struct AntigravityDetailRenderPolicy: Equatable, Sendable {
             guard let err = metaState.lastError else { return nil }
             if metaState.value != nil {
                 return DetailSubSourceBannerState(
-                    message: "工作区读取失败（\(err.shortChineseDescription)），当前显示缓存",
+                    message: CoreL10n.resource(
+                        "detail.agy.banner.workspace_read_failed_cached",
+                        defaultValue: "Workspace read failed (\(err.localizedShortDescription)), showing cached"
+                    ),
                     retryKey: .agyHistory
                 )
             }
             if tokenState.value != nil {
                 return DetailSubSourceBannerState(
-                    message: "工作区读取失败（\(err.shortChineseDescription)）",
+                    message: CoreL10n.resource(
+                        "detail.agy.banner.workspace_read_failed",
+                        defaultValue: "Workspace read failed (\(err.localizedShortDescription))"
+                    ),
                     retryKey: .agyHistory
                 )
             }

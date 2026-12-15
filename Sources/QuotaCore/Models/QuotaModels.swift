@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 public enum VisualProviderGroup: String, CaseIterable, Codable, Sendable, Comparable {
     case codex
@@ -15,13 +16,26 @@ public enum VisualProviderGroup: String, CaseIterable, Codable, Sendable, Compar
         }
     }
 
-    public var displayTitle: String {
+    public var localizedTitle: LocalizedStringResource {
+        switch self {
+        case .codex: return LocalizedStringResource(stringLiteral: "Codex")
+        case .claude: return LocalizedStringResource(stringLiteral: "Claude")
+        case .antigravity: return LocalizedStringResource(stringLiteral: "Antigravity")
+        case .other: return CoreL10n.resource("provider.group.other", defaultValue: "Other")
+        }
+    }
+
+    public func displayTitle(locale: Locale) -> String {
         switch self {
         case .codex: return "Codex"
         case .claude: return "Claude"
         case .antigravity: return "Antigravity"
-        case .other: return "其他"
+        case .other: return CoreL10n.string("provider.group.other", locale: locale)
         }
+    }
+
+    public var displayTitle: String {
+        displayTitle(locale: .current)
     }
 
     public static func < (lhs: VisualProviderGroup, rhs: VisualProviderGroup) -> Bool {
@@ -84,7 +98,7 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         }
     }
 
-    public var vendorDisplayName: String {
+    public func vendorDisplayName(locale: Locale) -> String {
         switch rawValue {
         case "openai": return "OpenAI"
         case "anthropic", "anthropic2": return "Claude"
@@ -97,9 +111,13 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         case "opencode-free": return "OpenCode Free"
         case "anthropic-native": return "Anthropic"
         case "xai": return "xAI"
-        case "unknown", "": return "未归类"
+        case "unknown", "": return CoreL10n.string("common.unclassified", locale: locale)
         default: return TextSanitizer.sanitizeField(rawValue).capitalized
         }
+    }
+
+    public var vendorDisplayName: String {
+        vendorDisplayName(locale: .current)
     }
 }
 
@@ -112,14 +130,28 @@ public enum DataSourceKind: String, Codable, CaseIterable, Hashable, Identifiabl
 
     public var id: String { rawValue }
 
-    public var displayName: String {
+    public var localizedDisplayName: LocalizedStringResource {
         switch self {
-        case .ocx: return "ocx 代理"
+        case .ocx: return CoreL10n.resource("source.ocx_proxy", defaultValue: "ocx Proxy")
+        case .agy: return LocalizedStringResource(stringLiteral: "Antigravity")
+        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Codex Native")
+        case .claude: return LocalizedStringResource(stringLiteral: "Claude Code")
+        case .cursor: return LocalizedStringResource(stringLiteral: "Grok Build (Cursor)")
+        }
+    }
+
+    public func displayName(locale: Locale) -> String {
+        switch self {
+        case .ocx: return CoreL10n.string("source.ocx_proxy", locale: locale)
         case .agy: return "Antigravity"
-        case .codex: return "Codex 原生"
+        case .codex: return CoreL10n.string("source.codex_native", locale: locale)
         case .claude: return "Claude Code"
         case .cursor: return "Grok Build (Cursor)"
         }
+    }
+
+    public var displayName: String {
+        displayName(locale: .current)
     }
 
     public var supportsQuota: Bool {
@@ -189,16 +221,30 @@ public enum QuotaWindowKind: String, Codable, Sendable {
         }
     }
 
-    public var displayTitle: String {
+    public var localizedTitle: LocalizedStringResource {
         switch self {
-        case .fiveHour: return "5h"
-        case .weekly: return "周"
-        case .monthly: return "月"
-        case .modelScoped: return "模型"
-        case .custom: return "自定义"
-        case .balance: return "余额"
+        case .fiveHour: return CoreL10n.resource("window.kind.five_hour", defaultValue: "5h")
+        case .weekly: return CoreL10n.resource("window.kind.weekly", defaultValue: "Week")
+        case .monthly: return CoreL10n.resource("window.kind.monthly", defaultValue: "Month")
+        case .modelScoped: return CoreL10n.resource("window.kind.model_scoped", defaultValue: "Model")
+        case .custom: return CoreL10n.resource("window.kind.custom", defaultValue: "Custom")
+        case .balance: return CoreL10n.resource("window.kind.balance", defaultValue: "Balance")
         }
     }
+
+    public func displayTitle(locale: Locale) -> String {
+        AppLocalization.string(localizedTitle, locale: locale)
+    }
+
+    public var displayTitle: String {
+        displayTitle(locale: .current)
+    }
+}
+
+public enum QuotaWindowFallbackKind: String, Codable, Sendable {
+    case window
+    case custom
+    case subwindow
 }
 
 public enum QuotaMetric: Equatable, Codable, Sendable {
@@ -254,6 +300,8 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
     public let id: String
     public let label: String
     public let kind: QuotaWindowKind
+    public let fallbackKind: QuotaWindowFallbackKind?
+    public let fallbackIndex: Int?
     public let metric: QuotaMetric
     public let resetAt: Date?
     public let weeklyAllowanceFraction: Double?
@@ -263,6 +311,8 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
         id: String,
         label: String,
         kind: QuotaWindowKind,
+        fallbackKind: QuotaWindowFallbackKind? = nil,
+        fallbackIndex: Int? = nil,
         metric: QuotaMetric,
         resetAt: Date? = nil,
         weeklyAllowanceFraction: Double? = nil,
@@ -271,6 +321,8 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
         self.id = TextSanitizer.sanitizeField(id)
         self.label = TextSanitizer.sanitizeField(label)
         self.kind = kind
+        self.fallbackKind = fallbackKind
+        self.fallbackIndex = fallbackIndex
         self.metric = metric.sanitized()
         self.resetAt = resetAt
         self.weeklyAllowanceFraction = weeklyAllowanceFraction
@@ -278,7 +330,7 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, label, kind, metric, resetAt, weeklyAllowanceFraction, humanDescription
+        case id, label, kind, fallbackKind, fallbackIndex, metric, resetAt, weeklyAllowanceFraction, humanDescription
     }
 
     public init(from decoder: Decoder) throws {
@@ -287,6 +339,8 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
             id: try c.decode(String.self, forKey: .id),
             label: try c.decode(String.self, forKey: .label),
             kind: try c.decode(QuotaWindowKind.self, forKey: .kind),
+            fallbackKind: try c.decodeIfPresent(QuotaWindowFallbackKind.self, forKey: .fallbackKind),
+            fallbackIndex: try c.decodeIfPresent(Int.self, forKey: .fallbackIndex),
             metric: try c.decode(QuotaMetric.self, forKey: .metric),
             resetAt: try c.decodeIfPresent(Date.self, forKey: .resetAt),
             weeklyAllowanceFraction: try c.decodeIfPresent(Double.self, forKey: .weeklyAllowanceFraction),
@@ -299,11 +353,32 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
             id: id,
             label: label,
             kind: kind,
+            fallbackKind: fallbackKind,
+            fallbackIndex: fallbackIndex,
             metric: metric,
             resetAt: resetAt,
             weeklyAllowanceFraction: weeklyAllowanceFraction,
             humanDescription: humanDescription
         )
+    }
+
+    public func localizedLabel(locale: Locale = .current) -> String {
+        switch kind {
+        case .fiveHour, .weekly, .monthly:
+            return kind.displayTitle(locale: locale)
+        case .modelScoped, .custom, .balance:
+            if let fallbackKind, let fallbackIndex {
+                switch fallbackKind {
+                case .window:
+                    return CoreL10n.format("window.fallback.window", locale: locale, fallbackIndex)
+                case .custom:
+                    return CoreL10n.format("window.fallback.custom", locale: locale, fallbackIndex)
+                case .subwindow:
+                    return CoreL10n.format("window.fallback.subwindow", locale: locale, fallbackIndex)
+                }
+            }
+            return label
+        }
     }
 }
 
@@ -314,7 +389,9 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
     public let accountKind: AccountKind
     public let displayName: String
     public let disambiguator: String?
+    public let poolKind: CompanionPoolKind?
     public let slotTag: String?
+    public let slotKind: CompanionSlotKind?
     public let plan: String?
     public let isActive: Bool
     public let isPaused: Bool
@@ -335,7 +412,9 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
         accountKind: AccountKind,
         displayName: String,
         disambiguator: String? = nil,
+        poolKind: CompanionPoolKind? = nil,
         slotTag: String? = nil,
+        slotKind: CompanionSlotKind? = nil,
         plan: String? = nil,
         isActive: Bool,
         isPaused: Bool = false,
@@ -355,7 +434,9 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
         self.accountKind = accountKind
         self.displayName = TextSanitizer.sanitizeField(displayName)
         self.disambiguator = disambiguator.map { TextSanitizer.sanitizeField($0) }
+        self.poolKind = poolKind
         self.slotTag = slotTag.map { TextSanitizer.sanitizeField($0) }
+        self.slotKind = slotKind
         self.plan = plan.map { TextSanitizer.sanitizeField($0) }
         self.isActive = isActive
         self.isPaused = isPaused
@@ -371,7 +452,7 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, provider, accountKind, displayName, disambiguator, slotTag, plan
+        case id, source, provider, accountKind, displayName, disambiguator, poolKind, slotTag, slotKind, plan
         case isActive, isPaused, needsReauth, health, priority, autoSwitchUsedThreshold
         case quotaUnavailable, upstreamUpdatedAt, primaryWindows, secondaryWindows, detailNote
     }
@@ -385,7 +466,9 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
             accountKind: try c.decode(AccountKind.self, forKey: .accountKind),
             displayName: try c.decode(String.self, forKey: .displayName),
             disambiguator: try c.decodeIfPresent(String.self, forKey: .disambiguator),
+            poolKind: try c.decodeIfPresent(CompanionPoolKind.self, forKey: .poolKind),
             slotTag: try c.decodeIfPresent(String.self, forKey: .slotTag),
+            slotKind: try c.decodeIfPresent(CompanionSlotKind.self, forKey: .slotKind),
             plan: try c.decodeIfPresent(String.self, forKey: .plan),
             isActive: try c.decode(Bool.self, forKey: .isActive),
             isPaused: try c.decode(Bool.self, forKey: .isPaused),
@@ -399,6 +482,14 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
             secondaryWindows: try c.decode([QuotaWindow].self, forKey: .secondaryWindows),
             detailNote: try c.decodeIfPresent(String.self, forKey: .detailNote)
         )
+    }
+
+    public func localizedSlotTag(locale: Locale = .current) -> String? {
+        CompanionAccount.localizedSlotTag(slotKind: slotKind, legacyTag: slotTag, locale: locale)
+    }
+
+    public func localizedDisambiguator(locale: Locale = .current) -> String? {
+        CompanionAccount.localizedPoolLabel(poolKind: poolKind, legacyLabel: disambiguator, locale: locale)
     }
 
     public func sanitized() -> QuotaAccount {
@@ -421,7 +512,9 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
             accountKind: accountKind,
             displayName: displayName,
             disambiguator: disambiguator,
+            poolKind: poolKind,
             slotTag: slotTag,
+            slotKind: slotKind,
             plan: plan,
             isActive: isActive,
             isPaused: isPaused,

@@ -399,7 +399,9 @@ struct OverviewReportTests {
         #expect(overviewAll.coverageBreakdown.unreportedRequests == 3)
         #expect(overviewAll.coverageBreakdown.unsupportedRequests == 0)
         #expect(overviewAll.coverageBreakdown.agyMeasuredSteps == 0)
-        #expect(overviewAll.apps.contains { $0.displayName == "未归类" && $0.excludedRequests == 5 })
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
+        #expect(overviewAll.apps.contains { $0.localizedDisplayName(locale: zh) == "未归类" && $0.localizedDisplayName(locale: en) == "Unclassified" && $0.excludedRequests == 5 })
         #expect(overviewAll.apps.contains { $0.displayName == "Codex" && $0.excludedRequests == 11 })
         #expect(overviewAll.providers.contains { $0.key == "anthropic" && $0.logoKey == "claude" })
         #expect(overviewAll.providers.contains { $0.key == "deepseek" && $0.logoKey == nil })
@@ -877,8 +879,11 @@ struct OverviewReportTests {
         #expect(combined.participatingSources == [.ocx, .codex, .claude, .agy])
 
         let providers = Dictionary(uniqueKeysWithValues: combined.providers.map { ($0.key, $0) })
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
         #expect(providers["openai"]?.totalTokens == 2_200)
-        #expect(providers["openai"]?.subtitle?.contains("Codex 原生") == true)
+        #expect(providers["openai"]?.localizedSubtitle(locale: zh)?.contains("Codex 原生") == true)
+        #expect(providers["openai"]?.localizedSubtitle(locale: en)?.contains("Codex Native") == true)
         #expect(providers["anthropic"]?.totalTokens == 2_600)
         #expect(providers["anthropic"]?.requests == 0)
 
@@ -887,7 +892,8 @@ struct OverviewReportTests {
         #expect(apps["claude-code"]?.logoKey == "claude")
 
         let gptRow = combined.models.first { $0.key == "gpt-5.6-sol" }
-        #expect(gptRow?.sources.contains { $0.displayName == "Codex 原生 · gpt-5.6-sol" } == true)
+        #expect(gptRow?.sources.contains { $0.localizedDisplayName(locale: zh) == "Codex 原生 · gpt-5.6-sol" } == true)
+        #expect(gptRow?.sources.contains { $0.localizedDisplayName(locale: en) == "Codex Native · gpt-5.6-sol" } == true)
 
         let claudeOnly = OverviewReport.build(ocx: ocx, codex: codex, claude: claude, agy: agy, range: .all, sourceFilter: .claude, now: now, timeZone: utc)
         #expect(claudeOnly.summary.requests == 0)

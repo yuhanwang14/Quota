@@ -123,7 +123,7 @@ struct MenuBarDualRingsTests {
                 bottleneckLabel: nil,
                 alertLevel: .amber,
                 isOffline: true,
-                backupHints: ["备用可用：b***9 剩 72%"]
+                backupHints: [FocusBackupHint(accountName: "b***9", remainingFraction: 0.72)]
             ),
             agyTrack: TrackFocusStatus(
                 remainingFraction: nil,
@@ -138,7 +138,7 @@ struct MenuBarDualRingsTests {
             overallUsedFraction: 0.90,
             overallBottleneckLabel: nil,
             alertLevel: .amber,
-            backupHints: ["备用可用：b***9 剩 72%"]
+            backupHints: [FocusBackupHint(accountName: "b***9", remainingFraction: 0.72)]
         )
         let now = Date(timeIntervalSince1970: 1_797_000_000)
         let updatedAt = now.addingTimeInterval(-120)

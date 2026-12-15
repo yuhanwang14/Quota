@@ -156,7 +156,7 @@ final class AppStore {
     var diagnosticsSnapshot: DiagnosticsSnapshot? { detailState.diagnosticsSnapshot }
     var isLoadingDiagnostics: Bool { detailState.isLoadingDiagnostics }
     var toolDiscoveryInfos: [ManagedTool: ToolDiscoveryInfo] { detailState.toolDiscoveryInfos }
-    var toolPathErrors: [ManagedTool: String] = [:]
+    var toolPathErrors: [ManagedTool: LocalizedStringResource] = [:]
 
     var launchAtLoginAvailable: Bool = LaunchAtLoginService.isInApplicationsFolder
     var launchAtLoginEnabled: Bool = false
@@ -734,39 +734,39 @@ final class AppStore {
             if let err = snapshot.ocxAccounts.lastError
                 ?? snapshot.ocxUsageToday.lastError
                 ?? snapshot.ocxUsageAll.lastError {
-                return (err.shortChineseDescription, true)
+                return (err.shortDescription(locale: locale), true)
             }
             return ("已连接", false)
         case .agy:
             if snapshot.sourceAvailability.isQuotaActive(.agy),
                let err = snapshot.mergedAgyAccounts.lastError {
-                return (err.shortChineseDescription, true)
+                return (err.shortDescription(locale: locale), true)
             }
             if let err = snapshot.agyTokenHistory.lastError, err != .fileMissing {
-                return (err.shortChineseDescription, true)
+                return (err.shortDescription(locale: locale), true)
             }
             if let err = snapshot.agyHistory.lastError,
                err != .fileMissing || snapshot.agyTokenHistory.value == nil && !snapshot.sourceAvailability.agyQuotaToolInstalled {
-                return (err.shortChineseDescription, true)
+                return (err.shortDescription(locale: locale), true)
             }
             return ("已连接", false)
         case .codex:
             if let err = snapshot.codexTokenHistory.lastError {
-                return (err.shortChineseDescription, true)
+                return (err.shortDescription(locale: locale), true)
             }
             if let err = snapshot.codexHistory.lastError,
                err != .fileMissing || snapshot.codexTokenHistory.value == nil {
-                return (err.shortChineseDescription, true)
+                return (err.shortDescription(locale: locale), true)
             }
             return ("已连接", false)
         case .claude:
             if let err = snapshot.claudeHistory.lastError {
-                return (err.shortChineseDescription, true)
+                return (err.shortDescription(locale: locale), true)
             }
             return ("已连接", false)
         case .cursor:
             if let err = snapshot.cursorHistory.lastError {
-                return (err.shortChineseDescription, true)
+                return (err.shortDescription(locale: locale), true)
             }
             return ("已连接", false)
         }

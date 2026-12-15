@@ -2105,7 +2105,7 @@ public actor RefreshCoordinator {
 
         guard let cutoff = resolvedCutoff else {
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
-            let err = snapshot.ocxUsageAll.lastError ?? .decodeFailed(summary: "缺少 Codex 切分边界")
+            let err = snapshot.ocxUsageAll.lastError ?? .decodeFailed(summary: "missing Codex split cutoff")
             snapshot.codexHistory.lastError = err
             snapshot.codexHistory.lastDurationMs = durationMs
             recordFailure(for: .codexHistory)
@@ -2210,24 +2210,24 @@ public actor RefreshCoordinator {
                 } else {
                     var reasons: [String] = []
                     if scanResult.summary.missingFileCount > 0 {
-                        reasons.append("缺失 \(scanResult.summary.missingFileCount)")
+                        reasons.append("missing \(scanResult.summary.missingFileCount)")
                     }
                     if scanResult.summary.missingZstdFileCount > 0 {
-                        reasons.append("缺 zstd \(scanResult.summary.missingZstdFileCount)")
+                        reasons.append("missing zstd \(scanResult.summary.missingZstdFileCount)")
                     }
                     if scanResult.summary.overLimitFileCount > 0 {
-                        reasons.append("超限 \(scanResult.summary.overLimitFileCount)")
+                        reasons.append("over limit \(scanResult.summary.overLimitFileCount)")
                     }
                     if scanResult.summary.timedOutFileCount > 0 {
-                        reasons.append("超时 \(scanResult.summary.timedOutFileCount)")
+                        reasons.append("timed out \(scanResult.summary.timedOutFileCount)")
                     }
                     if scanResult.summary.failedFileCount > 0 {
-                        reasons.append("异常 \(scanResult.summary.failedFileCount)")
+                        reasons.append("failed \(scanResult.summary.failedFileCount)")
                     }
                     snapshot.codexTokenHistory.lastError = .partialRead(
                         failedDatabases: otherFailedCount + scanResult.summary.missingZstdFileCount,
                         failedDirectories: 0,
-                        summary: "Codex rollout 部分文件跳过（\(reasons.joined(separator: "、"))）"
+                        summary: "Codex rollout skipped partial files (\(reasons.joined(separator: ", ")))"
                     )
                 }
                 lastHistoryStamps.removeValue(forKey: .codexTokenHistory)
@@ -2442,7 +2442,7 @@ public actor RefreshCoordinator {
                 snapshot.agyTokenHistory.lastError = .partialRead(
                     failedDatabases: result.summary.failedDatabaseCount,
                     failedDirectories: result.summary.failedDirectoryCount,
-                    summary: "部分库读取失败"
+                    summary: "partial DB read failed"
                 )
                 recordFailure(for: .agyTokenHistory)
             } else {
@@ -3173,32 +3173,36 @@ public actor RefreshCoordinator {
             : (availability.isQuotaActive(.agy) ? .installed : .notInstalled)
 
         return [
-            makeSourceDiagnostic(label: "ocx 额度", key: .ocxAccounts, state: snapshot.ocxAccounts, availability: availability.state(for: .ocx), now: now),
-            makeSourceDiagnostic(label: "Antigravity 额度", key: .agyAccounts, state: snapshot.agyAccounts, availability: agyQuotaAvail, now: now),
-            makeSourceDiagnostic(label: "ocx 今日用量", key: .ocxUsage(.today, .all), state: snapshot.ocxUsageToday, availability: availability.state(for: .ocx), now: now),
-            makeSourceDiagnostic(label: "ocx 7 天用量", key: .ocxUsage(.sevenDays, .all), state: snapshot.ocxUsage7d, availability: availability.state(for: .ocx), now: now),
-            makeSourceDiagnostic(label: "ocx 30 天用量", key: .ocxUsage(.thirtyDays, .all), state: snapshot.ocxUsage30d, availability: availability.state(for: .ocx), now: now),
-            makeSourceDiagnostic(label: "ocx 全量用量", key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, availability: availability.state(for: .ocx), now: now),
-            makeSourceDiagnostic(label: "Codex 原生历史", key: .codexHistory, state: snapshot.codexHistory, availability: availability.state(for: .codex), now: now),
-            makeSourceDiagnostic(label: "Codex 原生逐回合", key: .codexTokenHistory, state: snapshot.codexTokenHistory, availability: availability.state(for: .codex), now: now),
-            makeSourceDiagnostic(label: "Claude Code 历史", key: .claudeHistory, state: snapshot.claudeHistory, availability: availability.state(for: .claude), now: now),
-            makeSourceDiagnostic(label: "Antigravity 摘要库", key: .agyHistory, state: snapshot.agyHistory, availability: agyHistoryAvail, now: now),
-            makeSourceDiagnostic(label: "Antigravity Token 扫描", key: .agyTokenHistory, state: snapshot.agyTokenHistory, availability: agyTokenAvail, now: now),
-            makeSourceDiagnostic(label: "Grok Build (Cursor) 本地历史", key: .cursorHistory, state: snapshot.cursorHistory, availability: availability.state(for: .cursor), now: now)
+            makeSourceDiagnostic(labelKind: .ocxQuota, key: .ocxAccounts, state: snapshot.ocxAccounts, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(labelKind: .agyQuota, key: .agyAccounts, state: snapshot.agyAccounts, availability: agyQuotaAvail, now: now),
+            makeSourceDiagnostic(labelKind: .ocxToday, key: .ocxUsage(.today, .all), state: snapshot.ocxUsageToday, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(labelKind: .ocxSevenDays, key: .ocxUsage(.sevenDays, .all), state: snapshot.ocxUsage7d, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(labelKind: .ocxThirtyDays, key: .ocxUsage(.thirtyDays, .all), state: snapshot.ocxUsage30d, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(labelKind: .ocxAll, key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, availability: availability.state(for: .ocx), now: now),
+            makeSourceDiagnostic(labelKind: .codexLegacy, key: .codexHistory, state: snapshot.codexHistory, availability: availability.state(for: .codex), now: now),
+            makeSourceDiagnostic(labelKind: .codexRollout, key: .codexTokenHistory, state: snapshot.codexTokenHistory, availability: availability.state(for: .codex), now: now),
+            makeSourceDiagnostic(labelKind: .claudeHistory, key: .claudeHistory, state: snapshot.claudeHistory, availability: availability.state(for: .claude), now: now),
+            makeSourceDiagnostic(labelKind: .agyHistory, key: .agyHistory, state: snapshot.agyHistory, availability: agyHistoryAvail, now: now),
+            makeSourceDiagnostic(labelKind: .agyTokenScan, key: .agyTokenHistory, state: snapshot.agyTokenHistory, availability: agyTokenAvail, now: now),
+            makeSourceDiagnostic(labelKind: .cursorHistory, key: .cursorHistory, state: snapshot.cursorHistory, availability: availability.state(for: .cursor), now: now)
         ]
     }
 
     private func makeSourceDiagnostic<Value>(
-        label: String,
+        labelKind: SourceDiagnosticKind,
         key: RefreshSourceKey,
         state: SourceFetchState<Value>,
         availability: DataSourceAvailability,
         now: Date
     ) -> SourceDiagnosticEntry {
+        let label = labelKind.localizedLabel(locale: Locale(identifier: "en"))
         if availability == .disabled {
+            let statusKind: SourceDiagnosticStatusKind = .disabled
             return SourceDiagnosticEntry(
                 label: label,
-                statusText: "已关闭",
+                labelKind: labelKind,
+                statusText: statusKind.localizedText(now: now, locale: Locale(identifier: "en")),
+                statusKind: statusKind,
                 isError: false,
                 isStale: false,
                 fetchedAt: nil,
@@ -3207,9 +3211,12 @@ public actor RefreshCoordinator {
             )
         }
         if availability == .notInstalled {
+            let statusKind: SourceDiagnosticStatusKind = .notInstalled
             return SourceDiagnosticEntry(
                 label: label,
-                statusText: "未安装",
+                labelKind: labelKind,
+                statusText: statusKind.localizedText(now: now, locale: Locale(identifier: "en")),
+                statusKind: statusKind,
                 isError: false,
                 isStale: false,
                 fetchedAt: nil,
@@ -3218,56 +3225,54 @@ public actor RefreshCoordinator {
             )
         }
         let failures = retryRecords[key]?.consecutiveFailures ?? 0
-        let statusText: String
+        let statusKind: SourceDiagnosticStatusKind
         let isError: Bool
         let isStale: Bool
         if state.isRefreshing {
-            statusText = "刷新中"
+            statusKind = .refreshing
             isError = false
             isStale = false
         } else {
             switch state.freshness(now: now) {
             case .errorWithCache(let err):
                 if case .partialRead = err {
-                    statusText = "部分读取：\(err.shortChineseDescription)"
+                    statusKind = .partialRead(err)
                 } else {
-                    statusText = "错误（使用缓存）：\(err.shortChineseDescription)"
+                    statusKind = .errorCached(err)
                 }
                 isError = true
                 isStale = false
             case .errorEmpty(let err):
                 if case .partialRead = err {
-                    statusText = "部分读取：\(err.shortChineseDescription)"
+                    statusKind = .partialRead(err)
                 } else {
-                    statusText = "错误：\(err.shortChineseDescription)"
+                    statusKind = .error(err)
                 }
                 isError = true
                 isStale = false
             case .stale:
-                let ageText = Self.formatExpiredAge(since: state.fetchedAt, now: now)
-                statusText = "已过期 · \(ageText)"
+                statusKind = .expired(fetchedAt: state.fetchedAt)
                 isError = false
                 isStale = true
             case .fresh:
                 if case .ocxUsage(let range, _) = key,
                    let report = state.value as? UsageReport,
                    isRollingOcxReportExpired(report, range: range, now: now) {
-                    let ageText = Self.formatExpiredAge(since: state.fetchedAt, now: now)
-                    statusText = "已过期 · \(ageText)"
+                    statusKind = .expired(fetchedAt: state.fetchedAt)
                     isError = false
                     isStale = true
                 } else {
-                    statusText = "正常"
+                    statusKind = .healthy
                     isError = false
                     isStale = false
                 }
             case .empty:
                 if state.value != nil {
-                    statusText = "已过期 · 时间未知"
+                    statusKind = .expired(fetchedAt: nil)
                     isError = false
                     isStale = true
                 } else {
-                    statusText = "未加载"
+                    statusKind = .notLoaded
                     isError = false
                     isStale = false
                 }
@@ -3276,24 +3281,15 @@ public actor RefreshCoordinator {
 
         return SourceDiagnosticEntry(
             label: label,
-            statusText: statusText,
+            labelKind: labelKind,
+            statusText: statusKind.localizedText(now: now, locale: Locale(identifier: "en")),
+            statusKind: statusKind,
             isError: isError,
             isStale: isStale,
             fetchedAt: state.fetchedAt,
             lastDurationMs: state.lastDurationMs,
             consecutiveFailures: failures
         )
-    }
-
-    private static func formatExpiredAge(since date: Date?, now: Date) -> String {
-        guard let date else { return "时间未知" }
-        let interval = max(0, now.timeIntervalSince(date))
-        guard interval.isFinite else { return "时间未知" }
-        if interval < 3_600 {
-            let minutes = max(1, Int(interval) / 60)
-            return "\(minutes) 分钟前"
-        }
-        return MetricFormatters.formatRelativeAge(since: date, now: now)
     }
 
     private static func collectLocalFileDiagnostics(
@@ -3315,7 +3311,8 @@ public actor RefreshCoordinator {
 
         if codexAvailability != .installed {
             items.append(LocalFileDiagnosticItem(
-                label: "Codex 原生 SQLite",
+                label: LocalFileDiagnosticKind.codexStateDB.localizedLabel(locale: Locale(identifier: "en")),
+                labelKind: .codexStateDB,
                 displayPath: "~/.codex/state_*.sqlite",
                 exists: false,
                 byteSize: nil,
@@ -3323,15 +3320,18 @@ public actor RefreshCoordinator {
                 availability: codexAvailability
             ))
         } else if let codexPath {
-            items.append(inspectFileDiagnostic(label: "Codex 原生 SQLite", path: codexPath))
+            items.append(inspectFileDiagnostic(labelKind: .codexStateDB, path: codexPath))
         } else {
+            let noteKind: LocalFileNoteKind = .codexStateDBMissing
             items.append(LocalFileDiagnosticItem(
-                label: "Codex 原生 SQLite",
+                label: LocalFileDiagnosticKind.codexStateDB.localizedLabel(locale: Locale(identifier: "en")),
+                labelKind: .codexStateDB,
                 displayPath: "~/.codex/state_*.sqlite",
                 exists: false,
                 byteSize: nil,
                 modifiedAt: nil,
-                note: "未检测到状态库"
+                note: noteKind.localizedText(locale: Locale(identifier: "en")),
+                noteKind: noteKind
             ))
         }
 
@@ -3339,7 +3339,8 @@ public actor RefreshCoordinator {
 
         if claudeAvailability != .installed {
             items.append(LocalFileDiagnosticItem(
-                label: "Claude Code 统计缓存",
+                label: LocalFileDiagnosticKind.claudeStatsCache.localizedLabel(locale: Locale(identifier: "en")),
+                labelKind: .claudeStatsCache,
                 displayPath: DiagnosticsFormatter.sanitizePath(claudePath),
                 exists: false,
                 byteSize: nil,
@@ -3347,12 +3348,13 @@ public actor RefreshCoordinator {
                 availability: claudeAvailability
             ))
         } else {
-            items.append(inspectFileDiagnostic(label: "Claude Code 统计缓存", path: claudePath))
+            items.append(inspectFileDiagnostic(labelKind: .claudeStatsCache, path: claudePath))
         }
 
         if agyHistoryAvailability != .installed {
             items.append(LocalFileDiagnosticItem(
-                label: "Antigravity 对话摘要库",
+                label: LocalFileDiagnosticKind.agySummaryDB.localizedLabel(locale: Locale(identifier: "en")),
+                labelKind: .agySummaryDB,
                 displayPath: DiagnosticsFormatter.sanitizePath(agyHistoryPath),
                 exists: false,
                 byteSize: nil,
@@ -3360,12 +3362,13 @@ public actor RefreshCoordinator {
                 availability: agyHistoryAvailability
             ))
         } else {
-            items.append(inspectFileDiagnostic(label: "Antigravity 对话摘要库", path: agyHistoryPath))
+            items.append(inspectFileDiagnostic(labelKind: .agySummaryDB, path: agyHistoryPath))
         }
 
         if agyTokenAvailability != .installed {
             items.append(LocalFileDiagnosticItem(
-                label: "Antigravity 对话详情库",
+                label: LocalFileDiagnosticKind.agyConversationDBs.localizedLabel(locale: Locale(identifier: "en")),
+                labelKind: .agyConversationDBs,
                 displayPath: "~/.gemini/antigravity-cli/conversations",
                 exists: false,
                 byteSize: nil,
@@ -3378,7 +3381,8 @@ public actor RefreshCoordinator {
 
         if cursorAvailability != .installed {
             items.append(LocalFileDiagnosticItem(
-                label: "Grok Build (Cursor) 全局状态库",
+                label: LocalFileDiagnosticKind.cursorStateDB.localizedLabel(locale: Locale(identifier: "en")),
+                labelKind: .cursorStateDB,
                 displayPath: DiagnosticsFormatter.sanitizePath(cursorStatePath),
                 exists: false,
                 byteSize: nil,
@@ -3386,7 +3390,8 @@ public actor RefreshCoordinator {
                 availability: cursorAvailability
             ))
             items.append(LocalFileDiagnosticItem(
-                label: "Grok Build (Cursor) 代码追踪库",
+                label: LocalFileDiagnosticKind.cursorTrackDB.localizedLabel(locale: Locale(identifier: "en")),
+                labelKind: .cursorTrackDB,
                 displayPath: DiagnosticsFormatter.sanitizePath(cursorTrackPath),
                 exists: false,
                 byteSize: nil,
@@ -3394,16 +3399,16 @@ public actor RefreshCoordinator {
                 availability: cursorAvailability
             ))
         } else {
-            items.append(inspectFileDiagnostic(label: "Grok Build (Cursor) 全局状态库", path: cursorStatePath))
-            items.append(inspectFileDiagnostic(label: "Grok Build (Cursor) 代码追踪库", path: cursorTrackPath))
+            items.append(inspectFileDiagnostic(labelKind: .cursorStateDB, path: cursorStatePath))
+            items.append(inspectFileDiagnostic(labelKind: .cursorTrackDB, path: cursorTrackPath))
         }
 
-        items.append(inspectFileDiagnostic(label: "Quota 本地快照缓存", path: cacheFilePath))
+        items.append(inspectFileDiagnostic(labelKind: .quotaSnapshotCache, path: cacheFilePath))
 
         return items
     }
 
-    private static func inspectFileDiagnostic(label: String, path: String) -> LocalFileDiagnosticItem {
+    private static func inspectFileDiagnostic(labelKind: LocalFileDiagnosticKind, path: String) -> LocalFileDiagnosticItem {
         var exists = false
         var totalSize: Int64?
         var latestMTime: Date?
@@ -3422,7 +3427,8 @@ public actor RefreshCoordinator {
         }
 
         return LocalFileDiagnosticItem(
-            label: label,
+            label: labelKind.localizedLabel(locale: Locale(identifier: "en")),
+            labelKind: labelKind,
             displayPath: DiagnosticsFormatter.sanitizePath(path),
             exists: exists,
             byteSize: totalSize,
@@ -3457,16 +3463,17 @@ public actor RefreshCoordinator {
         let displayPath = existingDirs.first.map { DiagnosticsFormatter.sanitizePath($0) }
             ?? DiagnosticsFormatter.sanitizePath(dirs.first ?? "~/.gemini/antigravity-cli/conversations")
         let extraDirs = max(0, existingDirs.count - 1)
-        let dirSuffix = extraDirs > 0 ? "（含另外 \(extraDirs) 个目录）" : ""
-        let note = fileCount > 0 ? "共 \(fileCount) 个对话库\(dirSuffix)" : nil
+        let noteKind: LocalFileNoteKind? = fileCount > 0 ? .agyConversationDBCount(files: fileCount, extraDirectories: extraDirs) : nil
 
         return LocalFileDiagnosticItem(
-            label: "Antigravity 对话详情库",
+            label: LocalFileDiagnosticKind.agyConversationDBs.localizedLabel(locale: Locale(identifier: "en")),
+            labelKind: .agyConversationDBs,
             displayPath: displayPath,
             exists: !existingDirs.isEmpty && fileCount > 0,
             byteSize: fileCount > 0 ? totalSize : nil,
             modifiedAt: latestMTime,
-            note: note
+            note: noteKind?.localizedText(locale: Locale(identifier: "en")),
+            noteKind: noteKind
         )
     }
 

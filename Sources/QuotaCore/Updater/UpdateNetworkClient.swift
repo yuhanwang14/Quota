@@ -164,7 +164,7 @@ public final class UpdateNetworkClient: UpdateNetworking, Sendable {
 
     private func validateHTTPResponse(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse else {
-            throw AppUpdateError.downloadFailed("无效响应")
+            throw AppUpdateError.invalidResponse
         }
         guard (200..<300).contains(http.statusCode) else {
             throw AppUpdateError.httpError(statusCode: http.statusCode)

@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 public enum MenuBarAlertLevel: Int, Comparable, Codable, Sendable {
     case none = 0
@@ -28,28 +29,61 @@ public enum MenuBarAlertLevel: Int, Comparable, Codable, Sendable {
     }
 }
 
+public struct FocusBackupHint: Equatable, Codable, Sendable {
+    public let accountName: String
+    public let disambiguator: String?
+    public let poolKind: CompanionPoolKind?
+    public let remainingFraction: Double
+
+    public init(
+        accountName: String,
+        disambiguator: String? = nil,
+        poolKind: CompanionPoolKind? = nil,
+        remainingFraction: Double
+    ) {
+        self.accountName = accountName
+        self.disambiguator = disambiguator
+        self.poolKind = poolKind
+        self.remainingFraction = remainingFraction
+    }
+
+    public func localizedText(locale: Locale = .current) -> String {
+        let resolvedDisambig = CompanionAccount.localizedPoolLabel(
+            poolKind: poolKind,
+            legacyLabel: disambiguator,
+            locale: locale
+        )
+        let backupName = resolvedDisambig.map { "\(accountName) (\($0))" } ?? accountName
+        let pct = MetricFormatters.formatPercent(remainingFraction)
+        return CoreL10n.format("focus.backup_available", locale: locale, backupName, pct)
+    }
+}
+
 public struct TrackFocusStatus: Equatable, Codable, Sendable {
     public let remainingFraction: Double?
     public let usedFraction: Double?
     public let bottleneckAccountID: String?
     public let bottleneckLabel: String?
+    public let bottleneckGroup: VisualProviderGroup?
     public let alertLevel: MenuBarAlertLevel
     public let isOffline: Bool
-    public let backupHints: [String]
+    public let backupHints: [FocusBackupHint]
 
     public init(
         remainingFraction: Double?,
         usedFraction: Double?,
         bottleneckAccountID: String?,
         bottleneckLabel: String?,
+        bottleneckGroup: VisualProviderGroup? = nil,
         alertLevel: MenuBarAlertLevel,
         isOffline: Bool,
-        backupHints: [String]
+        backupHints: [FocusBackupHint]
     ) {
         self.remainingFraction = remainingFraction
         self.usedFraction = usedFraction
         self.bottleneckAccountID = bottleneckAccountID
         self.bottleneckLabel = bottleneckLabel
+        self.bottleneckGroup = bottleneckGroup
         self.alertLevel = alertLevel
         self.isOffline = isOffline
         self.backupHints = backupHints
@@ -61,6 +95,13 @@ public struct TrackFocusStatus: Equatable, Codable, Sendable {
         case .used: return usedFraction
         }
     }
+
+    public func localizedBottleneckLabel(locale: Locale = .current) -> String? {
+        if let bottleneckGroup {
+            return bottleneckGroup.displayTitle(locale: locale)
+        }
+        return bottleneckLabel
+    }
 }
 
 public struct FocusStatus: Equatable, Codable, Sendable {
@@ -70,8 +111,9 @@ public struct FocusStatus: Equatable, Codable, Sendable {
     public let overallRemainingFraction: Double?
     public let overallUsedFraction: Double?
     public let overallBottleneckLabel: String?
+    public let overallBottleneckGroup: VisualProviderGroup?
     public let alertLevel: MenuBarAlertLevel
-    public let backupHints: [String]
+    public let backupHints: [FocusBackupHint]
 
     public init(
         resolvedPinnedIDs: Set<String>,
@@ -80,8 +122,9 @@ public struct FocusStatus: Equatable, Codable, Sendable {
         overallRemainingFraction: Double?,
         overallUsedFraction: Double?,
         overallBottleneckLabel: String?,
+        overallBottleneckGroup: VisualProviderGroup? = nil,
         alertLevel: MenuBarAlertLevel,
-        backupHints: [String]
+        backupHints: [FocusBackupHint]
     ) {
         self.resolvedPinnedIDs = resolvedPinnedIDs
         self.ocxTrack = ocxTrack
@@ -89,6 +132,7 @@ public struct FocusStatus: Equatable, Codable, Sendable {
         self.overallRemainingFraction = overallRemainingFraction
         self.overallUsedFraction = overallUsedFraction
         self.overallBottleneckLabel = overallBottleneckLabel
+        self.overallBottleneckGroup = overallBottleneckGroup
         self.alertLevel = alertLevel
         self.backupHints = backupHints
     }
@@ -100,41 +144,65 @@ public struct FocusStatus: Equatable, Codable, Sendable {
         }
     }
 
-    public func summaryText(direction: QuotaDisplayDirection, updatedAt: Date? = nil, now: Date = Date()) -> String {
+    public func localizedBackupHints(locale: Locale = .current) -> [String] {
+        backupHints.map { $0.localizedText(locale: locale) }
+    }
+
+    public func summaryText(
+        direction: QuotaDisplayDirection,
+        updatedAt: Date? = nil,
+        now: Date = Date(),
+        locale: Locale = .current
+    ) -> String {
         var segments: [String] = []
 
         if let ocxVal = ocxTrack.displayFraction(for: direction) {
             let pct = MetricFormatters.formatPercent(ocxVal)
-            let dirWord = direction == .remaining ? "最低剩余" : "最高已用"
-            let sourceSuffix = ocxTrack.bottleneckLabel.map { "（\($0)）" } ?? ""
-            let offlineSuffix = ocxTrack.isOffline ? "（缓存）" : ""
-            segments.append("代理池\(dirWord) \(pct)\(sourceSuffix)\(offlineSuffix)")
+            let dirWord = direction == .remaining
+                ? CoreL10n.string("focus.direction.min_remaining", locale: locale)
+                : CoreL10n.string("focus.direction.max_used", locale: locale)
+            let sourceSuffix = ocxTrack.localizedBottleneckLabel(locale: locale)
+                .map { CoreL10n.format("focus.source_suffix", locale: locale, $0) } ?? ""
+            let offlineSuffix = ocxTrack.isOffline
+                ? CoreL10n.string("focus.cached_suffix", locale: locale)
+                : ""
+            segments.append(
+                CoreL10n.format("focus.pool_summary", locale: locale, dirWord, pct, sourceSuffix, offlineSuffix)
+            )
         } else if ocxTrack.isOffline {
-            segments.append("代理池离线")
+            segments.append(CoreL10n.string("focus.pool_offline", locale: locale))
         }
 
         if let agyVal = agyTrack.displayFraction(for: direction) {
             let pct = MetricFormatters.formatPercent(agyVal)
-            let dirWord = direction == .remaining ? "剩余" : "已用"
-            let offlineSuffix = agyTrack.isOffline ? "（缓存）" : ""
-            segments.append("Antigravity \(dirWord) \(pct)\(offlineSuffix)")
+            let dirWord = direction == .remaining
+                ? CoreL10n.string("focus.direction.remaining", locale: locale)
+                : CoreL10n.string("focus.direction.used", locale: locale)
+            let offlineSuffix = agyTrack.isOffline
+                ? CoreL10n.string("focus.cached_suffix", locale: locale)
+                : ""
+            segments.append(
+                CoreL10n.format("focus.agy_summary", locale: locale, dirWord, pct, offlineSuffix)
+            )
         } else if agyTrack.isOffline {
-            segments.append("Antigravity 离线")
+            segments.append(CoreL10n.string("focus.agy_offline", locale: locale))
         }
 
         var lines: [String] = []
         if segments.isEmpty {
-            lines.append("AI 额度，暂无可用数据")
+            lines.append(CoreL10n.string("focus.no_data", locale: locale))
         } else {
-            lines.append("AI 额度，" + segments.joined(separator: "，"))
+            let separator = CoreL10n.string("focus.separator", locale: locale)
+            lines.append(CoreL10n.format("focus.header", locale: locale, segments.joined(separator: separator)))
         }
 
-        for hint in backupHints {
+        for hint in localizedBackupHints(locale: locale) {
             lines.append(hint)
         }
 
         if let updatedAt {
-            lines.append("更新于 \(MetricFormatters.formatRelativeAge(since: updatedAt, now: now))")
+            let age = MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: locale)
+            lines.append(CoreL10n.format("focus.updated_at", locale: locale, age))
         }
 
         return lines.joined(separator: "\n")
@@ -212,20 +280,25 @@ public enum FocusAggregator {
 
         var overallRemaining: Double?
         var overallLabel: String?
+        var overallGroup: VisualProviderGroup?
         if let ocxRem = ocxTrack.remainingFraction, let agyRem = agyTrack.remainingFraction {
             if ocxRem <= agyRem {
                 overallRemaining = ocxRem
                 overallLabel = ocxTrack.bottleneckLabel
+                overallGroup = ocxTrack.bottleneckGroup
             } else {
                 overallRemaining = agyRem
                 overallLabel = agyTrack.bottleneckLabel
+                overallGroup = agyTrack.bottleneckGroup
             }
         } else if let ocxRem = ocxTrack.remainingFraction {
             overallRemaining = ocxRem
             overallLabel = ocxTrack.bottleneckLabel
+            overallGroup = ocxTrack.bottleneckGroup
         } else if let agyRem = agyTrack.remainingFraction {
             overallRemaining = agyRem
             overallLabel = agyTrack.bottleneckLabel
+            overallGroup = agyTrack.bottleneckGroup
         }
 
         let overallUsed = overallRemaining.map { min(max(1.0 - $0, 0), 1) }
@@ -239,6 +312,7 @@ public enum FocusAggregator {
             overallRemainingFraction: overallRemaining,
             overallUsedFraction: overallUsed,
             overallBottleneckLabel: overallLabel,
+            overallBottleneckGroup: overallGroup,
             alertLevel: combinedAlert,
             backupHints: combinedHints
         )
@@ -283,7 +357,13 @@ public enum FocusAggregator {
             guard capacity.isFinite, capacity > 0 else { continue }
             for window in account.primaryWindows {
                 guard let remaining = window.metric.remainingFraction else { continue }
-                let windowKey = "\(window.kind.rawValue):\(window.label)"
+                let windowKey: String
+                switch window.kind {
+                case .fiveHour, .weekly, .monthly:
+                    windowKey = window.kind.rawValue
+                case .modelScoped, .custom, .balance:
+                    windowKey = "\(window.kind.rawValue):\(window.label)"
+                }
                 var pool = poolsByGroup[account.provider.visualGroup, default: [:]][windowKey]
                     ?? WindowPoolAccumulator(kind: window.kind, remaining: 0, capacity: 0)
                 pool.remaining += remaining * capacity
@@ -362,7 +442,7 @@ public enum FocusAggregator {
         }
 
         var trackAlert: MenuBarAlertLevel = .none
-        var backupHints: [String] = []
+        var backupHints: [FocusBackupHint] = []
         for account in alertAccounts {
             let rem = account.bottleneckRemainingFraction
             let remainingLevel = MenuBarAlertLevel(remainingFraction: rem)
@@ -371,9 +451,12 @@ public enum FocusAggregator {
                 if let backup = bestEligibleBackup(for: account, among: allOcxAccounts),
                    let backupRem = backup.bottleneckRemainingFraction {
                     trackAlert = max(trackAlert, .amber)
-                    let backupName = backupDisplayTitle(backup)
-                    let pct = MetricFormatters.formatPercent(backupRem)
-                    backupHints.append("备用可用：\(backupName) 剩 \(pct)")
+                    backupHints.append(FocusBackupHint(
+                        accountName: backup.displayName,
+                        disambiguator: backup.disambiguator,
+                        poolKind: backup.poolKind,
+                        remainingFraction: backupRem
+                    ))
                 } else {
                     trackAlert = max(trackAlert, .red)
                 }
@@ -387,7 +470,8 @@ public enum FocusAggregator {
             remainingFraction: minRemaining,
             usedFraction: used,
             bottleneckAccountID: minAccount?.id,
-            bottleneckLabel: minAccount?.provider.visualGroup.displayTitle,
+            bottleneckLabel: minAccount?.provider.visualGroup.displayTitle(locale: Locale(identifier: "en")),
+            bottleneckGroup: minAccount?.provider.visualGroup,
             alertLevel: trackAlert,
             isOffline: isOffline,
             backupHints: backupHints
@@ -438,6 +522,7 @@ public enum FocusAggregator {
             usedFraction: used,
             bottleneckAccountID: minAccount?.id,
             bottleneckLabel: minAccount?.displayName ?? "Antigravity",
+            bottleneckGroup: nil,
             alertLevel: trackAlert,
             isOffline: isOffline,
             backupHints: []
@@ -459,12 +544,5 @@ public enum FocusAggregator {
             .max { lhs, rhs in
                 (lhs.bottleneckRemainingFraction ?? 0) < (rhs.bottleneckRemainingFraction ?? 0)
             }
-    }
-
-    private static func backupDisplayTitle(_ account: QuotaAccount) -> String {
-        if let disambig = account.disambiguator {
-            return "\(account.displayName) (\(disambig))"
-        }
-        return account.displayName
     }
 }

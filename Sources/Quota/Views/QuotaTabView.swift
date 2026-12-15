@@ -70,7 +70,7 @@ struct QuotaTabView: View {
            ocxState.isPastStaleLimit(now: now) {
             let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
             SourceInlineBanner(
-                message: "ocx \(err.shortChineseDescription) · \(age)",
+                message: "ocx \(err.shortDescription(locale: store.locale)) · \(age)",
                 isWarning: true,
                 reduceTransparency: store.reduceTransparency,
                 onRetry: { store.retrySource(.ocxAccounts) }
@@ -91,7 +91,7 @@ struct QuotaTabView: View {
            agyState.isPastStaleLimit(now: now) {
             let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
             SourceInlineBanner(
-                message: "Antigravity \(agyStateError.shortChineseDescription) · \(age)",
+                message: "Antigravity \(agyStateError.shortDescription(locale: store.locale)) · \(age)",
                 isWarning: true,
                 reduceTransparency: store.reduceTransparency,
                 onRetry: { store.retrySource(.agyAccounts) }
@@ -113,7 +113,7 @@ struct QuotaTabView: View {
                entry.value.isPastStaleLimit(now: now) {
                 let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: now)
                 SourceInlineBanner(
-                    message: "\(AgyExtraAccount.label(forName: entry.key)) \(error.shortChineseDescription) · \(age)",
+                    message: "\(AgyExtraAccount.label(forName: entry.key)) \(error.shortDescription(locale: store.locale)) · \(age)",
                     isWarning: true,
                     reduceTransparency: store.reduceTransparency,
                     onRetry: { store.retrySource(.agyAccounts) }
@@ -160,18 +160,18 @@ struct QuotaTabView: View {
                     }
 
                     if store.snapshot.sourceAvailability.isQuotaActive(.ocx), let ocxErr = ocxState.lastError {
-                        Text("ocx：\(ocxErr.shortChineseDescription)")
+                        Text("ocx：\(ocxErr.shortDescription(locale: store.locale))")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
                     if store.snapshot.sourceAvailability.isQuotaActive(.agy), let agyErr = agyState.lastError {
-                        Text("Antigravity：\(agyErr.shortChineseDescription)")
+                        Text("Antigravity：\(agyErr.shortDescription(locale: store.locale))")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
                     ForEach(sortedAgyExtraAccounts, id: \.key) { entry in
                         if let error = entry.value.lastError {
-                            Text("\(AgyExtraAccount.label(forName: entry.key))：\(error.shortChineseDescription)")
+                            Text("\(AgyExtraAccount.label(forName: entry.key))：\(error.shortDescription(locale: store.locale))")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -254,7 +254,7 @@ struct QuotaTabView: View {
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                             } else if let err = ocxState.lastError {
-                                Text("今日用量暂不可用（\(err.shortChineseDescription)）")
+                                Text("今日用量暂不可用（\(err.shortDescription(locale: store.locale))）")
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -330,7 +330,7 @@ struct QuotaTabView: View {
                 if !cal.isDate(fetchedAt, inSameDayAs: now) {
                     parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt))")
                 } else {
-                    parts.append("ocx \(err.shortChineseDescription)")
+                    parts.append("ocx \(err.shortDescription(locale: store.locale))")
                 }
             } else if case .stale = ocxState.freshness(now: now), let fetchedAt = ocxState.fetchedAt {
                 if !cal.isDate(fetchedAt, inSameDayAs: now) {
@@ -344,7 +344,7 @@ struct QuotaTabView: View {
         } else if store.isSourceVisible(.ocx), let err = ocxState.lastError {
             isWarning = true
             icon = "exclamationmark.triangle.fill"
-            parts.append("ocx \(err.shortChineseDescription)")
+            parts.append("ocx \(err.shortDescription(locale: store.locale))")
         } else if store.isSourceVisible(.ocx), let fetchedAt = ocxState.fetchedAt, ocxState.value != nil, !cal.isDate(fetchedAt, inSameDayAs: now) {
             parts.append("ocx \(DateParsingHelper.formatMonthDay(fetchedAt))")
         }
@@ -352,7 +352,7 @@ struct QuotaTabView: View {
         if store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
             isWarning = true
             icon = "exclamationmark.triangle.fill"
-            parts.append("agy \(agyErr.shortChineseDescription)")
+            parts.append("agy \(agyErr.shortDescription(locale: store.locale))")
         }
         guard !parts.isEmpty else { return nil }
         return TodaySecondaryStatus(icon: icon, isWarning: isWarning, text: parts.joined(separator: " · "))
@@ -407,12 +407,12 @@ struct QuotaTabView: View {
                 lines.append("ocx 更新于 \(DateParsingHelper.formatShortDate(fetchedAt))")
             }
         } else if store.isSourceVisible(.ocx), let err = ocxState.lastError {
-            lines.append("ocx 今日读取失败：\(err.shortChineseDescription)")
+            lines.append("ocx 今日读取失败：\(err.shortDescription(locale: store.locale))")
         } else if store.isSourceVisible(.ocx), let fetchedAt = ocxState.fetchedAt, ocxState.value != nil {
             lines.append("ocx 缓存来自 \(DateParsingHelper.formatShortDate(fetchedAt))，未计入今日")
         }
         if store.isSourceVisible(.agy), let agyErr = agyState.lastError, agyErr != .fileMissing {
-            lines.append("agy 扫描异常：\(agyErr.shortChineseDescription)")
+            lines.append("agy 扫描异常：\(agyErr.shortDescription(locale: store.locale))")
         }
         if let agyVal = agyState.value, agyVal.skippedStepRows > 0 {
             lines.append("agy 已跳过损坏记录 \(agyVal.skippedStepRows) 条")
@@ -440,7 +440,7 @@ struct QuotaTabView: View {
             return "正在读取今日用量"
         }
         if let err = ocxState.lastError {
-            return "今日用量暂不可用（\(err.shortChineseDescription)）"
+            return "今日用量暂不可用（\(err.shortDescription(locale: store.locale))）"
         }
         return "暂无今日用量"
     }
@@ -559,7 +559,7 @@ struct QuotaTabView: View {
 
                 ForEach(sourceFailures) { failure in
                     SourceInlineBanner(
-                        message: "\(failure.title) \(failure.error.shortChineseDescription)",
+                        message: "\(failure.title) \(failure.error.shortDescription(locale: store.locale))",
                         isWarning: true,
                         reduceTransparency: store.reduceTransparency,
                         onRetry: {
@@ -682,14 +682,14 @@ private struct StandardAccountRowView: View {
                     )
                 }
 
-                if let disambig = account.disambiguator, !disambig.isEmpty {
+                if let disambig = account.localizedDisambiguator(locale: store.locale), !disambig.isEmpty {
                     Text("· \(disambig)")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
 
-                if let slotTag = account.slotTag, !slotTag.isEmpty {
+                if let slotTag = account.localizedSlotTag(locale: store.locale), !slotTag.isEmpty {
                     Text(slotTag)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
@@ -773,7 +773,8 @@ private struct StandardAccountRowView: View {
             valueText = "—"
         }
 
-        var tooltipLines: [String] = ["\(window.label) \(valueText)"]
+        let windowLabel = window.localizedLabel(locale: store.locale)
+        var tooltipLines: [String] = ["\(windowLabel) \(valueText)"]
         if let share = window.weeklyAllowanceFraction {
             tooltipLines.append("占周额度 \(MetricFormatters.formatPercent(share))")
         }
@@ -782,7 +783,7 @@ private struct StandardAccountRowView: View {
         }
 
         return HStack(spacing: 4) {
-            Text(window.label)
+            Text(windowLabel)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
             Text(valueText)
@@ -947,7 +948,7 @@ private struct CompactOtherAccountRowView: View {
             case .utilization:
                 if account.primaryWindows.count == 1 {
                     HStack(spacing: 6) {
-                        Text(first.label)
+                        Text(first.localizedLabel(locale: store.locale))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                         QuotaProgressBar(
@@ -980,7 +981,7 @@ private struct CompactOtherAccountRowView: View {
                     HStack(spacing: 4) {
                         let summary = account.primaryWindows.prefix(2).map { window in
                             let pct = MetricFormatters.formatPercent(window.metric.displayFraction(for: direction))
-                            return "\(window.label) \(pct)"
+                            return "\(window.localizedLabel(locale: store.locale)) \(pct)"
                         }.joined(separator: " · ")
 
                         Text(summary)
@@ -1014,13 +1015,16 @@ private struct QuotaWindowRowView: View {
     let differentiateWithoutColor: Bool
     let now: Date
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
-        let isShortLabel = window.label.count <= 3
+        let windowLabel = window.localizedLabel(locale: locale)
+        let isShortLabel = windowLabel.count <= 3
 
         Group {
             if isShortLabel {
                 HStack(spacing: PanelMetrics.labelBarSpacing) {
-                    Text(window.label)
+                    Text(windowLabel)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(width: 22, alignment: .leading)
@@ -1029,7 +1033,7 @@ private struct QuotaWindowRowView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(window.label)
+                    Text(windowLabel)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
 
@@ -1112,6 +1116,7 @@ private struct QuotaWindowRowView: View {
 
     private var tooltipText: String {
         var lines: [String] = []
+        let windowLabel = window.localizedLabel(locale: locale)
         switch window.metric {
         case .utilization:
             if let rawUsed = window.metric.rawUsedFraction {
@@ -1120,15 +1125,15 @@ private struct QuotaWindowRowView: View {
                 case .remaining:
                     let remPct = MetricFormatters.formatPercent(window.metric.remainingFraction)
                     if rawUsed > 1.0 {
-                        lines.append("\(window.label) · 剩余 \(remPct)（原始已用 \(rawPct)）")
+                        lines.append("\(windowLabel) · 剩余 \(remPct)（原始已用 \(rawPct)）")
                     } else {
-                        lines.append("\(window.label) · 剩余 \(remPct)")
+                        lines.append("\(windowLabel) · 剩余 \(remPct)")
                     }
                 case .used:
                     if rawUsed > 1.0 {
-                        lines.append("\(window.label) · 已用 \(rawPct)（已超额）")
+                        lines.append("\(windowLabel) · 已用 \(rawPct)（已超额）")
                     } else {
-                        lines.append("\(window.label) · 已用 \(rawPct)")
+                        lines.append("\(windowLabel) · 已用 \(rawPct)")
                     }
                 }
             }

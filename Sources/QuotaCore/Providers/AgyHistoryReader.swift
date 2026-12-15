@@ -105,8 +105,11 @@ public struct AgyHistoryReader: Sendable {
 
             let workspaceNames = Self.extractWorkspaceNames(from: row.workspaceURIsRaw)
             if workspaceNames.isEmpty {
-                let prev = workspaceBuckets["未指定"] ?? (0, 0)
-                workspaceBuckets["未指定"] = (SaturatingMath.addInt(prev.count, 1), SaturatingMath.addInt(prev.steps, steps))
+                let prev = workspaceBuckets[AntigravityWorkspaceRow.unspecifiedKey] ?? (0, 0)
+                workspaceBuckets[AntigravityWorkspaceRow.unspecifiedKey] = (
+                    SaturatingMath.addInt(prev.count, 1),
+                    SaturatingMath.addInt(prev.steps, steps)
+                )
             } else {
                 for name in workspaceNames {
                     let prev = workspaceBuckets[name] ?? (0, 0)

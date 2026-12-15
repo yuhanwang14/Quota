@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import QuotaShared
 
 public enum CompanionSnapshotProjector {
     public static let ringGroups: [(group: VisualProviderGroup, family: CompanionModelFamily)] = [
@@ -192,12 +193,16 @@ public enum CompanionSnapshotProjector {
         let badge = PlanBadge(account: account).flatMap { badge in
             allowedText(badge.title).map { (title: $0, level: CompanionPlanLevel(badge.level)) }
         }
+        let legacyLocale = Locale(identifier: "zh-Hans")
         let label = companionLabel(for: account, planTitle: badge?.title, suffix: suffix)
+        let slotTag = account.localizedSlotTag(locale: legacyLocale).flatMap(allowedText)
         return CompanionAccount(
             id: opaqueAccountID(account.id),
             name: accountName(account, label: label, suffix: suffix),
             poolLabel: poolLabel(account, label: label),
-            slotTag: account.slotTag.flatMap(allowedText),
+            poolKind: account.poolKind,
+            slotTag: slotTag,
+            slotKind: account.slotKind,
             planTitle: badge?.title,
             planLevel: badge?.level,
             isStarred: isStarred,
@@ -224,26 +229,33 @@ public enum CompanionSnapshotProjector {
     }
 
     private static func isIdentifierFreeName(_ name: String, for account: QuotaAccount) -> Bool {
-        let vendor = account.provider.vendorDisplayName
-        return AgyPlanRecord.isValidMaskedEmail(name) || name == vendor || name == "\(vendor) API"
+        if AgyPlanRecord.isValidMaskedEmail(name) {
+            return true
+        }
+        let vendors = [
+            account.provider.vendorDisplayName(locale: Locale(identifier: "en")),
+            account.provider.vendorDisplayName(locale: Locale(identifier: "zh-Hans")),
+        ]
+        return vendors.contains { name == $0 || name == "\($0) API" }
     }
 
     private static func poolLabel(_ account: QuotaAccount, label: String) -> String? {
-        guard let disambiguator = account.disambiguator else { return nil }
         switch account.source {
         case .agy:
-            return allowedText(disambiguator)
+            return account.localizedDisambiguator(locale: Locale(identifier: "zh-Hans")).flatMap(allowedText)
         case .ocx, .codex, .claude, .cursor:
+            guard account.disambiguator != nil else { return nil }
             return label
         }
     }
 
     private static func companionLabel(for account: QuotaAccount, planTitle: String?, suffix: String) -> String {
-        let vendor = account.provider.vendorDisplayName
+        let legacyLocale = Locale(identifier: "zh-Hans")
+        let vendor = account.provider.vendorDisplayName(locale: legacyLocale)
         let providerName = account.accountKind == .apiKey ? "\(vendor) API" : vendor
         let base = planTitle ?? providerName
         return allowedText(base + nameSeparator + suffix)
-            ?? account.provider.visualGroup.displayTitle + nameSeparator + suffix
+            ?? account.provider.visualGroup.displayTitle(locale: legacyLocale) + nameSeparator + suffix
     }
 
     private static func accountStatus(_ account: QuotaAccount) -> CompanionAccountStatus {
@@ -260,11 +272,13 @@ public enum CompanionSnapshotProjector {
     }
 
     private static func windows(_ account: QuotaAccount) -> [CompanionWindow] {
+        let legacyLocale = Locale(identifier: "zh-Hans")
         let windows = (account.primaryWindows + account.secondaryWindows).compactMap { window -> CompanionWindow? in
-            guard let label = allowedText(window.label) else { return nil }
+            guard let label = allowedText(window.localizedLabel(locale: legacyLocale)) else { return nil }
             let remaining = finite(window.metric.remainingFraction)
             return CompanionWindow(
                 label: label,
+                kind: CompanionWindowKind(window.kind),
                 remainingFraction: remaining,
                 resetsAt: window.resetAt.map(wholeMinutes),
                 isDisabled: isDisabled(window.metric),
@@ -427,6 +441,17 @@ extension CompanionUsageRange {
         case .sevenDays: self = .sevenDays
         case .thirtyDays: self = .thirtyDays
         case .all: self = .all
+        }
+    }
+}
+
+extension CompanionWindowKind {
+    init(_ kind: QuotaWindowKind) {
+        switch kind {
+        case .fiveHour: self = .fiveHour
+        case .weekly: self = .weekly
+        case .monthly: self = .monthly
+        case .modelScoped, .custom, .balance: self = .other
         }
     }
 }

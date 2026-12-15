@@ -1,4 +1,5 @@
 import Foundation
+import QuotaShared
 
 public struct DateSpan: Equatable, Codable, Sendable {
     public let start: String
@@ -505,6 +506,8 @@ public struct ClaudeDailyActivityPoint: Identifiable, Equatable, Codable, Sendab
 }
 
 public struct AntigravityWorkspaceRow: Identifiable, Equatable, Codable, Sendable {
+    public static let unspecifiedKey = "__unspecified__"
+
     public var id: String { workspaceName }
     public let workspaceName: String
     public let conversationCount: Int
@@ -514,6 +517,14 @@ public struct AntigravityWorkspaceRow: Identifiable, Equatable, Codable, Sendabl
         self.workspaceName = TextSanitizer.sanitizeField(workspaceName)
         self.conversationCount = conversationCount
         self.stepCount = stepCount
+    }
+
+    public func localizedWorkspaceName(locale: Locale = .current) -> String {
+        if workspaceName == Self.unspecifiedKey
+            || workspaceName == CoreL10n.string("common.unspecified", locale: Locale(identifier: "zh-Hans")) {
+            return CoreL10n.string("common.unspecified", locale: locale)
+        }
+        return workspaceName
     }
 
     private enum CodingKeys: String, CodingKey {

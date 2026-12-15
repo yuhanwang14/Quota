@@ -64,28 +64,28 @@ public extension CompanionSnapshot {
             overallAlertLevel: .amber,
             groups: [
                 CompanionAccountGroup(group: .codex, accounts: [
-                    CompanionAccount(id: "1", name: "z***1", poolLabel: nil, slotTag: "原生", planTitle: "Pro", planLevel: .top, isStarred: true, status: .normal, windows: [
-                        CompanionWindow(label: "周", remainingFraction: 0.41, resetsAt: now.addingTimeInterval(3 * day), isDisabled: false, alertLevel: .none)
+                    CompanionAccount(id: "1", name: "z***1", poolLabel: nil, slotTag: nil, slotKind: .native, planTitle: "Pro", planLevel: .top, isStarred: true, status: .normal, windows: [
+                        CompanionWindow(label: "week", kind: .weekly, remainingFraction: 0.41, resetsAt: now.addingTimeInterval(3 * day), isDisabled: false, alertLevel: .none)
                     ]),
-                    CompanionAccount(id: "2", name: "k***7", poolLabel: nil, slotTag: "池", planTitle: "Plus", planLevel: .entry, isStarred: true, status: .normal, windows: [
-                        CompanionWindow(label: "5h", remainingFraction: 0.7, resetsAt: now.addingTimeInterval(3 * hour), isDisabled: false, alertLevel: .none),
-                        CompanionWindow(label: "周", remainingFraction: 0.39, resetsAt: now.addingTimeInterval(4 * day), isDisabled: false, alertLevel: .none)
+                    CompanionAccount(id: "2", name: "k***7", poolLabel: nil, slotTag: nil, slotKind: .pool, planTitle: "Plus", planLevel: .entry, isStarred: true, status: .normal, windows: [
+                        CompanionWindow(label: "5h", kind: .fiveHour, remainingFraction: 0.7, resetsAt: now.addingTimeInterval(3 * hour), isDisabled: false, alertLevel: .none),
+                        CompanionWindow(label: "week", kind: .weekly, remainingFraction: 0.39, resetsAt: now.addingTimeInterval(4 * day), isDisabled: false, alertLevel: .none)
                     ])
                 ]),
                 CompanionAccountGroup(group: .claude, accounts: [
-                    CompanionAccount(id: "3", name: "c***9", poolLabel: nil, slotTag: "槽1", planTitle: "Max 20x", planLevel: .top, isStarred: true, status: .normal, windows: [
-                        CompanionWindow(label: "5h", remainingFraction: 0.88, resetsAt: now.addingTimeInterval(4 * hour), isDisabled: false, alertLevel: .none),
-                        CompanionWindow(label: "周", remainingFraction: 0.62, resetsAt: now.addingTimeInterval(2 * day), isDisabled: false, alertLevel: .none)
+                    CompanionAccount(id: "3", name: "c***9", poolLabel: nil, slotTag: nil, slotKind: .slot(1), planTitle: "Max 20x", planLevel: .top, isStarred: true, status: .normal, windows: [
+                        CompanionWindow(label: "5h", kind: .fiveHour, remainingFraction: 0.88, resetsAt: now.addingTimeInterval(4 * hour), isDisabled: false, alertLevel: .none),
+                        CompanionWindow(label: "week", kind: .weekly, remainingFraction: 0.62, resetsAt: now.addingTimeInterval(2 * day), isDisabled: false, alertLevel: .none)
                     ])
                 ]),
                 CompanionAccountGroup(group: .antigravity, accounts: [
-                    CompanionAccount(id: "4", name: "q***z", poolLabel: "Gemini", slotTag: nil, planTitle: "Ultra", planLevel: .top, isStarred: true, status: .normal, windows: [
-                        CompanionWindow(label: "5h", remainingFraction: 0.75, resetsAt: now.addingTimeInterval(2.5 * hour), isDisabled: false, alertLevel: .none),
-                        CompanionWindow(label: "周", remainingFraction: 0.18, resetsAt: now.addingTimeInterval(4 * day), isDisabled: false, alertLevel: .amber)
+                    CompanionAccount(id: "4", name: "q***z", poolLabel: nil, poolKind: .gemini, slotTag: nil, planTitle: "Ultra", planLevel: .top, isStarred: true, status: .normal, windows: [
+                        CompanionWindow(label: "5h", kind: .fiveHour, remainingFraction: 0.75, resetsAt: now.addingTimeInterval(2.5 * hour), isDisabled: false, alertLevel: .none),
+                        CompanionWindow(label: "week", kind: .weekly, remainingFraction: 0.18, resetsAt: now.addingTimeInterval(4 * day), isDisabled: false, alertLevel: .amber)
                     ]),
-                    CompanionAccount(id: "5", name: "w***k", poolLabel: "Claude 与 GPT", slotTag: nil, planTitle: "Pro", planLevel: .entry, isStarred: false, status: .normal, windows: [
-                        CompanionWindow(label: "5h", remainingFraction: nil, resetsAt: nil, isDisabled: true, alertLevel: .none),
-                        CompanionWindow(label: "周", remainingFraction: 0, resetsAt: now.addingTimeInterval(1 * day), isDisabled: false, alertLevel: .red)
+                    CompanionAccount(id: "5", name: "w***k", poolLabel: nil, poolKind: .claudeAndGPT, slotTag: nil, planTitle: "Pro", planLevel: .entry, isStarred: false, status: .normal, windows: [
+                        CompanionWindow(label: "5h", kind: .fiveHour, remainingFraction: nil, resetsAt: nil, isDisabled: true, alertLevel: .none),
+                        CompanionWindow(label: "week", kind: .weekly, remainingFraction: 0, resetsAt: now.addingTimeInterval(1 * day), isDisabled: false, alertLevel: .red)
                     ])
                 ])
             ],

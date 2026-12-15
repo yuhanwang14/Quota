@@ -81,7 +81,8 @@ struct AgyTransientFailureTests {
             stderrText: "Post \"https://play.googleapis.com/log\": dial tcp 172.217.118.4:443: connect: no route to host\n"
         )
         #expect(routeError == .networkUnavailable)
-        #expect(routeError.shortChineseDescription == "网络不可用")
+        #expect(routeError.shortDescription(locale: Locale(identifier: "zh-Hans")) == "网络不可用")
+        #expect(routeError.shortDescription(locale: Locale(identifier: "en")) == "Network Unavailable")
         #expect(routeError.sanitized() == .networkUnavailable)
 
         let markers = [

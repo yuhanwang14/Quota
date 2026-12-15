@@ -38,7 +38,8 @@ struct ModelMergingTests {
         #expect(ModelCanonicalizer.displayName(forCanonicalID: "gemini-4-neon") == "Gemini 4 Neon")
         #expect(ModelCanonicalizer.displayName(forCanonicalID: "gpt-image-2") == "GPT Image 2")
         #expect(ModelCanonicalizer.displayName(forCanonicalID: "glm-5.4") == "GLM-5.4")
-        #expect(ModelCanonicalizer.displayName(forCanonicalID: ModelCanonicalizer.unclassifiedID) == "未归类")
+        #expect(ModelCanonicalizer.displayName(forCanonicalID: ModelCanonicalizer.unclassifiedID, locale: Locale(identifier: "zh-Hans")) == "未归类")
+        #expect(ModelCanonicalizer.displayName(forCanonicalID: ModelCanonicalizer.unclassifiedID, locale: Locale(identifier: "en")) == "Unclassified")
     }
 
     @Test("ocx all-time models merge across pools and providers without losing totals")
@@ -155,7 +156,8 @@ struct ModelMergingTests {
     @Test("provider display names sanitize unknown keys and preserve agy")
     func providerDisplayNameSafety() {
         #expect(ModelCanonicalizer.providerDisplayName(forKey: "agy") == "agy")
-        #expect(ModelCanonicalizer.providerDisplayName(forKey: "anthropic2") == "Anthropic 槽2")
+        #expect(ModelCanonicalizer.providerDisplayName(forKey: "anthropic2", locale: Locale(identifier: "zh-Hans")) == "Anthropic 槽2")
+        #expect(ModelCanonicalizer.providerDisplayName(forKey: "anthropic2", locale: Locale(identifier: "en")) == "Anthropic Slot 2")
         let sanitized = ModelCanonicalizer.providerDisplayName(forKey: "reviewer@example.invalid")
         #expect(!sanitized.contains("@"))
         #expect(!sanitized.contains("example.invalid"))
@@ -1559,7 +1561,7 @@ struct ModelMergingTests {
             ("custom-alpha-9", "custom-alpha-9")
         ]
         for (raw, expected) in cases {
-            #expect(ModelCanonicalizer.displayName(forCanonicalID: raw) == expected)
+            #expect(ModelCanonicalizer.displayName(forCanonicalID: raw, locale: Locale(identifier: "zh-Hans")) == expected)
         }
     }
 

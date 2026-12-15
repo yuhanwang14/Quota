@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import QuotaShared
 import os
 
 public struct CodexRolloutScanResult: Equatable, Sendable {
@@ -72,45 +73,44 @@ public struct CodexRolloutReader: Sendable {
         let archivedDir = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".codex/archived_sessions", isDirectory: true).path
         let exists = fm.fileExists(atPath: sessionsDir) || fm.fileExists(atPath: archivedDir)
 
-        var noteParts: [String] = []
-        if let summary {
-            noteParts.append("已解析 \(summary.resolvedFileCount) 个文件")
-            if summary.reusedCachedFileCount > 0 {
-                noteParts.append("复用缓存 \(summary.reusedCachedFileCount) 个")
-            }
-            if summary.missingFileCount > 0 {
-                noteParts.append("缺失 \(summary.missingFileCount) 个")
-            }
-            if summary.missingZstdFileCount > 0 {
-                noteParts.append("缺 zstd 跳过 \(summary.missingZstdFileCount) 个")
-            }
-            if summary.overLimitFileCount > 0 {
-                noteParts.append("超限跳过 \(summary.overLimitFileCount) 个")
-            }
-            if summary.timedOutFileCount > 0 {
-                noteParts.append("超时跳过 \(summary.timedOutFileCount) 个")
-            }
-            if summary.failedFileCount > 0 {
-                noteParts.append("异常跳过 \(summary.failedFileCount) 个")
-            }
-            if summary.skippedLineCount > 0 {
-                noteParts.append("跳过 \(summary.skippedLineCount) 行")
-            }
+        let noteKind: LocalFileNoteKind? = summary.map {
+            .codexRolloutSummary(
+                resolved: $0.resolvedFileCount,
+                reused: $0.reusedCachedFileCount,
+                missing: $0.missingFileCount,
+                missingZstd: $0.missingZstdFileCount,
+                overLimit: $0.overLimitFileCount,
+                timedOut: $0.timedOutFileCount,
+                failed: $0.failedFileCount,
+                skippedLines: $0.skippedLineCount
+            )
         }
-
-        return LocalFileDiagnosticItem(
-            label: "Codex Rollout 日志",
+        let item = LocalFileDiagnosticItem(
+            label: LocalFileDiagnosticKind.codexRolloutLogs.localizedLabel(locale: Locale(identifier: "en")),
+            labelKind: .codexRolloutLogs,
             displayPath: "~/.codex/sessions + ~/.codex/archived_sessions",
             exists: exists,
             byteSize: nil,
             modifiedAt: nil,
-            note: noteParts.isEmpty ? nil : noteParts.joined(separator: " / ")
+            note: nil,
+            noteKind: noteKind
+        )
+        return LocalFileDiagnosticItem(
+            label: item.label,
+            labelKind: item.labelKind,
+            displayPath: item.displayPath,
+            exists: item.exists,
+            byteSize: item.byteSize,
+            modifiedAt: item.modifiedAt,
+            note: item.localizedNote(locale: Locale(identifier: "en")),
+            noteKind: noteKind
         )
     }
 
     public static func inactiveDiagnosticsFileItem(availability: DataSourceAvailability) -> LocalFileDiagnosticItem {
         LocalFileDiagnosticItem(
-            label: "Codex Rollout 日志",
+            label: LocalFileDiagnosticKind.codexRolloutLogs.localizedLabel(locale: Locale(identifier: "en")),
+            labelKind: .codexRolloutLogs,
             displayPath: "~/.codex/sessions + ~/.codex/archived_sessions",
             exists: false,
             byteSize: nil,
