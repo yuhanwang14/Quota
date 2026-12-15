@@ -1089,4 +1089,70 @@ struct HistoryReadersTests {
             _ = try reader.readSummary()
         }
     }
+
+    @Test("CodexHistoryReader.computeCutoffDate picks earliest valid date when days are unsorted or lead with invalid entry")
+    func codexCutoffUsesEarliestValidDay() throws {
+        let utc = TimeZone(identifier: "UTC")!
+        let emptySummary = UsageSummary(
+            requests: 0,
+            measuredRequests: 0,
+            unreportedRequests: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            cachedInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            reasoningOutputTokens: 0,
+            totalTokens: 0,
+            coverageRatio: 0
+        )
+        let generatedAt = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let unsortedReport = UsageReport(
+            range: .all,
+            surface: .all,
+            generatedAt: generatedAt,
+            snapshotWindowStart: Date(timeIntervalSince1970: 1_780_963_200),
+            summary: emptySummary,
+            truncation: UsageTruncationFlags(),
+            days: [
+                UsageDayPoint(date: "not-a-date", requests: 1, measuredRequests: 1, totalTokens: 10),
+                UsageDayPoint(date: "2026-06-15", requests: 1, measuredRequests: 1, totalTokens: 10),
+                UsageDayPoint(date: "2026-06-05", requests: 1, measuredRequests: 1, totalTokens: 10),
+                UsageDayPoint(date: "2026-06-10", requests: 1, measuredRequests: 1, totalTokens: 10)
+            ],
+            models: [],
+            providers: [],
+            apps: [],
+            accounts: []
+        )
+        let expectedJune5 = try #require(TimestampNormalizer.startOfDay(dateString: "2026-06-05", timeZone: utc))
+        let computed = CodexHistoryReader.computeCutoffDate(
+            ocxAll: unsortedReport,
+            fallbackWindowStart: nil,
+            timeZone: utc
+        )
+        #expect(computed == expectedJune5)
+
+        let windowFallback = Date(timeIntervalSince1970: 1_779_000_000)
+        let invalidDaysOnly = UsageReport(
+            range: .all,
+            surface: .all,
+            generatedAt: generatedAt,
+            snapshotWindowStart: windowFallback,
+            summary: emptySummary,
+            truncation: UsageTruncationFlags(),
+            days: [UsageDayPoint(date: "bad-date", requests: 1, measuredRequests: 1, totalTokens: 10)],
+            models: [],
+            providers: [],
+            apps: [],
+            accounts: []
+        )
+        #expect(
+            CodexHistoryReader.computeCutoffDate(
+                ocxAll: invalidDaysOnly,
+                fallbackWindowStart: nil,
+                timeZone: utc
+            ) == windowFallback
+        )
+    }
 }

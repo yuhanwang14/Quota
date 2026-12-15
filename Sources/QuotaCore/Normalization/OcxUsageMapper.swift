@@ -1,7 +1,7 @@
 import Foundation
 
 public enum OcxUsageMapper {
-    public static let derivedCostAlgorithmVersion: Int = 2
+    public static let derivedCostAlgorithmVersion: Int = 3
 
     private struct RawReport: Decodable {
         let range: String?
@@ -374,25 +374,73 @@ public enum OcxUsageMapper {
             day.models.map { priceDayModelRow($0, onDay: day.date) }
         }
 
+        var orderedModelKeys: [ModelKey] = []
+        var modelIndicesByKey: [ModelKey: [Int]] = [:]
+        for (index, row) in report.models.enumerated() {
+            let key = ModelKey(provider: row.provider.rawValue, model: row.model)
+            if modelIndicesByKey[key] == nil {
+                orderedModelKeys.append(key)
+            }
+            modelIndicesByKey[key, default: []].append(index)
+        }
+
         var pricedExtraByKey: [ModelKey: Int64] = [:]
+        var diffSuppByKey: [ModelKey: Double] = [:]
         if let lastDayIndex, let lastDayDate {
-            var seenKeys: Set<ModelKey> = []
-            for rangeRow in report.models {
-                let key = ModelKey(provider: rangeRow.provider.rawValue, model: rangeRow.model)
-                guard seenKeys.insert(key).inserted else { continue }
-                guard rangeRow.ocxNativeCostUsd == nil,
-                      !rangeRow.hasInvalidCost,
-                      hasTokens(rangeRow),
-                      hasUsableTokenBreakdown(rangeRow),
-                      !ModelPriceCatalog.isFreeOcxUsage(provider: rangeRow.provider, model: rangeRow.model),
-                      let price = ModelPriceCatalog.price(for: rangeRow.model, provider: rangeRow.provider.rawValue, onDay: lastDayDate) else {
+            for key in orderedModelKeys {
+                guard let indices = modelIndicesByKey[key] else { continue }
+                let rows = indices.map { report.models[$0] }
+                guard let firstRow = rows.first else { continue }
+                let eligibleRows = rows.filter { row in
+                    row.ocxNativeCostUsd == nil
+                        && !row.hasInvalidCost
+                        && hasTokens(row)
+                        && hasUsableTokenBreakdown(row)
+                }
+                guard !eligibleRows.isEmpty,
+                      !ModelPriceCatalog.isFreeOcxUsage(provider: firstRow.provider, model: firstRow.model),
+                      let price = ModelPriceCatalog.price(for: firstRow.model, provider: firstRow.provider.rawValue, onDay: lastDayDate) else {
                     continue
                 }
 
                 let matchingDayRows = dayModelsMatrix.flatMap { $0 }.filter {
-                    $0.provider == rangeRow.provider && $0.model == rangeRow.model
+                    $0.provider == firstRow.provider && $0.model == firstRow.model
                 }
-                guard let diffCounts = uncoveredRangeTokenCounts(for: rangeRow, minus: matchingDayRows) else {
+                let diffCounts: PricedTokenCounts?
+                if eligibleRows.count == rows.count {
+                    diffCounts = uncoveredRangeTokenCounts(for: eligibleRows, minus: matchingDayRows)
+                } else {
+                    let allNonInvalidUsable = rows.allSatisfy { !$0.hasInvalidCost && (!hasTokens($0) || hasUsableTokenBreakdown($0)) }
+                    let allValidRows = rows.filter { hasTokens($0) }
+                    let unpricedDayRows = matchingDayRows.filter { $0.ocxNativeCostUsd == nil && !$0.hasInvalidCost }
+                    if allNonInvalidUsable, !allValidRows.isEmpty {
+                        if let combinedDiff = uncoveredRangeTokenCounts(for: allValidRows, minus: matchingDayRows),
+                           let eligibleCap = uncoveredRangeTokenCounts(for: eligibleRows, minus: unpricedDayRows) {
+                            let capped = PricedTokenCounts(
+                                uncachedInput: min(combinedDiff.uncachedInput, eligibleCap.uncachedInput),
+                                cacheRead: min(combinedDiff.cacheRead, eligibleCap.cacheRead),
+                                cacheWrite: min(combinedDiff.cacheWrite, eligibleCap.cacheWrite),
+                                output: min(combinedDiff.output, eligibleCap.output)
+                            )
+                            let cappedSum = SaturatingMath.add(
+                                SaturatingMath.add(capped.uncachedInput, capped.output),
+                                SaturatingMath.add(capped.cacheRead, capped.cacheWrite)
+                            )
+                            diffCounts = cappedSum > 0 ? capped : nil
+                        } else {
+                            diffCounts = nil
+                        }
+                    } else if !allValidRows.isEmpty,
+                              let eligibleCap = uncoveredRangeTokenCounts(for: eligibleRows, minus: unpricedDayRows) {
+                        diffCounts = constrainCounts(
+                            eligibleCap,
+                            byMaxTotal: remainingGroupTokens(for: allValidRows, minus: matchingDayRows)
+                        )
+                    } else {
+                        diffCounts = nil
+                    }
+                }
+                guard let diffCounts else {
                     continue
                 }
                 let diffSupp = ModelPriceCatalog.cost(of: diffCounts, at: price, longContextAware: false)
@@ -403,9 +451,10 @@ public enum OcxUsageMapper {
                     SaturatingMath.add(diffCounts.cacheRead, diffCounts.cacheWrite)
                 )
                 pricedExtraByKey[key] = pricedExtraTokens
+                diffSuppByKey[key] = diffSupp
 
                 if let existingIdx = dayModelsMatrix[lastDayIndex].firstIndex(where: {
-                    $0.provider == rangeRow.provider && $0.model == rangeRow.model
+                    $0.provider == firstRow.provider && $0.model == firstRow.model
                 }) {
                     let existing = dayModelsMatrix[lastDayIndex][existingIdx]
                     let newSupp = existing.supplementedCostUsd + diffSupp
@@ -420,9 +469,9 @@ public enum OcxUsageMapper {
                     )
                 } else {
                     let residualRow = UsageModelRow(
-                        provider: rangeRow.provider,
-                        model: rangeRow.model,
-                        resolvedModel: rangeRow.resolvedModel,
+                        provider: firstRow.provider,
+                        model: firstRow.model,
+                        resolvedModel: firstRow.resolvedModel,
                         requests: 0,
                         measuredRequests: 0,
                         excludedRequests: 0,
@@ -445,7 +494,7 @@ public enum OcxUsageMapper {
                         hasInvalidCost: false,
                         unpricedTokens: 0,
                         shareRatio: nil,
-                        isUnclassified: rangeRow.isUnclassified
+                        isUnclassified: firstRow.isUnclassified
                     )
                     dayModelsMatrix[lastDayIndex].append(residualRow)
                 }
@@ -467,9 +516,7 @@ public enum OcxUsageMapper {
             if row.hasInvalidCost {
                 rangeInvalidByKey.insert(key)
             } else if let n = validNativeCost(row.ocxNativeCostUsd, hasInvalid: false) {
-                if rangeNativeByKey[key] == nil {
-                    rangeNativeByKey[key] = n
-                }
+                rangeNativeByKey[key] = (rangeNativeByKey[key] ?? 0) + n
             }
         }
         var dayNativeByKey: [ModelKey: Double] = [:]
@@ -498,40 +545,211 @@ public enum OcxUsageMapper {
             }
         }
 
-        let pricedModels: [UsageModelRow] = report.models.map { row in
+        var indicesByKey: [ModelKey: [Int]] = [:]
+        for (index, row) in report.models.enumerated() {
             let key = ModelKey(provider: row.provider.rawValue, model: row.model)
+            indicesByKey[key, default: []].append(index)
+        }
+
+        var supplementByRow = Array(repeating: 0.0, count: report.models.count)
+        var unpricedByRow = Array(repeating: Int64(0), count: report.models.count)
+        var rawActualByRow: [Double?] = Array(repeating: nil, count: report.models.count)
+
+        func distributeAmount(_ total: Double, across indices: [Int], weights: [Double]) -> [Double] {
+            guard total.isFinite, total > 0, !indices.isEmpty else {
+                return Array(repeating: 0.0, count: indices.count)
+            }
+            if indices.count == 1 {
+                return [total]
+            }
+            let totalWeight = weights.reduce(0.0) { $0 + max(0.0, $1) }
+            guard totalWeight.isFinite, totalWeight > 0,
+                  let lastPositiveOffset = weights.lastIndex(where: { $0 > 0 })
+            else {
+                var result = Array(repeating: 0.0, count: indices.count)
+                result[0] = total
+                return result
+            }
+            var result = Array(repeating: 0.0, count: indices.count)
+            var allocated = 0.0
+            for offset in indices.indices {
+                let w = weights[offset]
+                if w <= 0 { continue }
+                if offset == lastPositiveOffset {
+                    result[offset] = max(0.0, total - allocated)
+                } else {
+                    let rawShare = total * (w / totalWeight)
+                    let clampedShare = min(max(0.0, rawShare), max(0.0, total - allocated))
+                    result[offset] = clampedShare
+                    allocated += clampedShare
+                }
+            }
+            return result
+        }
+
+        func distributeTokens(_ total: Int64, across indices: [Int], weights: [Int64]) -> [Int64] {
+            guard total > 0, !indices.isEmpty else {
+                return Array(repeating: Int64(0), count: indices.count)
+            }
+            if indices.count == 1 {
+                return [total]
+            }
+            let totalWeight = weights.reduce(Int64(0)) { SaturatingMath.add($0, max(Int64(0), $1)) }
+            guard totalWeight > 0,
+                  let lastPositiveOffset = weights.lastIndex(where: { $0 > 0 })
+            else {
+                var result = Array(repeating: Int64(0), count: indices.count)
+                result[0] = total
+                return result
+            }
+            var result = Array(repeating: Int64(0), count: indices.count)
+            var allocated: Int64 = 0
+            for offset in indices.indices {
+                let w = weights[offset]
+                if w <= 0 { continue }
+                if offset == lastPositiveOffset {
+                    result[offset] = SaturatingMath.clampedSub(total, allocated)
+                } else {
+                    let remaining = SaturatingMath.clampedSub(total, allocated)
+                    let ratio = Double(w) / Double(totalWeight)
+                    let approx = (Double(total) * ratio).rounded(.down)
+                    let clampedShare = approx >= Double(remaining) ? remaining : Int64(max(0.0, approx))
+                    result[offset] = clampedShare
+                    allocated = SaturatingMath.add(allocated, clampedShare)
+                }
+            }
+            return result
+        }
+
+        for key in orderedModelKeys {
+            guard let indices = modelIndicesByKey[key] else { continue }
             let matchingDays = dayRowsByKey[key] ?? []
-            let modelSupp = matchingDays.reduce(0.0) { $0 + max(0, $1.supplementedCostUsd) }
-            let native = validNativeCost(row.ocxNativeCostUsd, hasInvalid: row.hasInvalidCost)
-            let totalCost: Double? = (native == nil && modelSupp == 0) ? nil : ((native ?? 0) + modelSupp)
-            let rawActual: Double? = row.provider == .deepseek
-                ? (native ?? (!row.hasInvalidCost ? dayNativeByKey[key] : nil))
-                : nil
-            let actual: Double? = totalCost.flatMap { total in
-                rawActual.map { min(total, $0) }
+            let totalSupp = matchingDays.reduce(0.0) { $0 + max(0, $1.supplementedCostUsd) }
+            if totalSupp > 0 {
+                let diffSupp = min(totalSupp, diffSuppByKey[key] ?? 0)
+                let dayBaseSupp = max(0.0, totalSupp - diffSupp)
+                if dayBaseSupp > 0 {
+                    let weights = indices.map { Double(max(Int64(0), tokenWeight(for: report.models[$0]))) }
+                    let allocatedBase = distributeAmount(dayBaseSupp, across: indices, weights: weights)
+                    for (offset, rowIndex) in indices.enumerated() {
+                        supplementByRow[rowIndex] += allocatedBase[offset]
+                    }
+                }
+                if diffSupp > 0 {
+                    let eligibleIndices = indices.filter { rowIndex in
+                        let row = report.models[rowIndex]
+                        return row.ocxNativeCostUsd == nil
+                            && !row.hasInvalidCost
+                            && hasTokens(row)
+                            && hasUsableTokenBreakdown(row)
+                    }
+                    let targetIndices = eligibleIndices.isEmpty ? indices : eligibleIndices
+                    let weights = targetIndices.map { Double(max(Int64(0), tokenWeight(for: report.models[$0]))) }
+                    let allocatedDiff = distributeAmount(diffSupp, across: targetIndices, weights: weights)
+                    for (offset, rowIndex) in targetIndices.enumerated() {
+                        supplementByRow[rowIndex] += allocatedDiff[offset]
+                    }
+                }
             }
 
             let dayUnpricedSum = matchingDays.reduce(Int64(0)) { SaturatingMath.add($0, max(0, $1.unpricedTokens)) }
-            let modelUnpriced: Int64
-            if row.hasInvalidCost {
-                modelUnpriced = max(dayUnpricedSum, hasTokens(row) ? fallbackUnpricedTokens(row) : 0)
-            } else if native != nil || !hasTokens(row) || ModelPriceCatalog.isFreeOcxUsage(provider: row.provider, model: row.model) {
-                modelUnpriced = 0
+            if indices.count == 1 {
+                let rowIndex = indices[0]
+                let row = report.models[rowIndex]
+                let native = validNativeCost(row.ocxNativeCostUsd, hasInvalid: row.hasInvalidCost)
+                if row.hasInvalidCost {
+                    unpricedByRow[rowIndex] = max(dayUnpricedSum, hasTokens(row) ? fallbackUnpricedTokens(row) : 0)
+                } else if native != nil || !hasTokens(row) || ModelPriceCatalog.isFreeOcxUsage(provider: row.provider, model: row.model) {
+                    unpricedByRow[rowIndex] = 0
+                } else {
+                    let rangeToks = fallbackUnpricedTokens(row)
+                    let dayToks = matchingDays.reduce(Int64(0)) { SaturatingMath.add($0, hasTokens($1) ? fallbackUnpricedTokens($1) : 0) }
+                    let extraToks = SaturatingMath.clampedSub(rangeToks, dayToks)
+                    let pricedExtraToks = pricedExtraByKey[key] ?? 0
+                    let extraUnpriced = SaturatingMath.clampedSub(extraToks, pricedExtraToks)
+                    unpricedByRow[rowIndex] = SaturatingMath.add(dayUnpricedSum, extraUnpriced)
+                }
             } else {
-                let rangeToks = fallbackUnpricedTokens(row)
-                let dayToks = matchingDays.reduce(Int64(0)) { SaturatingMath.add($0, hasTokens($1) ? fallbackUnpricedTokens($1) : 0) }
-                let extraToks = SaturatingMath.clampedSub(rangeToks, dayToks)
-                let pricedExtraToks = pricedExtraByKey[key] ?? 0
-                let extraUnpriced = SaturatingMath.clampedSub(extraToks, pricedExtraToks)
-                modelUnpriced = SaturatingMath.add(dayUnpricedSum, extraUnpriced)
+                let uncoveredIndices = indices.filter { rowIndex in
+                    let row = report.models[rowIndex]
+                    let native = validNativeCost(row.ocxNativeCostUsd, hasInvalid: row.hasInvalidCost)
+                    return row.hasInvalidCost || (native == nil && hasTokens(row) && !ModelPriceCatalog.isFreeOcxUsage(provider: row.provider, model: row.model))
+                }
+                if !uncoveredIndices.isEmpty {
+                    let invalidIndices = uncoveredIndices.filter { report.models[$0].hasInvalidCost }
+                    let normalIndices = uncoveredIndices.filter { !report.models[$0].hasInvalidCost }
+                    let normalToks = normalIndices.reduce(Int64(0)) { SaturatingMath.add($0, fallbackUnpricedTokens(report.models[$1])) }
+                    let allValidToks = indices
+                        .filter { !report.models[$0].hasInvalidCost && hasTokens(report.models[$0]) }
+                        .reduce(Int64(0)) { SaturatingMath.add($0, fallbackUnpricedTokens(report.models[$1])) }
+                    let dayToks = matchingDays.reduce(Int64(0)) { SaturatingMath.add($0, hasTokens($1) ? fallbackUnpricedTokens($1) : 0) }
+                    let unpricedDayToks = matchingDays
+                        .filter { $0.ocxNativeCostUsd == nil && !$0.hasInvalidCost }
+                        .reduce(Int64(0)) { SaturatingMath.add($0, hasTokens($1) ? fallbackUnpricedTokens($1) : 0) }
+                    let extraToks = min(
+                        SaturatingMath.clampedSub(normalToks, unpricedDayToks),
+                        SaturatingMath.clampedSub(allValidToks, dayToks)
+                    )
+                    let pricedExtraToks = pricedExtraByKey[key] ?? 0
+                    let extraUnpriced = SaturatingMath.clampedSub(extraToks, pricedExtraToks)
+                    let baseUnpriced = SaturatingMath.add(dayUnpricedSum, extraUnpriced)
+                    let totalGroupUnpriced: Int64
+                    if invalidIndices.isEmpty {
+                        totalGroupUnpriced = baseUnpriced
+                    } else {
+                        let invalidToks = invalidIndices.reduce(Int64(0)) {
+                            let row = report.models[$1]
+                            return SaturatingMath.add($0, hasTokens(row) ? fallbackUnpricedTokens(row) : 0)
+                        }
+                        totalGroupUnpriced = max(baseUnpriced, SaturatingMath.add(invalidToks, extraUnpriced))
+                    }
+                    let tokenWeights = uncoveredIndices.map { max(Int64(0), fallbackUnpricedTokens(report.models[$0])) }
+                    let allocatedUnpriced = distributeTokens(totalGroupUnpriced, across: uncoveredIndices, weights: tokenWeights)
+                    for (offset, rowIndex) in uncoveredIndices.enumerated() {
+                        unpricedByRow[rowIndex] = allocatedUnpriced[offset]
+                    }
+                }
             }
 
+            if indices.contains(where: { report.models[$0].provider == .deepseek }) {
+                if rangeNativeByKey[key] != nil {
+                    for rowIndex in indices {
+                        let row = report.models[rowIndex]
+                        guard row.provider == .deepseek else { continue }
+                        if let native = validNativeCost(row.ocxNativeCostUsd, hasInvalid: row.hasInvalidCost) {
+                            rawActualByRow[rowIndex] = native
+                        }
+                    }
+                } else if !rangeInvalidByKey.contains(key), let dayNative = dayNativeByKey[key] {
+                    let deepseekIndices = indices.filter { report.models[$0].provider == .deepseek && !report.models[$0].hasInvalidCost }
+                    if !deepseekIndices.isEmpty {
+                        let costWeights = deepseekIndices.map { rowIndex -> Double in
+                            let row = report.models[rowIndex]
+                            let supp = supplementByRow[rowIndex]
+                            return supp > 0 ? supp : Double(max(Int64(0), tokenWeight(for: row)))
+                        }
+                        let allocatedActuals = distributeAmount(dayNative, across: deepseekIndices, weights: costWeights)
+                        for (offset, rowIndex) in deepseekIndices.enumerated() {
+                            rawActualByRow[rowIndex] = allocatedActuals[offset]
+                        }
+                    }
+                }
+            }
+        }
+
+        let pricedModels: [UsageModelRow] = report.models.enumerated().map { index, row in
+            let modelSupp = supplementByRow[index]
+            let native = validNativeCost(row.ocxNativeCostUsd, hasInvalid: row.hasInvalidCost)
+            let totalCost: Double? = (native == nil && modelSupp == 0) ? nil : ((native ?? 0) + modelSupp)
+            let actual: Double? = totalCost.flatMap { total in
+                rawActualByRow[index].map { min(total, $0) }
+            }
             return rebuiltModelRow(
                 row,
                 estimatedCostUsd: totalCost,
                 supplementedCostUsd: modelSupp,
                 actualSpendUsd: actual,
-                unpricedTokens: modelUnpriced
+                unpricedTokens: unpricedByRow[index]
             )
         }
 
@@ -801,18 +1019,80 @@ public enum OcxUsageMapper {
         )
     }
 
+    private static func remainingGroupTokens(
+        for rangeRows: [UsageModelRow],
+        minus dayRows: [UsageModelRow]
+    ) -> UInt128 {
+        let rangeTotal128 = rangeRows.reduce(UInt128(0)) {
+            $0 + UInt128(max(Int64(0), hasTokens($1) ? fallbackUnpricedTokens($1) : 0))
+        }
+        let dayTotal128 = dayRows.reduce(UInt128(0)) {
+            $0 + UInt128(max(Int64(0), hasTokens($1) ? fallbackUnpricedTokens($1) : 0))
+        }
+        return rangeTotal128 > dayTotal128 ? (rangeTotal128 - dayTotal128) : 0
+    }
+
+    private static func constrainCounts(
+        _ counts: PricedTokenCounts,
+        byMaxTotal maxTotal128: UInt128
+    ) -> PricedTokenCounts? {
+        guard maxTotal128 > 0 else { return nil }
+        let capSum128 = UInt128(counts.uncachedInput) + UInt128(counts.cacheRead)
+            + UInt128(counts.cacheWrite) + UInt128(counts.output)
+        guard capSum128 > 0 else { return nil }
+        if capSum128 <= maxTotal128 {
+            return counts
+        }
+        let budget = maxTotal128 > UInt128(Int64.max) ? Int64.max : Int64(maxTotal128)
+        let scaled = allocateProportionally(
+            uncached: UInt128(counts.uncachedInput),
+            cacheRead: UInt128(counts.cacheRead),
+            cacheWrite: UInt128(counts.cacheWrite),
+            output: UInt128(counts.output),
+            budget: budget,
+            denominator: capSum128
+        )
+        let scaledSum = UInt128(scaled.uncachedInput) + UInt128(scaled.cacheRead)
+            + UInt128(scaled.cacheWrite) + UInt128(scaled.output)
+        return scaledSum > 0 ? scaled : nil
+    }
+
     private static func uncoveredRangeTokenCounts(
-        for rangeRow: UsageModelRow,
+        for rangeRows: [UsageModelRow],
         minus dayRows: [UsageModelRow]
     ) -> PricedTokenCounts? {
-        guard hasUsableTokenBreakdown(rangeRow), let rangeUncached = resolvedPricedInputTokens(for: rangeRow) else {
-            return nil
+        guard !rangeRows.isEmpty else { return nil }
+        var rangeTotal128: UInt128 = 0
+        var rangeUncached128: UInt128 = 0
+        var rangeRead128: UInt128 = 0
+        var rangeWrite128: UInt128 = 0
+        var rangeOutput128: UInt128 = 0
+        var explicitWeight128: UInt128 = 0
+
+        for rangeRow in rangeRows {
+            guard hasUsableTokenBreakdown(rangeRow), let rangeUncached = resolvedPricedInputTokens(for: rangeRow) else {
+                return nil
+            }
+            rangeTotal128 += UInt128(max(Int64(0), hasTokens(rangeRow) ? fallbackUnpricedTokens(rangeRow) : 0))
+            rangeUncached128 += UInt128(max(Int64(0), rangeUncached))
+            rangeRead128 += UInt128(max(Int64(0), rangeRow.cacheReadInputTokens))
+            rangeWrite128 += UInt128(
+                max(
+                    Int64(0),
+                    SaturatingMath.clampedSub(
+                        max(0, rangeRow.cacheCreationInputTokens),
+                        max(0, rangeRow.excludedCacheCreationTokens)
+                    )
+                )
+            )
+            rangeOutput128 += UInt128(max(Int64(0), rangeRow.outputTokens))
+            explicitWeight128 += UInt128(max(Int64(0), tokenWeight(for: rangeRow)))
         }
+
         if dayRows.contains(where: { hasTokens($0) && resolvedPricedInputTokens(for: $0) == nil }) {
             return nil
         }
 
-        let rangeTotal128 = UInt128(max(Int64(0), hasTokens(rangeRow) ? fallbackUnpricedTokens(rangeRow) : 0))
         let dayTotal128 = dayRows.reduce(UInt128(0)) {
             $0 + UInt128(max(Int64(0), hasTokens($1) ? fallbackUnpricedTokens($1) : 0))
         }
@@ -824,13 +1104,6 @@ public enum OcxUsageMapper {
         guard totalDelta > 0 else {
             return nil
         }
-
-        let rangeRead = max(Int64(0), rangeRow.cacheReadInputTokens)
-        let rangeWrite = SaturatingMath.clampedSub(
-            max(0, rangeRow.cacheCreationInputTokens),
-            max(0, rangeRow.excludedCacheCreationTokens)
-        )
-        let rangeOutput = max(Int64(0), rangeRow.outputTokens)
 
         let counts: PricedTokenCounts
         if dayRows.allSatisfy({ hasUsableTokenBreakdown($0) }) {
@@ -851,10 +1124,10 @@ public enum OcxUsageMapper {
                 $0 + UInt128(max(Int64(0), $1.outputTokens))
             }
 
-            let u128 = UInt128(rangeUncached) > dayUncached ? UInt128(rangeUncached) - dayUncached : 0
-            let r128 = UInt128(rangeRead) > dayRead ? UInt128(rangeRead) - dayRead : 0
-            let w128 = UInt128(rangeWrite) > dayWrite ? UInt128(rangeWrite) - dayWrite : 0
-            let o128 = UInt128(rangeOutput) > dayOutput ? UInt128(rangeOutput) - dayOutput : 0
+            let u128 = rangeUncached128 > dayUncached ? rangeUncached128 - dayUncached : 0
+            let r128 = rangeRead128 > dayRead ? rangeRead128 - dayRead : 0
+            let w128 = rangeWrite128 > dayWrite ? rangeWrite128 - dayWrite : 0
+            let o128 = rangeOutput128 > dayOutput ? rangeOutput128 - dayOutput : 0
 
             let positiveSum128 = u128 + r128 + w128 + o128
             guard positiveSum128 > 0 else {
@@ -878,14 +1151,14 @@ public enum OcxUsageMapper {
                 )
             }
         } else {
-            let componentSum128 = UInt128(rangeUncached) + UInt128(rangeRead) + UInt128(rangeWrite) + UInt128(rangeOutput)
-            let rangeWeight128 = max(UInt128(max(Int64(0), tokenWeight(for: rangeRow))), componentSum128)
+            let componentSum128 = rangeUncached128 + rangeRead128 + rangeWrite128 + rangeOutput128
+            let rangeWeight128 = max(explicitWeight128, componentSum128)
             guard rangeWeight128 > 0 else { return nil }
             counts = allocateProportionally(
-                uncached: UInt128(rangeUncached),
-                cacheRead: UInt128(rangeRead),
-                cacheWrite: UInt128(rangeWrite),
-                output: UInt128(rangeOutput),
+                uncached: rangeUncached128,
+                cacheRead: rangeRead128,
+                cacheWrite: rangeWrite128,
+                output: rangeOutput128,
                 budget: totalDelta,
                 denominator: rangeWeight128
             )
@@ -913,8 +1186,14 @@ public enum OcxUsageMapper {
         var remaining = budget
         let alloc = { (value: UInt128) -> Int64 in
             guard value > 0, remaining > 0 else { return 0 }
-            let scaled = (value * UInt128(budget)) / denominator
-            let capped = scaled > UInt128(remaining) ? remaining : Int64(scaled)
+            let product = value.multipliedFullWidth(by: UInt128(budget))
+            let capped: Int64
+            if product.high >= denominator {
+                capped = remaining
+            } else {
+                let (quotient, _) = denominator.dividingFullWidth(product)
+                capped = quotient > UInt128(remaining) ? remaining : Int64(quotient)
+            }
             remaining -= capped
             return capped
         }

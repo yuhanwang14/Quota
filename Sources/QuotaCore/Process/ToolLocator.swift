@@ -87,8 +87,52 @@ public actor ToolLocator {
     private let extraBinDirectories: [String]
     private let zstdBinDirectories: [String]
     private let shellFallbackRunner: ShellFallbackRunner?
+    private final class ProbeToken: @unchecked Sendable {
+        private let lock = NSLock()
+        private var activeWaiterIDs: Set<UUID> = []
+        private var cancelled = false
+
+        func addWaiter(_ id: UUID) {
+            lock.withLock {
+                _ = activeWaiterIDs.insert(id)
+            }
+        }
+
+        func removeAndShouldCancelTask(_ id: UUID, cancelIfEmpty: Bool) -> Bool {
+            lock.withLock {
+                activeWaiterIDs.remove(id)
+                if cancelIfEmpty && activeWaiterIDs.isEmpty && !cancelled {
+                    cancelled = true
+                    return true
+                }
+                return false
+            }
+        }
+
+        var hasActiveWaiters: Bool {
+            lock.withLock { !activeWaiterIDs.isEmpty }
+        }
+    }
+
+    private struct InFlightShellProbe: Sendable {
+        let effectiveCustom: String?
+        let generation: UInt64
+        let task: Task<String?, Never>
+        let token: ProbeToken
+    }
+
     private var cachedInfos: [ManagedTool: ToolDiscoveryInfo] = [:]
     private var lastManualInputs: [ManagedTool: String?] = [:]
+    private var probeGenerations: [ManagedTool: UInt64] = [:]
+    private var inFlightProbes: [ManagedTool: InFlightShellProbe] = [:]
+
+    private func generation(for tool: ManagedTool) -> UInt64 {
+        probeGenerations[tool, default: 0]
+    }
+
+    private func advanceGeneration(for tool: ManagedTool) {
+        probeGenerations[tool, default: 0] &+= 1
+    }
 
     public init(
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path,
@@ -107,54 +151,131 @@ public actor ToolLocator {
     }
 
     public func resolveWithInfo(_ tool: ManagedTool, customPath: String? = nil) async -> ToolDiscoveryInfo {
-        let effectiveCustom = tool.allowsManualOverride ? customPath : nil
-        if let prevCustom = lastManualInputs[tool], prevCustom != effectiveCustom {
-            cachedInfos[tool] = nil
-        }
-        lastManualInputs[tool] = effectiveCustom
+        for attempt in 0..<16 {
+            let candidateCustom: String? = (attempt == 0) ? customPath : (lastManualInputs[tool] ?? nil)
+            let effectiveCustom = tool.allowsManualOverride ? candidateCustom : nil
+            if attempt == 0 {
+                if let prevCustom = lastManualInputs[tool], prevCustom != effectiveCustom {
+                    cachedInfos[tool] = nil
+                    inFlightProbes[tool] = nil
+                    advanceGeneration(for: tool)
+                }
+                lastManualInputs[tool] = effectiveCustom
+            }
 
-        if tool.allowsManualOverride, let manual = validateExecutable(effectiveCustom, for: tool) {
-            let info = ToolDiscoveryInfo(tool: tool, resolvedPath: manual, method: .manualOverride)
-            cachedInfos[tool] = info
-            return info
-        }
+            if tool.allowsManualOverride, let manual = validateExecutable(effectiveCustom, for: tool) {
+                let info = ToolDiscoveryInfo(tool: tool, resolvedPath: manual, method: .manualOverride)
+                cachedInfos[tool] = info
+                inFlightProbes[tool] = nil
+                advanceGeneration(for: tool)
+                return info
+            }
 
-        if let cached = cachedInfos[tool], let path = cached.resolvedPath, let verified = validateExecutable(path, for: tool) {
-            let refreshed = ToolDiscoveryInfo(tool: tool, resolvedPath: verified, method: cached.method, checkedAt: cached.checkedAt)
-            cachedInfos[tool] = refreshed
-            return refreshed
-        }
-        cachedInfos[tool] = nil
+            if let cached = cachedInfos[tool] {
+                if let path = cached.resolvedPath {
+                    if let verified = validateExecutable(path, for: tool) {
+                        let refreshed = ToolDiscoveryInfo(tool: tool, resolvedPath: verified, method: cached.method, checkedAt: cached.checkedAt)
+                        cachedInfos[tool] = refreshed
+                        return refreshed
+                    }
+                    cachedInfos[tool] = nil
+                    inFlightProbes[tool] = nil
+                    advanceGeneration(for: tool)
+                } else {
+                    if attempt > 0 {
+                        return cached
+                    }
+                    cachedInfos[tool] = nil
+                    inFlightProbes[tool] = nil
+                    advanceGeneration(for: tool)
+                }
+            }
 
-        if let staticFound = staticScanWithMethod(tool) {
-            let info = ToolDiscoveryInfo(tool: tool, resolvedPath: staticFound.path, method: staticFound.method)
-            cachedInfos[tool] = info
-            return info
-        }
+            if let staticFound = staticScanWithMethod(tool) {
+                let info = ToolDiscoveryInfo(tool: tool, resolvedPath: staticFound.path, method: staticFound.method)
+                cachedInfos[tool] = info
+                inFlightProbes[tool] = nil
+                advanceGeneration(for: tool)
+                return info
+            }
 
-        guard tool.allowsShellFallback else {
+            guard tool.allowsShellFallback else {
+                let missing = ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
+                cachedInfos[tool] = missing
+                inFlightProbes[tool] = nil
+                advanceGeneration(for: tool)
+                return missing
+            }
+
+            if Task.isCancelled {
+                return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
+            }
+
+            let waiterID = UUID()
+            let probe: InFlightShellProbe
+            if let existing = inFlightProbes[tool],
+               existing.effectiveCustom == effectiveCustom,
+               existing.generation == generation(for: tool),
+               existing.token.hasActiveWaiters {
+                existing.token.addWaiter(waiterID)
+                probe = existing
+            } else {
+                advanceGeneration(for: tool)
+                let probeGeneration = generation(for: tool)
+                let runner = shellFallbackRunner
+                let home = homeDirectory
+                let task = Task<String?, Never> {
+                    if let runner {
+                        return await runner(tool)
+                    }
+                    return await Self.runZshSentinelFallback(tool: tool, homeDirectory: home)
+                }
+                let token = ProbeToken()
+                token.addWaiter(waiterID)
+                let created = InFlightShellProbe(
+                    effectiveCustom: effectiveCustom,
+                    generation: probeGeneration,
+                    task: task,
+                    token: token
+                )
+                inFlightProbes[tool] = created
+                probe = created
+            }
+
+            let fallbackOutput = await withTaskCancellationHandler {
+                await probe.task.value
+            } onCancel: {
+                if probe.token.removeAndShouldCancelTask(waiterID, cancelIfEmpty: true) {
+                    probe.task.cancel()
+                }
+            }
+            _ = probe.token.removeAndShouldCancelTask(waiterID, cancelIfEmpty: false)
+            if let active = inFlightProbes[tool],
+               active.generation == probe.generation,
+               !active.token.hasActiveWaiters {
+                inFlightProbes[tool] = nil
+            }
+
+            guard !Task.isCancelled else {
+                return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
+            }
+            guard generation(for: tool) == probe.generation else {
+                continue
+            }
+
+            if let parsed = fallbackOutput.flatMap({ Self.parseSentinelLineOutput($0, tool: tool) }),
+               let verified = validateExecutable(parsed, for: tool) {
+                let info = ToolDiscoveryInfo(tool: tool, resolvedPath: verified, method: .zshFallback)
+                cachedInfos[tool] = info
+                return info
+            }
+
             let missing = ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
             cachedInfos[tool] = missing
             return missing
         }
 
-        let fallbackOutput: String?
-        if let shellFallbackRunner {
-            fallbackOutput = await shellFallbackRunner(tool)
-        } else {
-            fallbackOutput = await Self.runZshSentinelFallback(tool: tool, homeDirectory: homeDirectory)
-        }
-
-        if let parsed = fallbackOutput.flatMap({ Self.parseSentinelLineOutput($0, tool: tool) }),
-           let verified = validateExecutable(parsed, for: tool) {
-            let info = ToolDiscoveryInfo(tool: tool, resolvedPath: verified, method: .zshFallback)
-            cachedInfos[tool] = info
-            return info
-        }
-
-        let missing = ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
-        cachedInfos[tool] = missing
-        return missing
+        return cachedInfos[tool] ?? ToolDiscoveryInfo(tool: tool, resolvedPath: nil, method: .notFound)
     }
 
     public func currentInfo(_ tool: ManagedTool) -> ToolDiscoveryInfo? {
@@ -165,12 +286,16 @@ public actor ToolLocator {
         let effectiveCustom = tool.allowsManualOverride ? customPath : nil
         if let prevCustom = lastManualInputs[tool], prevCustom != effectiveCustom {
             cachedInfos[tool] = nil
+            inFlightProbes[tool] = nil
+            advanceGeneration(for: tool)
         }
         lastManualInputs[tool] = effectiveCustom
 
         if tool.allowsManualOverride, let manual = validateExecutable(effectiveCustom, for: tool) {
             let info = ToolDiscoveryInfo(tool: tool, resolvedPath: manual, method: .manualOverride)
             cachedInfos[tool] = info
+            inFlightProbes[tool] = nil
+            advanceGeneration(for: tool)
             return info
         }
 
@@ -183,6 +308,8 @@ public actor ToolLocator {
         if let staticFound = staticScanWithMethod(tool) {
             let info = ToolDiscoveryInfo(tool: tool, resolvedPath: staticFound.path, method: staticFound.method)
             cachedInfos[tool] = info
+            inFlightProbes[tool] = nil
+            advanceGeneration(for: tool)
             return info
         }
 
@@ -191,15 +318,23 @@ public actor ToolLocator {
 
     public func redetect(_ tool: ManagedTool, customPath: String? = nil) async -> ToolDiscoveryInfo {
         cachedInfos[tool] = nil
+        inFlightProbes[tool] = nil
+        advanceGeneration(for: tool)
         return await resolveWithInfo(tool, customPath: customPath)
     }
 
     public func invalidate(_ tool: ManagedTool) {
         cachedInfos[tool] = nil
+        inFlightProbes[tool] = nil
+        advanceGeneration(for: tool)
     }
 
     public func invalidateAll() {
         cachedInfos.removeAll()
+        inFlightProbes.removeAll()
+        for tool in ManagedTool.allCases {
+            advanceGeneration(for: tool)
+        }
     }
 
     func staticScan(_ tool: ManagedTool) -> String? {

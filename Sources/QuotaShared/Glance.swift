@@ -24,6 +24,15 @@ public extension CompanionSnapshot {
         return usage(for: .today)
     }
 
+    func usage(for range: CompanionUsageRange, at date: Date) -> CompanionUsageSummary? {
+        switch range {
+        case .today:
+            currentDay(at: date)
+        case .sevenDays, .thirtyDays, .all:
+            usage(for: range)
+        }
+    }
+
     func desktopProjection() -> Self {
         let reports = usage.filter { $0.range == .today || $0.range == .sevenDays }.map {
             CompanionUsageSummary(

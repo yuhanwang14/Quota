@@ -118,9 +118,9 @@ public struct CodexHistoryReader: Sendable {
         timeZone: TimeZone? = nil
     ) -> Date? {
         let tz = timeZone ?? (TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current)
-        let dayStart = ocxAll?.days.first.flatMap {
+        let dayStart = ocxAll?.days.compactMap {
             TimestampNormalizer.startOfDay(dateString: $0.date, timeZone: tz)
-        }
+        }.min()
         let windowStart = ocxAll?.snapshotWindowStart ?? fallbackWindowStart
         switch (dayStart, windowStart) {
         case (let d?, let w?):

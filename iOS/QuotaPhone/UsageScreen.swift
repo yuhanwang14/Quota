@@ -8,7 +8,7 @@ struct UsageScreen: View {
     @Binding var range: CompanionUsageRange
 
     var body: some View {
-        SnapshotScreen(title: "用量", store: store) { snapshot, _ in
+        SnapshotScreen(title: "用量", store: store) { snapshot, now in
             Picker("范围", selection: $range) {
                 ForEach(CompanionUsageRange.allCases, id: \.self) { range in
                     Text(range.title).tag(range)
@@ -16,7 +16,7 @@ struct UsageScreen: View {
             }
             .pickerStyle(.segmented)
             .sensoryFeedback(.selection, trigger: range)
-            if let summary = snapshot.usage(for: range) {
+            if let summary = snapshot.usage(for: range, at: now) {
                 UsageSummaryCard(
                     summary: summary,
                     range: range,

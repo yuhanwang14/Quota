@@ -508,6 +508,9 @@ public actor RefreshCoordinator {
     private var lastMissingToolProbeAt: [DataSourceKind: Date] = [:]
     private var inFlightTasks: [RefreshSourceKey: Task<Void, Never>] = [:]
     private var inFlightTaskTokens: [RefreshSourceKey: UUID] = [:]
+    private var inFlightSourceGenerations: [RefreshSourceKey: UInt64] = [:]
+    private var sourceToggleGenerations: [DataSourceKind: UInt64] = [:]
+    private var preferencesUpdateEpoch: UInt64 = 0
     private var inFlightDetailGenerations: [RefreshSourceKey: UInt64] = [:]
     private var activeUsageRefreshOwners: [RefreshSourceKey: UUID] = [:]
     private var detailGeneration: UInt64 = 0
@@ -734,6 +737,8 @@ public actor RefreshCoordinator {
     }
 
     public func updatePreferences(_ newPreferences: UserPreferences) async {
+        preferencesUpdateEpoch &+= 1
+        let capturedEpoch = preferencesUpdateEpoch
         let previousDisabled = self.preferences.disabledSources
         self.preferences = newPreferences
         let newlyDisabled = newPreferences.disabledSources.subtracting(previousDisabled)
@@ -743,8 +748,15 @@ public actor RefreshCoordinator {
         snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: newPreferences.agyPollIntervalSeconds)
 
         for source in newlyDisabled {
+            advanceSourceGeneration(for: source)
             cancelAndClearDisabledSource(source)
         }
+        for source in reEnabled {
+            advanceSourceGeneration(for: source)
+        }
+        let expectedReEnabledGenerations = Dictionary(
+            uniqueKeysWithValues: reEnabled.map { ($0, sourceGeneration(for: $0)) }
+        )
         if reEnabled.contains(.ocx) {
             mockOcxBinaryMissing = false
             lastMissingToolProbeAt.removeValue(forKey: .ocx)
@@ -754,27 +766,37 @@ public actor RefreshCoordinator {
             lastMissingToolProbeAt.removeValue(forKey: .agy)
         }
 
-        if let pathSyncTask {
-            await pathSyncTask.value
-        }
-        await commandRunner.updateCustomPaths(
-            ocxPath: newPreferences.customOcxPath,
-            agyPath: newPreferences.customAgyPath
-        )
-        needsRunnerPathSync = false
-
         snapshot.sourceAvailability = computeSynchronousAvailability(
             preferences: newPreferences,
             mockOcxBinaryMissing: mockOcxBinaryMissing,
             mockAgyBinaryMissing: mockAgyBinaryMissing
         )
         snapshot.applyingDisabledSources(newPreferences.disabledSources)
+        if newlyDisabled.contains(.ocx), !newPreferences.disabledSources.contains(.codex) {
+            triggerUnboundedCodexRescanAfterOcxUnavailable(alwaysSchedule: true)
+        }
         broadcast()
         persistSnapshot()
 
-        if !reEnabled.isEmpty {
+        if let pathSyncTask {
+            await pathSyncTask.value
+        }
+        await commandRunner.updateCustomPaths(
+            ocxPath: self.preferences.customOcxPath,
+            agyPath: self.preferences.customAgyPath
+        )
+
+        if preferencesUpdateEpoch == capturedEpoch {
+            needsRunnerPathSync = false
+        }
+
+        let activeReEnabled = reEnabled.filter {
+            !self.preferences.disabledSources.contains($0)
+                && expectedReEnabledGenerations[$0] == sourceGeneration(for: $0)
+        }
+        if !activeReEnabled.isEmpty {
             Task { [weak self] in
-                await self?.refreshReEnabledSources(reEnabled)
+                await self?.refreshReEnabledSources(activeReEnabled, expectedGenerations: expectedReEnabledGenerations)
             }
         }
     }
@@ -1450,6 +1472,7 @@ public actor RefreshCoordinator {
                 pendingDeepProbeRequested = true
             }
             await existing.value
+            guard !preferences.disabledSources.contains(.ocx) else { return }
             if deepProbe || pendingDeepProbeRequested {
                 if pendingDeepProbeRequested && inFlightTasks[.ocxAccounts] == nil {
                     let canRunDeep = snapshot.deepProbeCooldownRemaining(now: nowProvider()) <= 0
@@ -1484,33 +1507,45 @@ public actor RefreshCoordinator {
             snapshot.deepProbeCooldownUntil = nowProvider().addingTimeInterval(Self.deepProbeCooldownSeconds)
             broadcast()
         }
+        let token = UUID()
         ocxInFlightIsDeepProbe = deepProbe
         let task = Task { [weak self] in
             guard let self else { return }
-            await self.performOcxAccountsRefresh(deepProbe: deepProbe)
-            await self.finishInFlightOcxAccounts()
+            await self.performOcxAccountsRefresh(deepProbe: deepProbe, token: token)
+            await self.finishInFlightOcxAccounts(token: token)
         }
         inFlightTasks[.ocxAccounts] = task
+        inFlightTaskTokens[.ocxAccounts] = token
+        inFlightSourceGenerations[.ocxAccounts] = sourceGeneration(for: .ocx)
         return task
     }
 
-    private func finishInFlightOcxAccounts() {
-        inFlightTasks[.ocxAccounts] = nil
-        ocxInFlightIsDeepProbe = false
+    private func finishInFlightOcxAccounts(token: UUID) {
+        if inFlightTaskTokens[.ocxAccounts] == token {
+            inFlightTasks[.ocxAccounts] = nil
+            inFlightTaskTokens[.ocxAccounts] = nil
+            inFlightSourceGenerations[.ocxAccounts] = nil
+            ocxInFlightIsDeepProbe = false
+        }
     }
 
-    private func performOcxAccountsRefresh(deepProbe: Bool) async {
-        guard await probeSourceAvailability(for: .ocx, forRefresh: true) == .installed else {
+    private func performOcxAccountsRefresh(deepProbe: Bool, token: UUID) async {
+        guard isTaskActive(key: .ocxAccounts, token: token) else { return }
+        let availability = await probeSourceAvailability(for: .ocx, forRefresh: true)
+        guard isTaskActive(key: .ocxAccounts, token: token) else { return }
+        guard availability == .installed else {
             broadcast()
             persistSnapshot()
             return
         }
         await syncRunnerPathsIfNeeded()
+        guard isTaskActive(key: .ocxAccounts, token: token) else { return }
         snapshot.ocxAccounts.isRefreshing = true
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
         do {
             let accounts = try await ocxClient.fetchAccounts(refresh: deepProbe)
+            guard isTaskActive(key: .ocxAccounts, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             mockOcxBinaryMissing = false
             snapshot.sourceAvailability.availability[.ocx] = .installed
@@ -1519,7 +1554,10 @@ public actor RefreshCoordinator {
             snapshot.ocxAccounts.lastError = nil
             snapshot.ocxAccounts.lastDurationMs = durationMs
             recordSuccess(for: .ocxAccounts)
+        } catch is CancellationError {
+            guard isTaskOwned(key: .ocxAccounts, token: token) else { return }
         } catch let err as SourceError {
+            guard isTaskActive(key: .ocxAccounts, token: token) else { return }
             if case .binaryNotFound = err {
                 markOcxBinaryNotInstalled()
                 snapshot.ocxAccounts.isRefreshing = false
@@ -1532,11 +1570,13 @@ public actor RefreshCoordinator {
             snapshot.ocxAccounts.lastDurationMs = durationMs
             recordFailure(for: .ocxAccounts, baseDelay: preferences.ocxPollIntervalSeconds * backgroundPollMultiplier)
         } catch {
+            guard isTaskActive(key: .ocxAccounts, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.ocxAccounts.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
             snapshot.ocxAccounts.lastDurationMs = durationMs
             recordFailure(for: .ocxAccounts, baseDelay: preferences.ocxPollIntervalSeconds * backgroundPollMultiplier)
         }
+        guard isTaskOwned(key: .ocxAccounts, token: token) else { return }
         snapshot.ocxAccounts.isRefreshing = false
         broadcast()
         persistSnapshot()
@@ -1544,8 +1584,8 @@ public actor RefreshCoordinator {
 
     public func refreshAgyAccounts() async {
         guard !preferences.disabledSources.contains(.agy) else { return }
-        await awaitOrLaunch(key: .agyAccounts) {
-            await self.performAgyAccountsRefresh()
+        await awaitOrLaunch(key: .agyAccounts) { token in
+            await self.performAgyAccountsRefresh(token: token)
         }
     }
 
@@ -1557,22 +1597,26 @@ public actor RefreshCoordinator {
         let token = UUID()
         let task = Task { [weak self] in
             guard let self else { return }
-            await self.performAgyAccountsRefresh()
+            await self.performAgyAccountsRefresh(token: token)
             await self.clearInFlightTask(for: .agyAccounts, token: token)
         }
         inFlightTasks[.agyAccounts] = task
         inFlightTaskTokens[.agyAccounts] = token
+        inFlightSourceGenerations[.agyAccounts] = sourceGeneration(for: .agy)
         return task
     }
 
-    private func performAgyAccountsRefresh() async {
+    private func performAgyAccountsRefresh(token: UUID) async {
+        guard isTaskActive(key: .agyAccounts, token: token) else { return }
         _ = await probeSourceAvailability(for: .agy, forRefresh: true)
+        guard isTaskActive(key: .agyAccounts, token: token) else { return }
         guard snapshot.sourceAvailability.isQuotaActive(.agy) else {
             broadcast()
             persistSnapshot()
             return
         }
         await syncRunnerPathsIfNeeded()
+        guard isTaskActive(key: .agyAccounts, token: token) else { return }
         let extraAccounts = agyAccountDiscovery.extraAccounts()
         var extraStates: [String: SourceFetchState<[QuotaAccount]>] = [:]
         for account in extraAccounts {
@@ -1601,6 +1645,10 @@ public actor RefreshCoordinator {
                 group.addTask { await Self.fetchAgyQuota(for: target, identity: identity, client: client) }
             }
             while let outcome = await group.next() {
+                guard isTaskActive(key: .agyAccounts, token: token) else {
+                    group.cancelAll()
+                    return
+                }
                 if case .success = outcome.result {
                     anyAccountSucceeded = true
                 } else if case .primary = outcome.target,
@@ -1617,6 +1665,7 @@ public actor RefreshCoordinator {
             }
         }
 
+        guard isTaskActive(key: .agyAccounts, token: token) else { return }
         if anyAccountSucceeded {
             mockAgyBinaryMissing = false
             snapshot.sourceAvailability.agyQuotaToolInstalled = true
@@ -1686,7 +1735,13 @@ public actor RefreshCoordinator {
         expectedDetailGeneration: UInt64? = nil
     ) async {
         guard !preferences.disabledSources.contains(.ocx) else { return }
+        let startSourceGen = sourceGeneration(for: .ocx)
         await syncRunnerPathsIfNeeded()
+        guard !Task.isCancelled,
+              !preferences.disabledSources.contains(.ocx),
+              sourceGeneration(for: .ocx) == startSourceGen else {
+            return
+        }
         if surface != .all, let expectedDetailGeneration, expectedDetailGeneration != detailGeneration {
             return
         }
@@ -1700,6 +1755,7 @@ public actor RefreshCoordinator {
             existing.cancel()
             inFlightTasks.removeValue(forKey: key)
             inFlightTaskTokens.removeValue(forKey: key)
+            inFlightSourceGenerations.removeValue(forKey: key)
             inFlightDetailGenerations.removeValue(forKey: key)
             activeUsageRefreshOwners.removeValue(forKey: key)
         }
@@ -1725,6 +1781,7 @@ public actor RefreshCoordinator {
         }
         inFlightTasks[key] = task
         inFlightTaskTokens[key] = token
+        inFlightSourceGenerations[key] = startSourceGen
         await task.value
     }
 
@@ -1734,17 +1791,23 @@ public actor RefreshCoordinator {
         startDetailGeneration: UInt64,
         ownerToken: UUID
     ) async {
-        if surface != .all && (detailGeneration != startDetailGeneration || Task.isCancelled) {
+        let key = RefreshSourceKey.ocxUsage(range, surface)
+        guard isTaskActive(key: key, token: ownerToken) else { return }
+        if surface != .all && detailGeneration != startDetailGeneration {
             return
         }
-        guard await probeSourceAvailability(for: .ocx, forRefresh: true) == .installed else {
+        let availability = await probeSourceAvailability(for: .ocx, forRefresh: true)
+        guard isTaskActive(key: key, token: ownerToken) else { return }
+        if surface != .all && detailGeneration != startDetailGeneration {
+            return
+        }
+        guard availability == .installed else {
             broadcast()
             if surface == .all {
                 persistSnapshot()
             }
             return
         }
-        let key = RefreshSourceKey.ocxUsage(range, surface)
         activeUsageRefreshOwners[key] = ownerToken
         setUsageRefreshing(range: range, surface: surface, refreshing: true)
         broadcast()
@@ -1752,14 +1815,18 @@ public actor RefreshCoordinator {
         let queryTimeZone = agyTokenReader.effectiveTimeZone
         do {
             let report = try await ocxClient.fetchUsage(range: range, surface: surface, timeZone: queryTimeZone)
-            if surface == .all || (detailGeneration == startDetailGeneration && !Task.isCancelled) {
+            guard isTaskActive(key: key, token: ownerToken) else { return }
+            if surface == .all || detailGeneration == startDetailGeneration {
                 mockOcxBinaryMissing = false
                 snapshot.sourceAvailability.availability[.ocx] = .installed
                 let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
                 setUsageSuccess(range: range, surface: surface, report: report, queryTimeZone: queryTimeZone, durationMs: durationMs)
                 recordSuccess(for: key)
             }
+        } catch is CancellationError {
+            guard isTaskOwned(key: key, token: ownerToken) else { return }
         } catch let err as SourceError {
+            guard isTaskActive(key: key, token: ownerToken) else { return }
             if case .binaryNotFound = err {
                 if activeUsageRefreshOwners[key] == ownerToken {
                     activeUsageRefreshOwners[key] = nil
@@ -1771,13 +1838,14 @@ public actor RefreshCoordinator {
                 }
                 return
             }
-            if surface == .all || (detailGeneration == startDetailGeneration && !Task.isCancelled) {
+            if surface == .all || detailGeneration == startDetailGeneration {
                 let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
                 setUsageFailure(range: range, surface: surface, error: err, durationMs: durationMs)
                 recordFailure(for: key)
             }
         } catch {
-            if surface == .all || (detailGeneration == startDetailGeneration && !Task.isCancelled) {
+            guard isTaskActive(key: key, token: ownerToken) else { return }
+            if surface == .all || detailGeneration == startDetailGeneration {
                 let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
                 setUsageFailure(
                     range: range,
@@ -1788,6 +1856,7 @@ public actor RefreshCoordinator {
                 recordFailure(for: key)
             }
         }
+        guard isTaskOwned(key: key, token: ownerToken) else { return }
         if activeUsageRefreshOwners[key] == ownerToken {
             activeUsageRefreshOwners[key] = nil
             clearUsageRefreshingIfPresent(range: range, surface: surface)
@@ -1840,13 +1909,21 @@ public actor RefreshCoordinator {
     }
 
     private func currentExpectedCodexCutoffDate() -> Date? {
-        computeCodexCutoff(ocxAll: snapshot.ocxUsageAll.value, ocxToday: snapshot.ocxUsageToday.value)
+        guard !preferences.disabledSources.contains(.ocx),
+              snapshot.sourceAvailability.isActive(.ocx) else {
+            return nil
+        }
+        return computeCodexCutoff(ocxAll: snapshot.ocxUsageAll.value, ocxToday: snapshot.ocxUsageToday.value)
             ?? codexRolloutCutoffDate
             ?? snapshot.lastKnownCodexCutoff
     }
 
     private func resolveRolloutCutoffDate() -> Date? {
-        OverviewReport.resolveCodexCutoff(
+        guard !preferences.disabledSources.contains(.ocx),
+              snapshot.sourceAvailability.isActive(.ocx) else {
+            return nil
+        }
+        return OverviewReport.resolveCodexCutoff(
             ocxAll: snapshot.ocxUsageAll.value,
             fallbackWindowStart: snapshot.ocxUsageToday.value?.snapshotWindowStart,
             fallbackCutoff: codexRolloutCutoffDate ?? snapshot.lastKnownCodexCutoff,
@@ -1854,16 +1931,30 @@ public actor RefreshCoordinator {
         )
     }
 
+    private func expectedCodexLegacyCutoffDate() -> Date? {
+        if let expected = currentExpectedCodexCutoffDate() {
+            return expected
+        }
+        if !snapshot.sourceAvailability.isActive(.ocx) || preferences.disabledSources.contains(.ocx) {
+            return Date.distantFuture
+        }
+        return nil
+    }
+
     private func refreshCodexLegacyHistory(force: Bool) async {
+        guard !preferences.disabledSources.contains(.codex) else { return }
         guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
-            broadcast()
+            if !preferences.disabledSources.contains(.codex) {
+                broadcast()
+            }
             return
         }
+        guard !preferences.disabledSources.contains(.codex) else { return }
         let currentStamp = HistoryFileStamp(
             path: codexReader.resolveDatabasePath(),
             modificationDate: codexReader.modificationDate()
         )
-        let cutoff = currentExpectedCodexCutoffDate()
+        let cutoff = expectedCodexLegacyCutoffDate()
 
         if !force {
             let now = nowProvider()
@@ -1879,16 +1970,20 @@ public actor RefreshCoordinator {
             guard cutoffChanged || legacyNeedsReload else { return }
         }
 
-        await awaitOrLaunch(key: .codexHistory) {
-            await self.performCodexLegacyHistoryRefresh(currentStamp: currentStamp)
+        await awaitOrLaunch(key: .codexHistory) { token in
+            await self.performCodexLegacyHistoryRefresh(currentStamp: currentStamp, token: token)
         }
     }
 
     private func refreshCodexRolloutHistory(force: Bool) async {
+        guard !preferences.disabledSources.contains(.codex) else { return }
         guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
-            broadcast()
+            if !preferences.disabledSources.contains(.codex) {
+                broadcast()
+            }
             return
         }
+        guard !preferences.disabledSources.contains(.codex) else { return }
         let currentStamp = HistoryFileStamp(
             path: codexReader.resolveDatabasePath(),
             modificationDate: codexReader.modificationDate()
@@ -1897,12 +1992,14 @@ public actor RefreshCoordinator {
 
         if !force {
             let needsReload = await shouldReloadCodexRollout(cutoffDate: cutoff, currentStamp: currentStamp)
-            if !needsReload {
+            guard !preferences.disabledSources.contains(.codex), !Task.isCancelled else { return }
+            let latestCutoff = resolveRolloutCutoffDate()
+            if !needsReload && latestCutoff == cutoff {
                 if let existing = snapshot.codexTokenHistory.value,
                    existing.events != nil,
-                   existing.cutoffDate != cutoff {
+                   existing.cutoffDate != latestCutoff {
                     snapshot.codexTokenHistory.value = existing.reaggregating(
-                        cutoffDate: cutoff,
+                        cutoffDate: latestCutoff,
                         timeZone: codexRolloutReader.effectiveTimeZone
                     )
                     broadcast()
@@ -1912,8 +2009,8 @@ public actor RefreshCoordinator {
             }
         }
 
-        await awaitOrLaunch(key: .codexTokenHistory) {
-            await self.performCodexRolloutHistoryRefresh(currentStamp: currentStamp)
+        await awaitOrLaunch(key: .codexTokenHistory) { token in
+            await self.performCodexRolloutHistoryRefresh(currentStamp: currentStamp, token: token)
         }
     }
 
@@ -1965,8 +2062,11 @@ public actor RefreshCoordinator {
         }
     }
 
-    private func performCodexLegacyHistoryRefresh(currentStamp: HistoryFileStamp) async {
-        guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
+    private func performCodexLegacyHistoryRefresh(currentStamp: HistoryFileStamp, token: UUID) async {
+        guard isTaskActive(key: .codexHistory, token: token) else { return }
+        let availability = await probeSourceAvailability(for: .codex, forRefresh: true)
+        guard isTaskActive(key: .codexHistory, token: token) else { return }
+        guard availability == .installed else {
             broadcast()
             return
         }
@@ -1974,14 +2074,7 @@ public actor RefreshCoordinator {
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
 
-        let resolvedCutoff: Date?
-        if let expected = currentExpectedCodexCutoffDate() {
-            resolvedCutoff = expected
-        } else if !snapshot.sourceAvailability.isActive(.ocx) {
-            resolvedCutoff = Date.distantFuture
-        } else {
-            resolvedCutoff = nil
-        }
+        let resolvedCutoff = expectedCodexLegacyCutoffDate()
 
         guard let cutoff = resolvedCutoff else {
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
@@ -1997,6 +2090,7 @@ public actor RefreshCoordinator {
 
         do {
             let summary = try codexReader.readSummary(cutoffDate: cutoff)
+            guard isTaskActive(key: .codexHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.codexHistory.value = summary
             snapshot.codexHistory.fetchedAt = nowProvider()
@@ -2004,23 +2098,31 @@ public actor RefreshCoordinator {
             snapshot.codexHistory.lastDurationMs = durationMs
             lastHistoryStamps[.codexHistory] = currentStamp
             recordSuccess(for: .codexHistory)
+        } catch is CancellationError {
+            guard isTaskOwned(key: .codexHistory, token: token) else { return }
         } catch let err as SourceError {
+            guard isTaskActive(key: .codexHistory, token: token) else { return }
             snapshot.codexHistory.lastError = err
             snapshot.codexHistory.lastDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             recordFailure(for: .codexHistory)
         } catch {
+            guard isTaskActive(key: .codexHistory, token: token) else { return }
             snapshot.codexHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
             snapshot.codexHistory.lastDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             recordFailure(for: .codexHistory)
         }
 
+        guard isTaskOwned(key: .codexHistory, token: token) else { return }
         snapshot.codexHistory.isRefreshing = false
         broadcast()
         persistSnapshot()
     }
 
-    private func performCodexRolloutHistoryRefresh(currentStamp: HistoryFileStamp) async {
-        guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
+    private func performCodexRolloutHistoryRefresh(currentStamp: HistoryFileStamp, token: UUID) async {
+        guard isTaskActive(key: .codexTokenHistory, token: token) else { return }
+        let availability = await probeSourceAvailability(for: .codex, forRefresh: true)
+        guard isTaskActive(key: .codexTokenHistory, token: token) else { return }
+        guard availability == .installed else {
             broadcast()
             return
         }
@@ -2029,6 +2131,7 @@ public actor RefreshCoordinator {
         let started = DispatchTime.now().uptimeNanoseconds
 
         let scanCutoff = resolveRolloutCutoffDate()
+        let previousCache = codexRolloutFileCache
         enum RolloutStepOutcome {
             case success(CodexRolloutScanResult)
             case sourceError(SourceError)
@@ -2038,7 +2141,7 @@ public actor RefreshCoordinator {
         do {
             let scanResult = try await codexRolloutReader.scan(
                 cutoffDate: scanCutoff,
-                cachedEntries: codexRolloutFileCache
+                cachedEntries: previousCache
             )
             outcome = .success(scanResult)
         } catch let err as SourceError {
@@ -2050,24 +2153,24 @@ public actor RefreshCoordinator {
         }
 
         let rolloutDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
-        guard !preferences.disabledSources.contains(.codex) else {
-            return
-        }
         switch outcome {
         case .cancelled:
+            guard isTaskOwned(key: .codexTokenHistory, token: token) else { return }
             snapshot.codexTokenHistory.lastDurationMs = rolloutDurationMs
             snapshot.codexTokenHistory.isRefreshing = false
             broadcast()
             return
 
         case .success(let scanResult):
-            codexRolloutFileCache = scanResult.updatedCache
-            codexRolloutTimeZoneIdentifier = codexRolloutReader.effectiveTimeZone.identifier
+            guard isTaskActive(key: .codexTokenHistory, token: token) else { return }
             let latestCutoff = resolveRolloutCutoffDate()
-            snapshot.codexTokenHistory.value = scanResult.summary.reaggregating(
+            let effectiveSummary = scanResult.summary.reaggregating(
                 cutoffDate: latestCutoff,
                 timeZone: codexRolloutReader.effectiveTimeZone
             )
+            codexRolloutFileCache = scanResult.updatedCache
+            codexRolloutTimeZoneIdentifier = codexRolloutReader.effectiveTimeZone.identifier
+            snapshot.codexTokenHistory.value = effectiveSummary
             snapshot.codexTokenHistory.lastDurationMs = rolloutDurationMs
 
             if scanResult.summary.hasPartialFailure {
@@ -2109,39 +2212,47 @@ public actor RefreshCoordinator {
                 recordSuccess(for: .codexTokenHistory)
             }
 
-            if let latestCutoff,
-               let scanUpper = scanResult.summary.scanUpperBound,
+            if let scanUpper = scanResult.summary.scanUpperBound,
                latestCutoff != scanUpper {
                 scheduleCodexRolloutRescan()
             }
 
         case .sourceError(let err):
+            guard isTaskActive(key: .codexTokenHistory, token: token) else { return }
             snapshot.codexTokenHistory.lastError = err
             snapshot.codexTokenHistory.lastDurationMs = rolloutDurationMs
             recordFailure(for: .codexTokenHistory)
         }
 
+        guard isTaskOwned(key: .codexTokenHistory, token: token) else { return }
         snapshot.codexTokenHistory.isRefreshing = false
         broadcast()
         persistSnapshot()
     }
 
     private func refreshClaudeHistory(force: Bool) async {
+        guard !preferences.disabledSources.contains(.claude) else { return }
         guard await probeSourceAvailability(for: .claude, forRefresh: true) == .installed else {
-            broadcast()
+            if !preferences.disabledSources.contains(.claude) {
+                broadcast()
+            }
             return
         }
+        guard !preferences.disabledSources.contains(.claude) else { return }
         let currentStamp = HistoryFileStamp(path: nil, modificationDate: claudeReader.modificationDate())
         guard force || shouldReloadLocalHistory(key: .claudeHistory, state: snapshot.claudeHistory, currentStamp: currentStamp) else {
             return
         }
-        await awaitOrLaunch(key: .claudeHistory) {
-            await self.performClaudeHistoryRefresh(currentStamp: currentStamp)
+        await awaitOrLaunch(key: .claudeHistory) { token in
+            await self.performClaudeHistoryRefresh(currentStamp: currentStamp, token: token)
         }
     }
 
-    private func performClaudeHistoryRefresh(currentStamp: HistoryFileStamp) async {
-        guard await probeSourceAvailability(for: .claude, forRefresh: true) == .installed else {
+    private func performClaudeHistoryRefresh(currentStamp: HistoryFileStamp, token: UUID) async {
+        guard isTaskActive(key: .claudeHistory, token: token) else { return }
+        let availability = await probeSourceAvailability(for: .claude, forRefresh: true)
+        guard isTaskActive(key: .claudeHistory, token: token) else { return }
+        guard availability == .installed else {
             broadcast()
             return
         }
@@ -2150,6 +2261,7 @@ public actor RefreshCoordinator {
         let started = DispatchTime.now().uptimeNanoseconds
         do {
             let summary = try claudeReader.readSummary()
+            guard isTaskActive(key: .claudeHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.claudeHistory.value = summary
             snapshot.claudeHistory.fetchedAt = nowProvider()
@@ -2157,40 +2269,51 @@ public actor RefreshCoordinator {
             snapshot.claudeHistory.lastDurationMs = durationMs
             lastHistoryStamps[.claudeHistory] = currentStamp
             recordSuccess(for: .claudeHistory)
+        } catch is CancellationError {
+            guard isTaskOwned(key: .claudeHistory, token: token) else { return }
         } catch let err as SourceError {
+            guard isTaskActive(key: .claudeHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.claudeHistory.lastError = err
             snapshot.claudeHistory.lastDurationMs = durationMs
             recordFailure(for: .claudeHistory)
         } catch {
+            guard isTaskActive(key: .claudeHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.claudeHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
             snapshot.claudeHistory.lastDurationMs = durationMs
             recordFailure(for: .claudeHistory)
         }
+        guard isTaskOwned(key: .claudeHistory, token: token) else { return }
         snapshot.claudeHistory.isRefreshing = false
         broadcast()
         persistSnapshot()
     }
 
     private func refreshAgyHistory(force: Bool) async {
+        guard !preferences.disabledSources.contains(.agy) else { return }
         guard await probeSourceAvailability(for: .agy, forRefresh: true) == .installed,
               agyHistoryReader.isRootInstalled else {
-            broadcast()
+            if !preferences.disabledSources.contains(.agy) {
+                broadcast()
+            }
             return
         }
+        guard !preferences.disabledSources.contains(.agy) else { return }
         let currentStamp = agyHistoryReader.historyFileStamp()
         guard force || shouldReloadLocalHistory(key: .agyHistory, state: snapshot.agyHistory, currentStamp: currentStamp) else {
             return
         }
-        await awaitOrLaunch(key: .agyHistory) {
-            await self.performAgyHistoryRefresh(currentStamp: currentStamp)
+        await awaitOrLaunch(key: .agyHistory) { token in
+            await self.performAgyHistoryRefresh(currentStamp: currentStamp, token: token)
         }
     }
 
-    private func performAgyHistoryRefresh(currentStamp: HistoryFileStamp) async {
-        guard await probeSourceAvailability(for: .agy, forRefresh: true) == .installed,
-              agyHistoryReader.isRootInstalled else {
+    private func performAgyHistoryRefresh(currentStamp: HistoryFileStamp, token: UUID) async {
+        guard isTaskActive(key: .agyHistory, token: token) else { return }
+        let availability = await probeSourceAvailability(for: .agy, forRefresh: true)
+        guard isTaskActive(key: .agyHistory, token: token) else { return }
+        guard availability == .installed, agyHistoryReader.isRootInstalled else {
             broadcast()
             return
         }
@@ -2199,6 +2322,7 @@ public actor RefreshCoordinator {
         let started = DispatchTime.now().uptimeNanoseconds
         do {
             let summary = try agyHistoryReader.readSummary()
+            guard isTaskActive(key: .agyHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.agyHistory.value = summary
             snapshot.agyHistory.fetchedAt = nowProvider()
@@ -2206,28 +2330,37 @@ public actor RefreshCoordinator {
             snapshot.agyHistory.lastDurationMs = durationMs
             lastHistoryStamps[.agyHistory] = currentStamp
             recordSuccess(for: .agyHistory)
+        } catch is CancellationError {
+            guard isTaskOwned(key: .agyHistory, token: token) else { return }
         } catch let err as SourceError {
+            guard isTaskActive(key: .agyHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.agyHistory.lastError = err
             snapshot.agyHistory.lastDurationMs = durationMs
             recordFailure(for: .agyHistory)
         } catch {
+            guard isTaskActive(key: .agyHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.agyHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
             snapshot.agyHistory.lastDurationMs = durationMs
             recordFailure(for: .agyHistory)
         }
+        guard isTaskOwned(key: .agyHistory, token: token) else { return }
         snapshot.agyHistory.isRefreshing = false
         broadcast()
         persistSnapshot()
     }
 
     public func refreshAgyTokenHistory(force: Bool = false, minIntervalSeconds: TimeInterval = 300) async {
+        guard !preferences.disabledSources.contains(.agy) else { return }
         guard await probeSourceAvailability(for: .agy, forRefresh: true) == .installed,
               agyTokenReader.isRootInstalled else {
-            broadcast()
+            if !preferences.disabledSources.contains(.agy) {
+                broadcast()
+            }
             return
         }
+        guard !preferences.disabledSources.contains(.agy) else { return }
         let now = nowProvider()
         if !force {
             if isBackedOff(key: .agyTokenHistory, now: now) {
@@ -2239,14 +2372,16 @@ public actor RefreshCoordinator {
                 return
             }
         }
-        await awaitOrLaunch(key: .agyTokenHistory) {
-            await self.performAgyTokenHistoryRefresh()
+        await awaitOrLaunch(key: .agyTokenHistory) { token in
+            await self.performAgyTokenHistoryRefresh(token: token)
         }
     }
 
-    private func performAgyTokenHistoryRefresh() async {
-        guard await probeSourceAvailability(for: .agy, forRefresh: true) == .installed,
-              agyTokenReader.isRootInstalled else {
+    private func performAgyTokenHistoryRefresh(token: UUID) async {
+        guard isTaskActive(key: .agyTokenHistory, token: token) else { return }
+        let availability = await probeSourceAvailability(for: .agy, forRefresh: true)
+        guard isTaskActive(key: .agyTokenHistory, token: token) else { return }
+        guard availability == .installed, agyTokenReader.isRootInstalled else {
             broadcast()
             return
         }
@@ -2257,7 +2392,7 @@ public actor RefreshCoordinator {
         let scanTZ = agyTokenReader.effectiveTimeZone.identifier
         do {
             let result = try await agyTokenReader.scan(cachedEntries: cachedSnapshot)
-            guard !Task.isCancelled, !preferences.disabledSources.contains(.agy) else {
+            guard isTaskActive(key: .agyTokenHistory, token: token) else {
                 return
             }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
@@ -2279,14 +2414,14 @@ public actor RefreshCoordinator {
                 recordSuccess(for: .agyTokenHistory)
             }
         } catch is CancellationError {
-            if !preferences.disabledSources.contains(.agy) {
+            if isTaskOwned(key: .agyTokenHistory, token: token) {
                 snapshot.agyTokenHistory.lastDurationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
                 snapshot.agyTokenHistory.isRefreshing = false
                 broadcast()
             }
             return
         } catch let err as SourceError {
-            guard !preferences.disabledSources.contains(.agy) else {
+            guard isTaskActive(key: .agyTokenHistory, token: token) else {
                 return
             }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
@@ -2294,7 +2429,7 @@ public actor RefreshCoordinator {
             snapshot.agyTokenHistory.lastDurationMs = durationMs
             recordFailure(for: .agyTokenHistory)
         } catch {
-            guard !preferences.disabledSources.contains(.agy) else {
+            guard isTaskActive(key: .agyTokenHistory, token: token) else {
                 return
             }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
@@ -2302,27 +2437,35 @@ public actor RefreshCoordinator {
             snapshot.agyTokenHistory.lastDurationMs = durationMs
             recordFailure(for: .agyTokenHistory)
         }
+        guard isTaskOwned(key: .agyTokenHistory, token: token) else { return }
         snapshot.agyTokenHistory.isRefreshing = false
         broadcast()
         persistSnapshot()
     }
 
     private func refreshCursorHistory(force: Bool) async {
+        guard !preferences.disabledSources.contains(.cursor) else { return }
         guard await probeSourceAvailability(for: .cursor, forRefresh: true) == .installed else {
-            broadcast()
+            if !preferences.disabledSources.contains(.cursor) {
+                broadcast()
+            }
             return
         }
+        guard !preferences.disabledSources.contains(.cursor) else { return }
         let currentStamp = HistoryFileStamp(path: nil, modificationDate: cursorReader.modificationDate())
         guard force || shouldReloadLocalHistory(key: .cursorHistory, state: snapshot.cursorHistory, currentStamp: currentStamp) else {
             return
         }
-        await awaitOrLaunch(key: .cursorHistory) {
-            await self.performCursorHistoryRefresh(currentStamp: currentStamp)
+        await awaitOrLaunch(key: .cursorHistory) { token in
+            await self.performCursorHistoryRefresh(currentStamp: currentStamp, token: token)
         }
     }
 
-    private func performCursorHistoryRefresh(currentStamp: HistoryFileStamp) async {
-        guard await probeSourceAvailability(for: .cursor, forRefresh: true) == .installed else {
+    private func performCursorHistoryRefresh(currentStamp: HistoryFileStamp, token: UUID) async {
+        guard isTaskActive(key: .cursorHistory, token: token) else { return }
+        let availability = await probeSourceAvailability(for: .cursor, forRefresh: true)
+        guard isTaskActive(key: .cursorHistory, token: token) else { return }
+        guard availability == .installed else {
             broadcast()
             return
         }
@@ -2331,6 +2474,7 @@ public actor RefreshCoordinator {
         let started = DispatchTime.now().uptimeNanoseconds
         do {
             let summary = try cursorReader.readSummary()
+            guard isTaskActive(key: .cursorHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.cursorHistory.value = summary
             snapshot.cursorHistory.fetchedAt = nowProvider()
@@ -2338,17 +2482,22 @@ public actor RefreshCoordinator {
             snapshot.cursorHistory.lastDurationMs = durationMs
             lastHistoryStamps[.cursorHistory] = currentStamp
             recordSuccess(for: .cursorHistory)
+        } catch is CancellationError {
+            guard isTaskOwned(key: .cursorHistory, token: token) else { return }
         } catch let err as SourceError {
+            guard isTaskActive(key: .cursorHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.cursorHistory.lastError = err
             snapshot.cursorHistory.lastDurationMs = durationMs
             recordFailure(for: .cursorHistory)
         } catch {
+            guard isTaskActive(key: .cursorHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.cursorHistory.lastError = .decodeFailed(summary: TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
             snapshot.cursorHistory.lastDurationMs = durationMs
             recordFailure(for: .cursorHistory)
         }
+        guard isTaskOwned(key: .cursorHistory, token: token) else { return }
         snapshot.cursorHistory.isRefreshing = false
         broadcast()
         persistSnapshot()
@@ -2411,9 +2560,35 @@ public actor RefreshCoordinator {
         let codexUnpriced = codexTokens?.totals.unpricedTokens ?? 0
         let agyUnpriced = agyTokens?.totals.unpricedTokens ?? 0
         let claudeUnpriced = claudeSummary?.unpricedTokens ?? 0
-        let ocxTodayUnpriced = snapshot.ocxUsageToday.value?.summary.unpricedTokens ?? 0
+        let ocxTodayReport = snapshot.ocxUsageToday.value
+        let ocxTodayUnpriced = ocxTodayReport?.summary.unpricedTokens ?? 0
         let ocxAllUnpriced = ocxAllReport?.summary.unpricedTokens ?? 0
-        let effectiveOcxUnpriced = ocxAllReport != nil ? ocxAllUnpriced : ocxTodayUnpriced
+        let now = nowProvider()
+        let codexActiveDates = Set(
+            (codexTokens?.dailyByDate ?? [])
+                .filter {
+                    $0.requests > 0
+                        || $0.nonCachedInputTokens > 0
+                        || $0.outputTokens > 0
+                        || $0.cacheReadTokens > 0
+                        || $0.cacheWriteTokens > 0
+                }
+                .map(\.date)
+        )
+        let ocxTodayOverlapsCodex: Bool = {
+            guard let ocxTodayReport else { return false }
+            if ocxTodayReport.days.isEmpty {
+                let todayString = TimestampNormalizer.dayString(from: now, timeZone: tz)
+                return codexActiveDates.contains(todayString)
+            }
+            return ocxTodayReport.days.contains { codexActiveDates.contains($0.date) }
+        }()
+        let suppressOcxTodayUnpriced = ocxAllReport == nil
+            && effectiveCodexCutoff == nil
+            && ocxTodayOverlapsCodex
+        let effectiveOcxUnpriced = ocxAllReport != nil
+            ? ocxAllUnpriced
+            : (suppressOcxTodayUnpriced ? 0 : ocxTodayUnpriced)
         let totalUnpriced = SaturatingMath.add(
             SaturatingMath.add(codexUnpriced, agyUnpriced),
             SaturatingMath.add(claudeUnpriced, effectiveOcxUnpriced)
@@ -2438,7 +2613,6 @@ public actor RefreshCoordinator {
             )
         )
 
-        let now = nowProvider()
         let overviewOcx = OverviewReport.build(
             ocx: ocxAllReport,
             codex: nil,
@@ -2555,25 +2729,49 @@ public actor RefreshCoordinator {
         pathSyncTask = nil
     }
 
-    private func awaitOrLaunch(key: RefreshSourceKey, work: @escaping @Sendable () async -> Void) async {
+    private func sourceGeneration(for source: DataSourceKind) -> UInt64 {
+        sourceToggleGenerations[source, default: 0]
+    }
+
+    private func advanceSourceGeneration(for source: DataSourceKind) {
+        sourceToggleGenerations[source, default: 0] &+= 1
+    }
+
+    private func awaitOrLaunch(key: RefreshSourceKey, work: @escaping @Sendable (UUID) async -> Void) async {
         if let existing = inFlightTasks[key] {
             await existing.value
             return
         }
         let token = UUID()
+        let generation = sourceGeneration(for: key.sourceKind)
         let task = Task {
-            await work()
+            await work(token)
             self.clearInFlightTask(for: key, token: token)
         }
         inFlightTasks[key] = task
         inFlightTaskTokens[key] = token
+        inFlightSourceGenerations[key] = generation
         await task.value
+    }
+
+    private func isTaskActive(key: RefreshSourceKey, token: UUID) -> Bool {
+        !Task.isCancelled
+            && !preferences.disabledSources.contains(key.sourceKind)
+            && inFlightTaskTokens[key] == token
+            && inFlightSourceGenerations[key] == sourceGeneration(for: key.sourceKind)
+    }
+
+    private func isTaskOwned(key: RefreshSourceKey, token: UUID) -> Bool {
+        !preferences.disabledSources.contains(key.sourceKind)
+            && inFlightTaskTokens[key] == token
+            && inFlightSourceGenerations[key] == sourceGeneration(for: key.sourceKind)
     }
 
     private func clearInFlightTask(for key: RefreshSourceKey, token: UUID) {
         if inFlightTaskTokens[key] == token {
             inFlightTasks[key] = nil
             inFlightTaskTokens[key] = nil
+            inFlightSourceGenerations[key] = nil
             inFlightDetailGenerations[key] = nil
         }
     }
@@ -3253,17 +3451,46 @@ public actor RefreshCoordinator {
     }
 
     private func probeSourceAvailability(for source: DataSourceKind, forRefresh: Bool) async -> DataSourceAvailability {
+        let capturedGeneration = sourceGeneration(for: source)
+        func isProbeStillCurrent() -> Bool {
+            !Task.isCancelled
+                && !preferences.disabledSources.contains(source)
+                && sourceGeneration(for: source) == capturedGeneration
+        }
+        func discardedAvailability() -> DataSourceAvailability {
+            if preferences.disabledSources.contains(source) {
+                return .disabled
+            }
+            return snapshot.sourceAvailability.availability[source] ?? .notInstalled
+        }
+
         if preferences.disabledSources.contains(source) {
-            snapshot.sourceAvailability.availability[source] = .disabled
-            snapshot.resetSourceState(for: source)
+            if !Task.isCancelled && sourceGeneration(for: source) == capturedGeneration {
+                snapshot.sourceAvailability.availability[source] = .disabled
+                snapshot.resetSourceState(for: source)
+            }
             return .disabled
+        }
+        guard !Task.isCancelled else {
+            return discardedAvailability()
         }
 
         switch source {
         case .ocx:
             if usesCLIOcxClient {
                 await syncRunnerPathsIfNeeded()
+                guard isProbeStillCurrent() else {
+                    return discardedAvailability()
+                }
                 let available = await commandRunner.isToolAvailable(.ocx)
+                guard !Task.isCancelled, sourceGeneration(for: .ocx) == capturedGeneration else {
+                    return discardedAvailability()
+                }
+                if preferences.disabledSources.contains(.ocx) {
+                    snapshot.sourceAvailability.availability[.ocx] = .disabled
+                    snapshot.resetSourceState(for: .ocx)
+                    return .disabled
+                }
                 if !available {
                     lastMissingToolProbeAt[.ocx] = nowProvider()
                     markOcxBinaryNotInstalled()
@@ -3288,7 +3515,18 @@ public actor RefreshCoordinator {
             let quotaInstalled: Bool
             if usesCLIAgyClient {
                 await syncRunnerPathsIfNeeded()
+                guard isProbeStillCurrent() else {
+                    return discardedAvailability()
+                }
                 quotaInstalled = await commandRunner.isToolAvailable(.agy)
+                guard !Task.isCancelled, sourceGeneration(for: .agy) == capturedGeneration else {
+                    return discardedAvailability()
+                }
+                if preferences.disabledSources.contains(.agy) {
+                    snapshot.sourceAvailability.availability[.agy] = .disabled
+                    snapshot.resetSourceState(for: .agy)
+                    return .disabled
+                }
                 if !quotaInstalled {
                     lastMissingToolProbeAt[.agy] = nowProvider()
                 } else {
@@ -3375,7 +3613,35 @@ public actor RefreshCoordinator {
         lastMissingToolProbeAt[.ocx] = nowProvider()
         snapshot.sourceAvailability.availability[.ocx] = .notInstalled
         snapshot.resetSourceState(for: .ocx)
+        codexRolloutCutoffDate = nil
         clearOcxBackoffAndStamps()
+        if !preferences.disabledSources.contains(.codex) {
+            triggerUnboundedCodexRescanAfterOcxUnavailable(alwaysSchedule: false)
+        }
+    }
+
+    private func triggerUnboundedCodexRescanAfterOcxUnavailable(alwaysSchedule: Bool) {
+        codexRolloutCutoffDate = nil
+        if let existingRollouts = snapshot.codexTokenHistory.value,
+           existingRollouts.events != nil,
+           existingRollouts.cutoffDate != nil {
+            snapshot.codexTokenHistory.value = existingRollouts.reaggregating(
+                cutoffDate: nil,
+                timeZone: codexRolloutReader.effectiveTimeZone
+            )
+        }
+        let shouldScanRollout = alwaysSchedule
+            || (snapshot.codexTokenHistory.value?.scanUpperBound != nil || snapshot.codexTokenHistory.value?.cutoffDate != nil)
+        let shouldScanLegacy = alwaysSchedule
+            || (snapshot.codexHistory.value != nil && snapshot.codexHistory.value?.cutoffDate != Date.distantFuture)
+        if shouldScanRollout {
+            retryRecords.removeValue(forKey: .codexTokenHistory)
+            scheduleCodexRolloutRescan()
+        }
+        if shouldScanLegacy {
+            retryRecords.removeValue(forKey: .codexHistory)
+            scheduleCodexLegacyRescan()
+        }
     }
 
     private func markAgyQuotaBinaryNotInstalled() {
@@ -3405,6 +3671,7 @@ public actor RefreshCoordinator {
         for key in keysToCancel {
             inFlightTasks.removeValue(forKey: key)?.cancel()
             inFlightTaskTokens.removeValue(forKey: key)
+            inFlightSourceGenerations.removeValue(forKey: key)
             inFlightDetailGenerations.removeValue(forKey: key)
             activeUsageRefreshOwners.removeValue(forKey: key)
             retryRecords.removeValue(forKey: key)
@@ -3436,14 +3703,19 @@ public actor RefreshCoordinator {
         lastMissingToolProbeAt.removeValue(forKey: source)
     }
 
-    private func refreshReEnabledSources(_ sources: Set<DataSourceKind>) async {
+    private func refreshReEnabledSources(
+        _ sources: Set<DataSourceKind>,
+        expectedGenerations: [DataSourceKind: UInt64]
+    ) async {
         await probeAllSourceAvailability()
         await withTaskGroup(of: Void.self) { group in
-            for source in sources where !preferences.disabledSources.contains(source) {
+            for source in sources where !preferences.disabledSources.contains(source)
+                && expectedGenerations[source] == sourceGeneration(for: source) {
                 switch source {
                 case .ocx:
                     group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
                     group.addTask { await self.refreshOcxUsage(range: .today, surface: .all) }
+                    group.addTask { await self.refreshOcxUsage(range: .all, surface: .all) }
                 case .agy:
                     group.addTask { await self.refreshAgyAccounts() }
                     group.addTask { await self.refreshAgyHistory(force: true) }

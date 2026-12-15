@@ -639,7 +639,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         let includeAgy = sourceFilter.includesAgy
         let allowedDates: Set<String> = (range == .all) ? [] : UsageMerger.allowedDayStrings(for: range, now: now, timeZone: timeZone)
 
-        let effectiveOcx: UsageReport? = includeOcx
+        let resolvedOcx: UsageReport? = includeOcx
             ? resolveOcxReport(ocx, range: range, allowedDates: allowedDates, now: now, timeZone: timeZone)
             : nil
         let activeOcxAll: UsageReport? = (ocx?.range == .all) ? ocx : ocxAllReport
@@ -665,6 +665,39 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 timeZone: timeZone
             )
             : CodexAggregate()
+        let needsOverlapDeduplication = includeOcx
+            && includeCodex
+            && resolvedCutoff == nil
+            && resolvedCodex != nil
+        let effectiveOcx: UsageReport?
+        if needsOverlapDeduplication, let ocxCandidate = resolvedOcx {
+            let codexActiveDates = Set(
+                codexAgg.matchingDays
+                    .filter {
+                        $0.requests > 0
+                            || $0.nonCachedInputTokens > 0
+                            || $0.outputTokens > 0
+                            || $0.cacheReadTokens > 0
+                            || $0.cacheWriteTokens > 0
+                    }
+                    .map(\.date)
+            )
+            if ocxCandidate.days.isEmpty {
+                let hasCodexInRange = !codexActiveDates.isEmpty || codexAgg.requests > 0 || codexAgg.totalTokens > 0
+                effectiveOcx = hasCodexInRange ? nil : ocxCandidate
+            } else {
+                let nonOverlappingDays = ocxCandidate.days.filter { !codexActiveDates.contains($0.date) }
+                if nonOverlappingDays.count == ocxCandidate.days.count {
+                    effectiveOcx = ocxCandidate
+                } else if nonOverlappingDays.allSatisfy({ $0.requests <= 0 && $0.totalTokens <= 0 }) {
+                    effectiveOcx = nil
+                } else {
+                    effectiveOcx = UsageMerger.rebuildOcxReport(from: ocxCandidate, matchingDays: nonOverlappingDays)
+                }
+            }
+        } else {
+            effectiveOcx = resolvedOcx
+        }
         let claudeAgg = includeClaude
             ? aggregateClaude(claude, range: range, allowedDates: allowedDates)
             : ClaudeAggregate()
