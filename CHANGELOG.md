@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-15
+
+### Fixed
+
+- **Freshness of the iPhone summary and widgets.** Quota and usage each carry their own update time, and the usage time is the oldest of the sources it combines, so one source that keeps failing is no longer hidden by other sources or the 15-minute heartbeat. The iPhone, widgets and Apple Watch judge staleness by the time of the metric they show, and decide whether usage belongs to today by the day the summary was generated. The medium usage widget now dims and shows its age when stale, like the small and large sizes.
+- **History marked stale while unchanged.** When Codex, Claude Code, Antigravity or Cursor history files have not changed, the check counts as a successful refresh, so these sources are no longer shown as stale after 30 minutes.
+- **Tool detection.** A detection that keeps being superseded no longer reports ocx or agy as not installed, and joining a probe that was just cancelled starts a new one.
+- **ocx cost supplements.** Daily usage without an input and output breakdown now supplements the full missing amount. Derived cost caches are recalculated once after the update.
+
+### Changed
+
+- **Less idle work.** Readings whose only change is the collection time no longer rebuild the iPhone summary, the widget data or the panel.
+- **Faster launch.** The cache is decoded off the main thread and Codex history is aggregated once at launch.
+- **Updater.** The app signature is verified at launch, after a download and before installing, instead of on every scheduled check.
+- **Antigravity accounts.** Plan lookups reuse the account list from the same refresh.
+- **Release workflow.** Releases run the same checks as CI. A release counts as published only when both the DMG and its checksum are fully uploaded. An interrupted release resumes on the same commit without replacing existing files, a draft from another commit or an invalid checksum stops the run, and an older version never becomes the latest release.
+
 ## [1.2.1] - 2026-12-15
 
 ### Fixed
@@ -124,6 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.2.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.2
 [1.2.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.1
 [1.2.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.0
 [1.1.6]: https://github.com/yuhanwang14/Quota/releases/tag/v1.1.6
