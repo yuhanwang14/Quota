@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-16
+
+### Fixed
+
+- **Antigravity quota timeouts.** agy 1.5.32 waits for a profile picture download before it prints usage, which takes about 12 seconds when that download stalls and hit Quota's 12-second limit on every poll. agy quota polls now allow 30 seconds, and forced ocx account refreshes allow 30 seconds instead of 20.
+
 ## [1.3.1] - 2026-12-15
 
 ### Fixed
@@ -162,6 +168,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.3.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.2
 [1.3.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.1
 [1.3.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.0
 [1.2.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.2.2

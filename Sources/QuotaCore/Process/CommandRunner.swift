@@ -71,11 +71,11 @@ public enum WhitelistedInvocation: Sendable {
     public var timeoutSeconds: Int {
         switch self {
         case .ocxAccountList(let refresh):
-            return refresh ? 20 : 8
+            return refresh ? 30 : 8
         case .ocxUsage:
             return 8
         case .agyUsage, .agyAccountUsage:
-            return 12
+            return 30
         case .hdiutilAttach:
             return 30
         case .hdiutilDetach:
