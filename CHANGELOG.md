@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-17
+
+### Fixed
+
+- **Heatmap month labels.** When the one-year window starts late in a month, that partial month no longer hides the label of the next full month. The detail window and the panel's All Time heatmap now show January instead of skipping from December to February.
+- **Codex time zone after travel.** After Quota launches in a new time zone and regroups Codex history by day, the cache records the new time zone, so the next launch does not regroup it again.
+
+### Changed
+
+- **Quota widget freshness.** Quota widgets on Mac and iPhone hide the update time while the data is fresh. When the data is stale they show a clock with the age and dim, like the usage widgets. On a stale small widget the quota alert moves below the rings so the age fits.
+
 ## [1.3.2] - 2026-12-16
 
 ### Fixed
@@ -168,6 +179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.3.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.3
 [1.3.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.2
 [1.3.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.1
 [1.3.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.0
