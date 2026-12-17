@@ -18,7 +18,8 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 
 - Mac uses the menu bar's weighted fractions and selected direction. Keep provider groups, reset times, threshold ticks and hover details in the panel. The wider report uses the same surfaces and numeric hierarchy.
 - iPhone shows three equal instruments. At XXL and above use labelled rows. Keep provider accounts expanded on entry. Use native segmented filters for time ranges and keep sync state adjacent to its action.
-- Apple Watch uses a dark canvas, three aligned readings, today's token count and freshness. Scrolling reveals request and cache metrics. See [ADR 0024](adr/0024-apple-watch-summary.md).
+- In iPhone Usage, show five ranked models per range. Keep the combined metrics visible on the disclosure row, and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range or sample mode changes.
+- Apple Watch uses native vertical pages for Quota, Usage and Models. Each page shows its own freshness. The model preview and token headline are full-width links to details. A quota row opens only if it has both windows. Return to the parent page if a refresh removes the detail. See [ADR 0027](adr/0027-companion-model-ranking.md).
 
 ## Verification
 

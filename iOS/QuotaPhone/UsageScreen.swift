@@ -27,8 +27,11 @@ struct UsageScreen: View {
                         timeZone: TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
                     )
                 )
-                if !summary.models.isEmpty {
-                    ModelUsageSection(models: summary.models)
+                let rank = CompanionModelRanking(models: summary.allModels)
+                if !rank.top.isEmpty || !rank.unclassified.isEmpty {
+                    ModelUsageSection(rank: rank)
+                        .id(range)
+                        .id(store.showsDemoSnapshot)
                 }
             } else {
                 ContentUnavailableView("phone.usage.empty", systemImage: "chart.bar")
@@ -379,57 +382,117 @@ private struct FamilyLegend: View {
 }
 
 private struct ModelUsageSection: View {
-    let models: [CompanionModelRow]
+    let rank: CompanionModelRanking
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let maximum = rank.top.first?.totalTokens ?? 0
+        VStack(alignment: .leading, spacing: QuotaStyle.small) {
             Label("phone.usage.models.title", systemImage: "cpu")
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 4)
-                .padding(.top, 8)
+                .padding(.top, QuotaStyle.small)
             VStack(spacing: 0) {
-                let sorted = models.sorted { $0.totalTokens > $1.totalTokens }
-                ForEach(Array(sorted.enumerated()), id: \.offset) { index, model in
-                    if index > 0 {
-                        Divider()
+                rows(rank.top, maximum: maximum)
+                if !rank.remaining.isEmpty {
+                    Divider()
+                    remainingButton
+                    if expanded {
+                        rows(rank.remaining, maximum: maximum, leadingDivider: true)
                     }
-                    ModelUsageRow(model: model, maximum: sorted.first?.totalTokens ?? 0)
                 }
+                rows(rank.unclassified, leadingDivider: !rank.top.isEmpty)
+                    .foregroundStyle(.secondary)
             }
             .cardSurface(vertical: 4)
         }
     }
+
+    private func rows(_ models: [CompanionModelRow], maximum: Int64? = nil, leadingDivider: Bool = false) -> some View {
+        ForEach(models.indices, id: \.self) { index in
+            let model = models[index]
+            if leadingDivider || index > 0 {
+                Divider()
+            }
+            VStack(spacing: 10) {
+                ModelUsageMetrics(
+                    title: Text(verbatim: model.localizedDisplayName(locale: locale)),
+                    requests: model.requests,
+                    tokens: model.totalTokens,
+                    estimatedCostUsd: model.estimatedCostUsd
+                )
+                if let maximum, maximum > 0 {
+                    QuotaBar(fraction: Double(model.totalTokens) / Double(maximum), tint: model.family.color, height: 4)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.vertical, 14)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var remainingButton: some View {
+        let count = rank.remaining.count
+        let title = expanded
+            ? LocalizedStringResource("phone.usage.models.collapse_remaining", defaultValue: "Collapse \(count) other models")
+            : LocalizedStringResource("phone.usage.models.expand_remaining", defaultValue: "\(count) other models")
+        return Button {
+            withAnimation(reduceMotion ? nil : QuotaStyle.transition) { expanded.toggle() }
+        } label: {
+            HStack(spacing: QuotaStyle.small) {
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(expanded ? 0 : -90))
+                    .accessibilityHidden(true)
+                ModelUsageMetrics(
+                    title: Text(title),
+                    requests: rank.remainingRequests,
+                    tokens: rank.remainingTokens,
+                    estimatedCostUsd: rank.remainingCostUsd
+                )
+            }
+            .padding(.vertical, QuotaStyle.medium)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(expanded ? LocalizedStringKey("phone.accessibility.expanded") : LocalizedStringKey("phone.accessibility.collapsed")))
+        .sensoryFeedback(.selection, trigger: expanded)
+    }
 }
 
-private struct ModelUsageRow: View {
-    let model: CompanionModelRow
-    let maximum: Int64
+private struct ModelUsageMetrics: View {
+    let title: Text
+    let requests: Int
+    let tokens: Int64
+    let estimatedCostUsd: Double?
     @Environment(\.dynamicTypeSize) private var size
-    @Environment(\.locale) private var locale
 
     var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
-        VStack(spacing: 10) {
-            layout {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.localizedDisplayName(locale: locale)).font(.body.weight(.medium))
-                    Text(LocalizedStringResource("phone.usage.model.requests", defaultValue: "\(model.requests) requests"))
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                if !size.isAccessibilitySize { Spacer(minLength: 4) }
-                VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
-                    Text(MetricFormatters.formatTokens(model.totalTokens))
-                        .font(QuotaStyle.number(.body))
-                    Text(UsageText.estimatedCost(model.estimatedCostUsd))
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                }
+        let stacked = size >= .xxLarge
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: QuotaStyle.medium))
+        layout {
+            VStack(alignment: .leading, spacing: 3) {
+                title.font(.body.weight(.medium))
+                Text(LocalizedStringResource("phone.usage.model.requests", defaultValue: "\(requests) requests"))
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if maximum > 0 {
-                QuotaBar(fraction: Double(model.totalTokens) / Double(maximum), tint: model.family.color, height: 4)
+            if !stacked { Spacer(minLength: 4) }
+            VStack(alignment: stacked ? .leading : .trailing, spacing: 3) {
+                Text(MetricFormatters.formatTokens(tokens))
+                    .font(QuotaStyle.number(.body))
+                    .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.tokens", defaultValue: "\(tokens) tokens")))
+                let cost = UsageText.estimatedCost(estimatedCostUsd)
+                Text(cost)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.api_estimate", defaultValue: "API estimate \(cost)")))
             }
+            .layoutPriority(1)
         }
-        .padding(.vertical, 14)
-        .accessibilityElement(children: .combine)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

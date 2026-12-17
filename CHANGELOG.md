@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-17
+
+### Added
+
+- **iPhone model breakdown.** Usage shows the five busiest models by tokens for each time range. Tap the combined row to see the rest. It shows their request count, tokens and estimated cost even when collapsed.
+- **Apple Watch pages.** Swipe or turn the Digital Crown to move between Quota, Usage and Models. Open a reading to compare five-hour and weekly quotas, split input and output tokens, or see today's top five models and the remaining total.
+
+### Changed
+
+- **Mac sync.** The Mac now sends up to 512 model rows per time range to your private iCloud database. Earlier iPhone builds continue to read the first 30 rows. Update the Mac and let it sync once to see the extended list on iPhone.
+
 ## [1.3.3] - 2026-12-17
 
 ### Fixed
@@ -179,6 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.4.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.4.0
 [1.3.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.3
 [1.3.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.2
 [1.3.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.1

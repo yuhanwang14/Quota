@@ -470,20 +470,17 @@ public struct CompanionModelRow: Codable, Sendable, Equatable {
         self.estimatedCostUsd = estimatedCostUsd
     }
 
-    public func localizedDisplayName(locale: Locale = .current) -> String {
-        if isUnclassified == true {
-            return AppLocalization.string("common.unclassified", bundle: .module, locale: locale)
-        }
-        if isUnclassified == false {
-            return displayName
-        }
+    var representsUnclassified: Bool {
+        if let isUnclassified { return isUnclassified }
         let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let zhUnclassified = AppLocalization.string("common.unclassified", bundle: .module, languageCode: "zh-Hans")
-        if trimmed == zhUnclassified
-            || trimmed.caseInsensitiveCompare("Unclassified") == .orderedSame {
-            return AppLocalization.string("common.unclassified", bundle: .module, locale: locale)
-        }
-        return displayName
+        return trimmed == zhUnclassified || trimmed.caseInsensitiveCompare("Unclassified") == .orderedSame
+    }
+
+    public func localizedDisplayName(locale: Locale = .current) -> String {
+        representsUnclassified
+            ? AppLocalization.string("common.unclassified", bundle: .module, locale: locale)
+            : displayName
     }
 }
 
@@ -499,6 +496,12 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
     public let unpricedTokens: Int64
     public let daily: [CompanionDailyPoint]
     public let models: [CompanionModelRow]
+    let additionalModels: [CompanionModelRow]?
+
+    public var allModels: [CompanionModelRow] {
+        guard let additionalModels else { return models }
+        return models + additionalModels
+    }
 
     public init(
         range: CompanionUsageRange,
@@ -523,7 +526,9 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
         self.estimatedCostUsd = estimatedCostUsd
         self.unpricedTokens = unpricedTokens
         self.daily = daily
-        self.models = models
+        let legacyLimit = CompanionSnapshotCodec.legacyModelRows
+        self.models = Array(models.prefix(legacyLimit))
+        additionalModels = models.count > legacyLimit ? Array(models.dropFirst(legacyLimit)) : nil
     }
 }
 

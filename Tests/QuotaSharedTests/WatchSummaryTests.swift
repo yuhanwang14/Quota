@@ -4,16 +4,18 @@ import Testing
 
 @Suite("Paired watch summary")
 struct WatchSummaryTests {
-    @Test("Only the three gauges, totals and freshness travel to the watch")
+    @Test("The watch receives daily metrics and five safe model rows without accounts or history")
     func compactProjection() throws {
         let snapshot = CompanionSnapshot.demo()
         let context = try WatchSummary.context(snapshot: snapshot, isExample: true)
         let payload = try #require(context[WatchSummary.contextKey])
-        #expect(payload.count < 1024)
+        #expect(payload.count < 2048)
         let fields = try #require(JSONSerialization.jsonObject(with: payload) as? [String: Any])
         #expect(Set(fields.keys) == [
             "generatedAt", "quotaUpdatedAt", "usageUpdatedAt", "timeZoneIdentifier",
-            "rings", "todayTokens", "requests", "cacheHitRate", "isExample"
+            "rings", "todayTokens", "requests", "cacheHitRate", "isExample",
+            "inputTokens", "outputTokens", "estimatedCostUsd", "topModels",
+            "remainingModelCount", "remainingModelTokens"
         ])
         let value = try #require(WatchSummary.read(context))
         #expect(value.rings == snapshot.rings)
@@ -22,7 +24,35 @@ struct WatchSummaryTests {
         #expect(value.rings.first { $0.family == .gemini }?.dualLayerRemaining == nil)
         #expect(value.requests == snapshot.usage(for: .today)?.requests)
         #expect(value.todayTokens == snapshot.usage(for: .today)?.totalTokens)
+        let today = try #require(snapshot.usage(for: .today))
+        let models = try #require(fields["topModels"] as? [[String: Any]])
+        #expect(models.count == 5)
+        for row in models {
+            #expect(Set(row.keys) == ["displayName", "family", "totalTokens", "requests"])
+        }
+        #expect(value.remainingModelCount == today.allModels.count - 5)
+        #expect(value.inputTokens == today.inputTokens)
+        #expect(value.outputTokens == today.outputTokens)
+        #expect(value.estimatedCostUsd == today.estimatedCostUsd)
         #expect(value.isExample)
+    }
+
+    @Test("The watch rejects unsafe or oversized model lists from a paired phone")
+    func invalidModels() throws {
+        let context = try WatchSummary.context(snapshot: .demo(), isExample: false)
+        let payload = try #require(context[WatchSummary.contextKey])
+        var fields = try #require(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+        let models = try #require(fields["topModels"] as? [[String: Any]])
+        var row = try #require(models.first)
+        fields["topModels"] = models + [row]
+        let tooMany = try JSONSerialization.data(withJSONObject: fields)
+        #expect(WatchSummary.read([WatchSummary.contextKey: tooMany]) == nil)
+        for name in ["private@example.invalid", String(repeating: "👩🏽‍💻", count: 64), ""] {
+            row["displayName"] = name
+            fields["topModels"] = [row]
+            let invalid = try JSONSerialization.data(withJSONObject: fields)
+            #expect(WatchSummary.read([WatchSummary.contextKey: invalid]) == nil)
+        }
     }
 
     @Test("An account reset overwrites the last context and invalid payloads stay empty")
@@ -73,6 +103,11 @@ struct WatchSummaryTests {
         """
         let decodedLegacy = try JSONDecoder().decode(WatchSummary.self, from: Data(legacyJSON.utf8))
         #expect(decodedLegacy.languageCode == nil)
+        #expect(decodedLegacy.topModels == nil)
+        #expect(decodedLegacy.remainingModelCount == nil)
+        #expect(decodedLegacy.estimatedCostUsd == nil)
+        #expect(decodedLegacy.inputTokens == nil)
+        #expect(decodedLegacy.outputTokens == nil)
 
         let enContext = try WatchSummary.context(snapshot: snapshot, isExample: false, languageCode: "en")
         let readEn = try #require(WatchSummary.read(enContext))

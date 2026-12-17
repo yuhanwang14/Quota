@@ -64,6 +64,8 @@ The Quota iPhone app and its widgets read a summary that the Mac publishes. It c
 
 On the iPhone, open Usage → All for the daily heatmap. Tap a day to see its token total or switch to weekly bars with a four-week average. The 30-day chart includes a seven-day average. Charts show up to 400 days of detail. The all-time total covers the entire history.
 
+Each range shows the five models with the most tokens. The next row adds up requests, tokens and available cost estimates for the remaining models. Tap it to expand or collapse the list. Unclassified usage stays separate. To see more than 30 rows, update Quota for Mac to 1.4.0 or later and let it sync once.
+
 Official releases with the iCloud profile sync to iPhone by default. Each Mac writes one small record to the private CloudKit database of your own iCloud account, and the iPhone reads it from there. Quota has no server of its own. CloudKit encrypts the summary on the Mac with keys from your iCloud Keychain before upload.
 
 Accounts appear under the masked email names the panel shows, such as o***e. Where the panel tells accounts apart by part of an account id or a local account folder name, the iPhone shows the plan or provider with a short code derived from a hash instead. Emails, API keys, local paths and conversation content never leave the Mac, and sources you turned off in settings are left out.
@@ -72,7 +74,13 @@ To stop syncing, open Settings (⌘,) and turn off Automatic Sync under Sync to 
 
 ## Apple Watch
 
-Install Quota on a paired Apple Watch running watchOS 26 or later, then open Quota on the iPhone. The watch shows remaining Claude, GPT and Gemini quotas, today's tokens and the age of the reading. Scroll for requests and cache hit rate. The phone sends a compact summary without account names or history. Watch updates can arrive later than phone updates. See the [design system](docs/design-system.md) and [watch sync](docs/adr/0024-apple-watch-summary.md).
+Install Quota on a paired Apple Watch running watchOS 26 or later, then open Quota on the iPhone. Swipe vertically or turn the Digital Crown to move between three pages.
+
+- **Quota** shows remaining Claude, GPT and Gemini quotas. Tap a row with a chevron to compare its five-hour and weekly windows.
+- **Usage** shows today's tokens, requests, cache hit rate and estimated cost. Tap the token total for input and output counts.
+- **Models** previews today's three busiest models. Tap the list for the top five, their request counts and the remaining token total.
+
+The phone sends a compact summary without account names or history. Watch updates can arrive later than phone updates. See [watch sync](docs/adr/0024-apple-watch-summary.md).
 
 ## Data sources
 

@@ -1,6 +1,6 @@
 # Privacy policy
 
-Effective 12 December 2026. This policy covers Quota for Mac and the Quota iPhone app and widgets.
+Effective 17 December 2026. This policy covers Quota for Mac, iPhone and Apple Watch, including widgets.
 
 ## Summary
 
@@ -18,6 +18,10 @@ Quota has no server and no analytics. The developer receives none of your data.
 - The app reads the summary from your own CloudKit private database and stores a copy in the app's shared container on the iPhone so the widgets can show it.
 - The app collects no data, contains no third-party code, and uses no tracking or advertising identifiers.
 - Deleting the app removes the local copy. The record in iCloud stays until you delete it from the Mac or remove Quota's data in iCloud settings on any of your devices.
+
+## Apple Watch
+
+The iPhone sends its paired watch a summary through WatchConnectivity. It includes quota readings, daily usage, estimated cost, the top five model names and counts, combined totals for other models, update times, the Mac time zone, language and sample mode. It excludes account labels and historical records. The watch may display its last reading until the next update or removal arrives from the phone.
 
 ## Apple services
 

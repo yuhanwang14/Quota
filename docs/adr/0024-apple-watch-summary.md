@@ -12,6 +12,8 @@ A watch needs a quick reading even when the paired iPhone is in a pocket. Syncin
 
 The iPhone projects its displayed snapshot into a versioned WatchConnectivity application context. It contains family gauges with alert levels, today's token and request counts, cache hit rate, the Mac time zone, freshness dates and the example flag. A missing snapshot produces an explicit empty payload. Example readings always carry a separate label. The watch uses the last received context and keeps no separate local database.
 
+[ADR 0027](0027-companion-model-ranking.md) adds optional input and output totals, an estimated cost, up to five model rows and a combined remainder. The watch also receives the phone's display language.
+
 An active session publishes on refresh, account change, example toggle and watch installation. The watch rereads its context on activation, delivery and foregrounding. It uses the Mac's time zone to retire the Today label after midnight. An expired reading keeps its numeric contrast and shows a clock warning.
 
 ## Consequences

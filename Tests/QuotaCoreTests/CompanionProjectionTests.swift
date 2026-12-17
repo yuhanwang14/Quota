@@ -367,6 +367,38 @@ struct CompanionProjectionTests {
         #expect(model.family == .gpt)
     }
 
+    @Test("The Mac publishes model rows past the old cutoff with the same text checks")
+    func projectsExtendedModelList() throws {
+        let count = 65
+        let rows = (0...count).map { index in
+            OverviewBreakdownRow(
+                id: "m-\(index)", key: "m-\(index)", displayName: index == 33 ? "blocked@example.invalid" : "Model \(index)",
+                subtitle: nil, family: .gpt, logoKey: nil, isAmbiguous: false, isUnclassified: false,
+                isFree: false, shareRatio: 0, totalTokens: Int64(count - index),
+                cacheReadTokens: 0, cacheWriteTokens: 0, cacheObservedInputTokens: nil, estimatedCostUsd: 0.1,
+                supplementedCostUsd: 0, actualSpendUsd: nil, unpricedTokens: 0, excludedRequests: 0,
+                requests: 1, measuredRequests: 1, throughputTokensPerSec: nil, sources: []
+            )
+        }
+        let base = OverviewReport.build(ocx: nil, agy: agyHistory(daysAgo: [0]), range: .today, now: now, timeZone: utc)
+        let report = OverviewReport(
+            range: .today, sourceFilter: .all, summary: base.summary, coverageBreakdown: base.coverageBreakdown,
+            days: base.days, models: rows, providers: [], accounts: [], apps: [], hasLowCoverage: false,
+            mayBeTruncated: false, participatingSources: base.participatingSources
+        )
+        let result = CompanionSnapshotProjector.project(
+            snapshot: CoordinatorSnapshot(), preferences: UserPreferences(),
+            usageReports: [.today: report], now: now, timeZone: utc
+        )
+        let payload = try CompanionSnapshotCodec.encode(result)
+        let summary = try #require(CompanionSnapshotCodec.decode(payload).usage(for: .today))
+        #expect(summary.models.count == 30)
+        #expect(summary.allModels.count == count)
+        #expect(summary.allModels.last?.displayName == "Model 65")
+        #expect(try !encodedText(payload).contains("blocked@"))
+        #expect(CompanionModelRanking(models: summary.allModels).remaining.count == count - 5)
+    }
+
     @Test("Disabled and not-installed sources are left out of quota and usage")
     func disabledSourcesAreOmitted() throws {
         var snapshot = quotaSnapshot()

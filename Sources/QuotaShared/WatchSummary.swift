@@ -1,6 +1,48 @@
 import Foundation
 
+public struct WatchModelUsage: Codable, Equatable, Sendable {
+    private static let maximumNameBytes = 256
+    public let displayName: String
+    public let family: CompanionModelFamily
+    public let totalTokens: Int64
+    public let requests: Int
+
+    init(_ row: CompanionModelRow) {
+        displayName = Self.compactName(row.displayName)
+        family = row.family
+        totalTokens = row.totalTokens
+        requests = row.requests
+    }
+
+    private static func compactName(_ name: String) -> String {
+        guard name.utf8.count > maximumNameBytes else { return name }
+        var shortened = ""
+        let suffix = "…"
+        var budget = maximumNameBytes - suffix.utf8.count
+        for character in name {
+            let bytes = character.utf8.count
+            guard bytes <= budget else { break }
+            shortened.append(character)
+            budget -= bytes
+        }
+        return shortened + suffix
+    }
+
+    private static func validName(_ name: String) -> Bool {
+        !name.isEmpty && (try? CompanionSnapshotCodec.checkText(name, field: "model.displayName")) != nil
+    }
+
+    static func canDisplay(_ row: CompanionModelRow) -> Bool {
+        row.totalTokens >= 0 && row.requests >= 0 && validName(row.displayName)
+    }
+
+    var isValid: Bool {
+        displayName.utf8.count <= Self.maximumNameBytes && totalTokens >= 0 && requests >= 0 && Self.validName(displayName)
+    }
+}
+
 public struct WatchSummary: Codable, Equatable, Sendable {
+    private static let maximumPayloadBytes = 8192
     public static let contextKey = "quota.watch.v1"
     public let generatedAt: Date
     public let quotaUpdatedAt: Date?
@@ -10,6 +52,12 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     public let todayTokens: Int64?
     public let requests: Int?
     public let cacheHitRate: Double?
+    public let inputTokens: Int64?
+    public let outputTokens: Int64?
+    public let estimatedCostUsd: Double?
+    public let topModels: [WatchModelUsage]?
+    public let remainingModelCount: Int?
+    public let remainingModelTokens: Int64?
     public let isExample: Bool
     public let languageCode: String?
 
@@ -23,6 +71,13 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         todayTokens = today?.totalTokens
         requests = today?.requests
         cacheHitRate = today?.cacheHitRate
+        inputTokens = today?.inputTokens
+        outputTokens = today?.outputTokens
+        estimatedCostUsd = today?.estimatedCostUsd
+        let ranking = today.map { CompanionModelRanking(models: $0.allModels.filter(WatchModelUsage.canDisplay)) }
+        topModels = ranking?.top.map(WatchModelUsage.init)
+        remainingModelCount = ranking?.remaining.count
+        remainingModelTokens = ranking?.remainingTokens
         self.isExample = isExample
         self.languageCode = languageCode
     }
@@ -33,11 +88,17 @@ public struct WatchSummary: Codable, Equatable, Sendable {
 
     public static func context(snapshot: CompanionSnapshot?, isExample: Bool, languageCode: String? = nil) throws -> [String: Data] {
         let payload = try snapshot.map { try JSONEncoder().encode(Self(snapshot: $0, isExample: isExample, languageCode: languageCode)) }
+        if let payload, payload.count > maximumPayloadBytes {
+            throw CompanionSnapshotError.tooLarge(bytes: payload.count)
+        }
         return [contextKey: payload ?? Data()]
     }
 
     public static func read(_ context: [String: Any]) -> Self? {
-        guard let data = context[contextKey] as? Data, !data.isEmpty, data.count <= 8192 else { return nil }
-        return try? JSONDecoder().decode(Self.self, from: data)
+        guard let data = context[contextKey] as? Data, !data.isEmpty, data.count <= maximumPayloadBytes,
+              let summary = try? JSONDecoder().decode(Self.self, from: data),
+              (summary.topModels?.count ?? 0) <= CompanionModelRanking.visibleCount,
+              summary.topModels?.allSatisfy(\.isValid) != false else { return nil }
+        return summary
     }
 }

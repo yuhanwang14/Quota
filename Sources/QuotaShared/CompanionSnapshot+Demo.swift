@@ -32,6 +32,26 @@ public extension CompanionSnapshot {
             let points = Array(daily.suffix(days))
             let total = points.reduce(Int64(0)) { $0 + $1.totalTokens }
             let cost = points.reduce(0.0) { $0 + ($1.estimatedCostUsd ?? 0) }
+            let claude = points.reduce(Int64(0)) { $0 + $1.claudeTokens }
+            let gpt = points.reduce(Int64(0)) { $0 + $1.gptTokens }
+            let gemini = points.reduce(Int64(0)) { $0 + $1.geminiTokens }
+            func model(_ name: String, _ family: CompanionModelFamily, _ tokens: Int64, _ requests: Int) -> CompanionModelRow {
+                CompanionModelRow(
+                    displayName: name, isUnclassified: false, family: family,
+                    requests: requests * days, totalTokens: tokens, estimatedCostUsd: Double(tokens) / 1_000_000 * 0.45
+                )
+            }
+            var models = [
+                model("Claude Opus 5.5", .claude, claude - claude / 4 - claude / 10, 140),
+                model("GPT-6.3 Astra", .gpt, gpt - gpt / 3 - gpt / 12, gemini > 0 ? 80 : 130),
+                model("Claude Sonnet 4.6", .claude, claude / 4, 55),
+                model("GPT-6.2 Sol", .gpt, gpt / 3, 40),
+                model("Claude Haiku 4.5", .claude, claude / 10, 30),
+                model("GPT-6.2 Astra", .gpt, gpt / 12, 15)
+            ]
+            if gemini > 0 {
+                models.append(model("Gemini 4 Neon", .gemini, gemini, 50))
+            }
             return CompanionUsageSummary(
                 range: range,
                 requests: days * 410,
@@ -43,11 +63,7 @@ public extension CompanionSnapshot {
                 estimatedCostUsd: cost,
                 unpricedTokens: 0,
                 daily: points,
-                models: [
-                    CompanionModelRow(displayName: "Claude Opus 5.5", family: .claude, requests: days * 180, totalTokens: total * 45 / 100, estimatedCostUsd: cost * 0.5),
-                    CompanionModelRow(displayName: "GPT-6.3 Astra", family: .gpt, requests: days * 120, totalTokens: total * 30 / 100, estimatedCostUsd: cost * 0.35),
-                    CompanionModelRow(displayName: "Gemini 4 Neon", family: .gemini, requests: days * 110, totalTokens: total * 25 / 100, estimatedCostUsd: cost * 0.15)
-                ]
+                models: models
             )
         }
 

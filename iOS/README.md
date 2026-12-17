@@ -23,6 +23,7 @@ All three targets link the QuotaShared and [QuotaDesign](../docs/design-system.m
 4. The app saves the `CKDatabaseSubscription` `quota-companion-zone-changes` once per iCloud user. It stores a SHA-256 hash of the CloudKit user record ID and saves the subscription again when the hash changes, when `CKAccountChanged` arrives or after the account signs out. Each silent push runs the same fetch and then calls the completion handler.
 5. The app also fetches on launch, whenever the scene becomes active, and on pull to refresh.
 6. Widgets add an entry every 10 minutes plus one at the moment the snapshot turns stale, and ask for a new timeline after 30 minutes. The app reloads them whenever the cache changes.
+7. Usage ranks `allModels` for the selected period and folds rows after the first five. The phone sends the paired watch today's five leaders and a combined count and token total for the rest. The watch has native Quota, Usage and Models pages. See [ADR 0027](../docs/adr/0027-companion-model-ranking.md).
 
 | Situation | Behaviour |
 | --- | --- |

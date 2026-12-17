@@ -12,7 +12,8 @@ public enum CompanionSnapshotCodec {
     public static let maximumAccounts = 64
     public static let maximumWindowsPerAccount = 6
     public static let maximumDailyPoints = 400
-    public static let maximumModelRows = 30
+    static let legacyModelRows = 30
+    public static let maximumModelRows = 512
     public static let maximumTextLength = 64
 
     private static let forbiddenFragments = ["@", "/Users/", "sk-", "****", "file://"]
@@ -76,13 +77,15 @@ public enum CompanionSnapshotCodec {
             }
         }
         for summary in snapshot.usage {
-            guard summary.daily.count <= maximumDailyPoints, summary.models.count <= maximumModelRows else {
+            guard summary.daily.count <= maximumDailyPoints,
+                  summary.models.count <= legacyModelRows,
+                  (summary.additionalModels?.count ?? 0) <= maximumModelRows - summary.models.count else {
                 throw CompanionSnapshotError.invalidContent(field: "usage")
             }
             for point in summary.daily {
                 try checkText(point.date, field: "daily.date")
             }
-            for model in summary.models {
+            for model in summary.allModels {
                 try checkText(model.displayName, field: "model.displayName")
             }
         }
@@ -102,7 +105,7 @@ public enum CompanionSnapshotCodec {
         }
     }
 
-    private static func checkText(_ text: String, field: String) throws {
+    static func checkText(_ text: String, field: String) throws {
         guard text.count <= maximumTextLength,
               !text.contains(where: \.isNewline),
               !forbiddenFragments.contains(where: { text.contains($0) })
