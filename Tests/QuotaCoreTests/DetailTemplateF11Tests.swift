@@ -258,6 +258,38 @@ struct DetailTemplateF11Tests {
         #expect(recentCharts.heatmap.visibleTotalTokens == 500)
     }
 
+    @Test("Heatmap replaces narrow incomplete leading month with following full month while preserving wide leading month")
+    func heatmapLeadingIncompleteMonthLabelReplacement() throws {
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        let formatter = ISO8601DateFormatter()
+
+        let dec18Now = try #require(formatter.date(from: "2026-12-18T12:00:00Z"))
+        let dec18Days = [
+            OverviewDayPoint(date: "2025-12-18", requests: 1, measuredRequests: 1, totalTokens: 100, estimatedCostUsd: 0.1, tokensByFamily: [.claude: 100]),
+            OverviewDayPoint(date: "2026-12-18", requests: 1, measuredRequests: 1, totalTokens: 200, estimatedCostUsd: 0.2, tokensByFamily: [.claude: 200])
+        ]
+        let dec18Report = makeStubReport(range: .all, sourceFilter: .all, date: "2026-12-18", daysOverride: dec18Days)
+        let dec18Overview = OverviewChartData.build(from: dec18Report, now: dec18Now, timeZone: utc)
+        let dec18Panel = PanelUsageVisualData.build(from: dec18Report, now: dec18Now, timeZone: utc)
+        let expectedDec18Months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        #expect(dec18Overview.heatmap.monthLabels.compactMap(\.month) == expectedDec18Months)
+        #expect(dec18Panel.heatmap.monthLabels.compactMap(\.month) == expectedDec18Months)
+        #expect(dec18Overview.heatmap.monthLabels.first?.columnIndex == 2)
+
+        let dec3Now = try #require(formatter.date(from: "2026-12-03T12:00:00Z"))
+        let dec3Days = [
+            OverviewDayPoint(date: "2025-12-03", requests: 1, measuredRequests: 1, totalTokens: 100, estimatedCostUsd: 0.1, tokensByFamily: [.claude: 100]),
+            OverviewDayPoint(date: "2026-12-03", requests: 1, measuredRequests: 1, totalTokens: 200, estimatedCostUsd: 0.2, tokensByFamily: [.claude: 200])
+        ]
+        let dec3Report = makeStubReport(range: .all, sourceFilter: .all, date: "2026-12-03", daysOverride: dec3Days)
+        let dec3Overview = OverviewChartData.build(from: dec3Report, now: dec3Now, timeZone: utc)
+        let dec3Panel = PanelUsageVisualData.build(from: dec3Report, now: dec3Now, timeZone: utc)
+        let expectedDec3Months = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        #expect(dec3Overview.heatmap.monthLabels.compactMap(\.month) == expectedDec3Months)
+        #expect(dec3Panel.heatmap.monthLabels.compactMap(\.month) == expectedDec3Months)
+        #expect(dec3Overview.heatmap.monthLabels.first?.columnIndex == 0)
+    }
+
     @Test("F13 #10 & #11: Short-span detail heatmap scales cells up to 18pt, and single-source breakdown tables hide empty columns while Overview keeps all")
     func f13DetailHeatmapDynamicSizeAndEmptyBreakdownColumns() {
         let shortSpanCellSize = PanelUsageVisualData.heatmapCellSize(

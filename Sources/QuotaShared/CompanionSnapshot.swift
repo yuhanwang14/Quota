@@ -602,6 +602,19 @@ public extension CompanionSnapshot {
         Self.freshnessText(since: usageFreshnessDate, now: now, locale: locale)
     }
 
+    func quotaWidgetFreshnessText(now: Date, locale: Locale = .current) -> String? {
+        Self.staleWidgetAgeText(since: quotaFreshnessDate, isStale: isQuotaStale(now: now), now: now, locale: locale)
+    }
+
+    func usageWidgetFreshnessText(now: Date, locale: Locale = .current) -> String? {
+        Self.staleWidgetAgeText(since: usageFreshnessDate, isStale: isUsageStale(now: now), now: now, locale: locale)
+    }
+
+    private static func staleWidgetAgeText(since date: Date, isStale: Bool, now: Date, locale: Locale) -> String? {
+        guard isStale else { return nil }
+        return MetricFormatters.formatRelativeAge(since: date, now: now, locale: locale)
+    }
+
     private static func freshnessText(since date: Date, now: Date, locale: Locale) -> String {
         if now.timeIntervalSince(date) < 60 {
             return AppLocalization.string("snapshot.freshness.just_updated", bundle: .module, locale: locale)

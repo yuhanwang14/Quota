@@ -538,85 +538,12 @@ public struct PanelUsageVisualData: Equatable, Sendable {
         let rawFirst = firstPositiveDate ?? firstAnyDate ?? todayStart
         let windowStart = max(twelveMonthsAgo, min(todayStart, rawFirst))
 
-        let gridStart = mondayStartOfWeek(for: windowStart, calendar: calendar)
-        let lastWeekStart = mondayStartOfWeek(for: todayStart, calendar: calendar)
-        let gridEnd = calendar.date(byAdding: .day, value: 6, to: lastWeekStart) ?? todayStart
-
-        var positiveTokens: [Int64] = []
-        var visibleTotalTokens: Int64 = 0
-        var scanCursor = gridStart
-        while scanCursor <= gridEnd {
-            if Task.isCancelled { break }
-            if scanCursor >= windowStart && scanCursor <= todayStart {
-                let ymd = TimestampNormalizer.dayString(from: scanCursor, timeZone: timeZone)
-                if let pt = dayByYMD[ymd], pt.totalTokens > 0 {
-                    positiveTokens.append(pt.totalTokens)
-                    visibleTotalTokens = SaturatingMath.add(visibleTotalTokens, pt.totalTokens)
-                }
-            }
-            guard let next = calendar.date(byAdding: .day, value: 1, to: scanCursor) else { break }
-            scanCursor = next
-        }
-
-        let thresholds = computeQuartileThresholds(positiveTokens)
-
-        var weeks: [OverviewHeatmapWeek] = []
-        var monthLabels: [OverviewHeatmapMonthLabel] = []
-        var lastMonthKey: String?
-
-        var weekCursor = gridStart
-        var colIndex = 0
-        while weekCursor <= gridEnd {
-            if Task.isCancelled { break }
-            var cells: [OverviewHeatmapCell] = []
-            var firstInWindowMonth: (month: Int, key: String)?
-
-            for rowIndex in 0..<7 {
-                let cellDate = calendar.date(byAdding: .day, value: rowIndex, to: weekCursor) ?? weekCursor
-                let inWindow = (cellDate >= windowStart && cellDate <= todayStart)
-                let ymd = TimestampNormalizer.dayString(from: cellDate, timeZone: timeZone)
-                let point = inWindow ? dayByYMD[ymd] : nil
-                let tokens = point?.totalTokens ?? 0
-                let level = inWindow ? intensityLevel(for: tokens, thresholds: thresholds) : 0
-
-                if inWindow {
-                    let comps = calendar.dateComponents([.year, .month, .day], from: cellDate)
-                    if let m = comps.month, let y = comps.year {
-                        let key = "\(y)-\(m)"
-                        if comps.day == 1 || firstInWindowMonth == nil {
-                            firstInWindowMonth = (m, key)
-                        }
-                    }
-                }
-
-                cells.append(OverviewHeatmapCell(
-                    id: "\(colIndex)-\(rowIndex)-\(ymd)",
-                    date: ymd,
-                    inWindow: inWindow,
-                    level: level,
-                    dayPoint: point
-                ))
-            }
-
-            if let info = firstInWindowMonth, info.key != lastMonthKey {
-                lastMonthKey = info.key
-                monthLabels.append(OverviewHeatmapMonthLabel(
-                    id: "\(colIndex)-\(info.key)",
-                    columnIndex: colIndex,
-                    month: info.month
-                ))
-            }
-
-            weeks.append(OverviewHeatmapWeek(id: colIndex, cells: cells))
-            colIndex += 1
-            guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: weekCursor) else { break }
-            weekCursor = nextWeek
-        }
-
-        return OverviewHeatmapModel(
-            weeks: weeks,
-            monthLabels: monthLabels,
-            visibleTotalTokens: visibleTotalTokens
+        return OverviewHeatmapModel.buildGrid(
+            windowStart: windowStart,
+            windowEnd: todayStart,
+            dayByYMD: dayByYMD,
+            calendar: calendar,
+            timeZone: timeZone
         )
     }
 
@@ -634,32 +561,6 @@ public struct PanelUsageVisualData: Equatable, Sendable {
         let sundayBasedWeekday = calendar.component(.weekday, from: dayStart)
         let daysSinceMonday = (sundayBasedWeekday + 5) % 7
         return calendar.date(byAdding: .day, value: -daysSinceMonday, to: dayStart) ?? dayStart
-    }
-
-    private static func computeQuartileThresholds(_ values: [Int64]) -> (t1: Int64, t2: Int64, t3: Int64) {
-        guard !values.isEmpty else { return (1, 1, 1) }
-        let sorted = values.sorted()
-        let count = sorted.count
-        let q1 = sorted[min(count - 1, Int(Double(count - 1) * 0.25))]
-        let q2 = sorted[min(count - 1, Int(Double(count - 1) * 0.50))]
-        let q3 = sorted[min(count - 1, Int(Double(count - 1) * 0.75))]
-        if q1 < q3 {
-            return (q1, q2, q3)
-        }
-        let maxVal = sorted[count - 1]
-        return (
-            max(1, SaturatingMath.clampedInt64(from: Double(maxVal) * 0.25)),
-            max(1, SaturatingMath.clampedInt64(from: Double(maxVal) * 0.50)),
-            max(1, SaturatingMath.clampedInt64(from: Double(maxVal) * 0.75))
-        )
-    }
-
-    private static func intensityLevel(for tokens: Int64, thresholds: (t1: Int64, t2: Int64, t3: Int64)) -> Int {
-        guard tokens > 0 else { return 0 }
-        if tokens <= thresholds.t1 { return 1 }
-        if tokens <= thresholds.t2 { return 2 }
-        if tokens <= thresholds.t3 { return 3 }
-        return 4
     }
 }
 

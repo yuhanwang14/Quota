@@ -386,6 +386,48 @@ public struct OverviewChartData: Equatable, Sendable {
             windowSpan = nil
         }
 
+        return OverviewHeatmapModel.buildGrid(
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            dayByYMD: dayByYMD,
+            calendar: calendar,
+            timeZone: timeZone,
+            isAnchoredToSourceSpan: isAnchoredToSourceSpan,
+            windowSpan: windowSpan
+        )
+    }
+
+    private static func parseLocalYMD(_ ymd: String, timeZone: TimeZone) -> Date? {
+        let parts = ymd.split(separator: "-")
+        guard parts.count == 3,
+              let y = Int(parts[0]),
+              let m = Int(parts[1]),
+              let d = Int(parts[2]) else {
+            return nil
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var comps = DateComponents()
+        comps.year = y
+        comps.month = m
+        comps.day = d
+        comps.hour = 0
+        comps.minute = 0
+        comps.second = 0
+        return calendar.date(from: comps)
+    }
+}
+
+extension OverviewHeatmapModel {
+    static func buildGrid(
+        windowStart: Date,
+        windowEnd: Date,
+        dayByYMD: [String: OverviewDayPoint],
+        calendar: Calendar,
+        timeZone: TimeZone,
+        isAnchoredToSourceSpan: Bool = false,
+        windowSpan: DateSpan? = nil
+    ) -> OverviewHeatmapModel {
         let startWeekdayOffset = mondayWeekdayIndex(for: windowStart, calendar: calendar)
         let gridStart = calendar.date(byAdding: .day, value: -startWeekdayOffset, to: windowStart) ?? windowStart
         let endWeekdayOffset = mondayWeekdayIndex(for: windowEnd, calendar: calendar)
@@ -408,10 +450,18 @@ public struct OverviewChartData: Equatable, Sendable {
         }
         let thresholds = computeQuartileThresholds(inWindowPositiveTokens)
 
+        let startComps = calendar.dateComponents([.year, .month, .day], from: windowStart)
+        let leadingIncompleteKey: String? = if let y = startComps.year, let m = startComps.month, let d = startComps.day, d > 1 {
+            "\(y)-\(m)"
+        } else {
+            nil
+        }
+
         var weeks: [OverviewHeatmapWeek] = []
         var monthLabels: [OverviewHeatmapMonthLabel] = []
         var lastMonthKey: String?
         var lastLabelCol = -10
+        var hasReplaceableLeadingLabel = false
 
         var weekCursor = gridStart
         var colIndex = 0
@@ -449,13 +499,19 @@ public struct OverviewChartData: Equatable, Sendable {
 
             if let info = firstInWindowMonth, info.key != lastMonthKey {
                 lastMonthKey = info.key
+                let label = OverviewHeatmapMonthLabel(
+                    id: "\(colIndex)-\(info.key)",
+                    columnIndex: colIndex,
+                    month: info.month
+                )
                 if colIndex - lastLabelCol >= 3 {
-                    monthLabels.append(OverviewHeatmapMonthLabel(
-                        id: "\(colIndex)-\(info.key)",
-                        columnIndex: colIndex,
-                        month: info.month
-                    ))
+                    monthLabels.append(label)
                     lastLabelCol = colIndex
+                    hasReplaceableLeadingLabel = (monthLabels.count == 1 && info.key == leadingIncompleteKey)
+                } else if hasReplaceableLeadingLabel, !monthLabels.isEmpty {
+                    monthLabels[monthLabels.count - 1] = label
+                    lastLabelCol = colIndex
+                    hasReplaceableLeadingLabel = false
                 }
             }
 
@@ -504,26 +560,6 @@ public struct OverviewChartData: Equatable, Sendable {
         if tokens <= thresholds.t2 { return 2 }
         if tokens <= thresholds.t3 { return 3 }
         return 4
-    }
-
-    private static func parseLocalYMD(_ ymd: String, timeZone: TimeZone) -> Date? {
-        let parts = ymd.split(separator: "-")
-        guard parts.count == 3,
-              let y = Int(parts[0]),
-              let m = Int(parts[1]),
-              let d = Int(parts[2]) else {
-            return nil
-        }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        var comps = DateComponents()
-        comps.year = y
-        comps.month = m
-        comps.day = d
-        comps.hour = 0
-        comps.minute = 0
-        comps.second = 0
-        return calendar.date(from: comps)
     }
 }
 

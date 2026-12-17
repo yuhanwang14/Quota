@@ -959,6 +959,8 @@ public actor RefreshCoordinator {
 
     public func loadCachedSnapshot() {
         guard let cached = cacheStore.load() else { return }
+        let previousCodexSummary = cached.codexTokenHistory.value
+        let previousCodexTimeZoneIdentifier = cached.codexRolloutTimeZoneIdentifier
         Self.populateState(
             from: cached,
             preferences: preferences,
@@ -983,6 +985,12 @@ public actor RefreshCoordinator {
         codexRolloutRescanTask?.cancel()
         codexRolloutRescanTask = nil
         broadcast()
+        if !preferences.disabledSources.contains(.codex),
+           snapshot.codexTokenHistory.value?.events != nil,
+           (codexRolloutTimeZoneIdentifier != previousCodexTimeZoneIdentifier
+               || snapshot.codexTokenHistory.value != previousCodexSummary) {
+            persistSnapshot()
+        }
     }
 
     private static func populateState(
@@ -1033,14 +1041,17 @@ public actor RefreshCoordinator {
         if !disabled.contains(.codex),
            CoordinatorSnapshot.isCodexRolloutCacheCompatible(cached, timeZone: codexTimeZone) {
             codexRolloutFileCache = cached.codexRolloutFileCache
-            codexRolloutTimeZoneIdentifier = cached.codexRolloutTimeZoneIdentifier
             if let summary = snapshot.codexTokenHistory.value,
-               summary.events != nil,
-               summary.cutoffDate != codexRolloutCutoffDate {
-                snapshot.codexTokenHistory.value = summary.reaggregating(
-                    cutoffDate: codexRolloutCutoffDate,
-                    timeZone: codexTimeZone
-                )
+               summary.events != nil {
+                if summary.cutoffDate != codexRolloutCutoffDate {
+                    snapshot.codexTokenHistory.value = summary.reaggregating(
+                        cutoffDate: codexRolloutCutoffDate,
+                        timeZone: codexTimeZone
+                    )
+                }
+                codexRolloutTimeZoneIdentifier = codexTimeZone.identifier
+            } else {
+                codexRolloutTimeZoneIdentifier = cached.codexRolloutTimeZoneIdentifier
             }
         } else {
             codexRolloutFileCache = [:]
@@ -2015,11 +2026,12 @@ public actor RefreshCoordinator {
                 var didUpdate = false
                 if let existing = snapshot.codexTokenHistory.value,
                    existing.events != nil,
-                   existing.cutoffDate != latestCutoff {
+                   (existing.cutoffDate != latestCutoff || codexRolloutTimeZoneIdentifier != codexRolloutReader.effectiveTimeZone.identifier) {
                     snapshot.codexTokenHistory.value = existing.reaggregating(
                         cutoffDate: latestCutoff,
                         timeZone: codexRolloutReader.effectiveTimeZone
                     )
+                    codexRolloutTimeZoneIdentifier = codexRolloutReader.effectiveTimeZone.identifier
                     didUpdate = true
                 }
                 if case .unchangedVerified(let verifiedAt) = rolloutStatus {
@@ -3095,6 +3107,7 @@ public actor RefreshCoordinator {
                     cutoffDate: rolloutCutoff,
                     timeZone: codexRolloutReader.effectiveTimeZone
                 )
+                codexRolloutTimeZoneIdentifier = codexRolloutReader.effectiveTimeZone.identifier
             }
             if needsRescan {
                 scheduleCodexRolloutRescan()
@@ -3726,6 +3739,7 @@ public actor RefreshCoordinator {
                 cutoffDate: nil,
                 timeZone: codexRolloutReader.effectiveTimeZone
             )
+            codexRolloutTimeZoneIdentifier = codexRolloutReader.effectiveTimeZone.identifier
         }
         let shouldScanRollout = alwaysSchedule
             || (snapshot.codexTokenHistory.value?.scanUpperBound != nil || snapshot.codexTokenHistory.value?.cutoffDate != nil)

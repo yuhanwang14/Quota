@@ -8,10 +8,14 @@ struct FamilyDashboard: View {
     let now: Date
 
     var body: some View {
+        let isStale = snapshot.isQuotaStale(now: now)
         VStack(spacing: 8) {
-            HStack {
-                Text("widget.quota.remaining_title").font(.headline)
-                Spacer()
+            HStack(spacing: 4) {
+                Text("widget.quota.remaining_title")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
                 WidgetFreshness(snapshot: snapshot, now: now)
             }
             HStack(spacing: 12) {
@@ -30,6 +34,7 @@ struct FamilyDashboard: View {
                 }
             }
             .frame(maxHeight: 92)
+            .opacity(isStale ? 0.6 : 1)
         }
     }
 }
@@ -262,19 +267,43 @@ private struct SmallUsageView: View {
     }
 }
 
-private struct StaleAgeLabel: View {
-    let since: Date
-    let now: Date
+struct StaleAgeLabel: View {
+    private enum AgeSource {
+        case text(String)
+        case date(since: Date, now: Date)
+    }
+
+    private let source: AgeSource
+    var iconColor: Color? = nil
+    var textColor: Color = .secondary
     @Environment(\.locale) private var locale
 
+    init(age: String, iconColor: Color? = nil, textColor: Color = .secondary) {
+        self.source = .text(age)
+        self.iconColor = iconColor
+        self.textColor = textColor
+    }
+
+    init(since: Date, now: Date, iconColor: Color? = nil, textColor: Color = .secondary) {
+        self.source = .date(since: since, now: now)
+        self.iconColor = iconColor
+        self.textColor = textColor
+    }
+
     var body: some View {
-        let age = MetricFormatters.formatRelativeAge(since: since, now: now, locale: locale)
+        let age = switch source {
+        case .text(let value):
+            value
+        case .date(let since, let now):
+            MetricFormatters.formatRelativeAge(since: since, now: now, locale: locale)
+        }
         HStack(spacing: 3) {
             Image(systemName: "clock.fill")
+                .foregroundStyle(iconColor ?? textColor)
             Text(age)
+                .foregroundStyle(textColor)
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
         .lineLimit(1)
         .minimumScaleFactor(0.75)
         .accessibilityElement(children: .ignore)

@@ -204,6 +204,155 @@ struct CoordinatorReuseAndFreshnessTests {
         #expect(afterUpgrade.codexTokenHistory.value?.totals.estimatedCostUsd == recomputedCost)
     }
 
+    @Test("Cross-timezone launch persists updated Codex rollout timezone and avoids reaggregation on second launch")
+    func crossTimezoneLaunchPersistsCodexTimeZoneAndSkipsSecondReaggregate() async throws {
+        let root = try Self.createCanonicalTempDir("quota-codex-tz-persist")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let london = try #require(TimeZone(identifier: "Europe/London"))
+        let taipei = try #require(TimeZone(identifier: "Asia/Taipei"))
+        let eventDate = try Date("2026-07-23T20:00:00Z", strategy: .iso8601)
+        let now = eventDate.addingTimeInterval(3600)
+
+        let londonSummary = CodexRolloutHistorySummary(
+            cutoffDate: nil,
+            scanUpperBound: nil,
+            totals: CodexRolloutTotals(
+                requests: 1,
+                nonCachedInputTokens: 100,
+                outputTokens: 50,
+                cacheReadTokens: 0,
+                cacheWriteTokens: 0,
+                reasoningTokens: 0,
+                estimatedCostUsd: 123.45
+            ),
+            span: DateSpan(start: "2026-07-23", end: "2026-07-23"),
+            threadCount: 1,
+            mainThreadCount: 1,
+            subagentThreadCount: 0,
+            straddlingThreadCount: 0,
+            resolvedFileCount: 1,
+            models: [],
+            dailyByDate: [
+                CodexRolloutDayPoint(
+                    date: "2026-07-23",
+                    requests: 1,
+                    nonCachedInputTokens: 100,
+                    outputTokens: 50,
+                    cacheReadTokens: 0,
+                    cacheWriteTokens: 0,
+                    reasoningTokens: 0,
+                    estimatedCostUsd: 123.45,
+                    models: []
+                )
+            ],
+            events: [
+                CodexRolloutEvent(
+                    timestamp: eventDate.timeIntervalSince1970,
+                    model: "gpt-5.3-codex",
+                    nonCachedInputTokens: 100,
+                    cachedInputTokens: 0,
+                    cacheWriteTokens: 0,
+                    outputTokens: 50,
+                    reasoningOutputTokens: 0
+                )
+            ]
+        )
+
+        let store = SnapshotCacheStore(fileURL: root.appendingPathComponent("snapshot.json"))
+        let londonCache = AppSnapshotCache(
+            savedAt: now,
+            ocxAccounts: SourceFetchState(),
+            agyAccounts: SourceFetchState(),
+            ocxUsageToday: SourceFetchState(),
+            codexTokenHistory: SourceFetchState(value: londonSummary, fetchedAt: now),
+            codexRolloutReaderVersion: CodexRolloutReader.currentReaderVersion,
+            codexRolloutCutoffDate: nil,
+            codexRolloutTimeZoneIdentifier: london.identifier,
+            codexRolloutPriceCatalogVersion: ModelPriceCatalog.version
+        )
+        try store.save(londonCache)
+
+        func makeTaipeiCoordinator() -> RefreshCoordinator {
+            RefreshCoordinator(
+                preferences: UserPreferences(),
+                ocxClient: StubOfflineOcx(),
+                agyClient: StubOfflineAgy(),
+                codexReader: CodexHistoryReader(homeDirectory: root.path, timeZone: taipei),
+                codexRolloutReader: CodexRolloutReader(homeDirectory: root.path, timeZone: taipei),
+                claudeReader: ClaudeHistoryReader(filePath: root.appendingPathComponent("missing-claude.json").path),
+                agyHistoryReader: AgyHistoryReader(databasePath: root.appendingPathComponent("missing-agy.db").path),
+                agyTokenReader: AgyTokenHistoryReader(directories: [], timeZone: taipei),
+                agyAccountDiscovery: AgyAccountDiscovery(homeDirectory: root.path),
+                cursorReader: CursorHistoryReader(
+                    stateVscdbPath: root.appendingPathComponent("missing-state.vscdb").path,
+                    aiTrackingDbPath: root.appendingPathComponent("missing-tracking.db").path
+                ),
+                cacheStore: store,
+                nowProvider: { now }
+            )
+        }
+
+        let firstLaunch = makeTaipeiCoordinator()
+        await firstLaunch.loadCachedSnapshot()
+        let firstSnapshot = await firstLaunch.currentSnapshot()
+        let reaggregatedSummary = try #require(firstSnapshot.codexTokenHistory.value)
+        #expect(reaggregatedSummary.dailyByDate.map(\.date) == ["2026-07-24"])
+        #expect(reaggregatedSummary.totals.estimatedCostUsd != 123.45)
+
+        let persistedAfterLaunch = try #require(store.load())
+        #expect(persistedAfterLaunch.codexRolloutTimeZoneIdentifier == taipei.identifier)
+        #expect(persistedAfterLaunch.codexTokenHistory.value?.dailyByDate.map(\.date) == ["2026-07-24"])
+
+        await firstLaunch.refreshOcxAccounts(deepProbe: false)
+        let persistedAfterRefresh = try #require(store.load())
+        #expect(persistedAfterRefresh.codexRolloutTimeZoneIdentifier == taipei.identifier)
+
+        let sentinelTotals = CodexRolloutTotals(
+            requests: reaggregatedSummary.totals.requests,
+            nonCachedInputTokens: reaggregatedSummary.totals.nonCachedInputTokens,
+            outputTokens: reaggregatedSummary.totals.outputTokens,
+            cacheReadTokens: reaggregatedSummary.totals.cacheReadTokens,
+            cacheWriteTokens: reaggregatedSummary.totals.cacheWriteTokens,
+            reasoningTokens: reaggregatedSummary.totals.reasoningTokens,
+            estimatedCostUsd: 99.99
+        )
+        let sentinelSummary = CodexRolloutHistorySummary(
+            cutoffDate: reaggregatedSummary.cutoffDate,
+            scanUpperBound: reaggregatedSummary.scanUpperBound,
+            totals: sentinelTotals,
+            span: reaggregatedSummary.span,
+            threadCount: reaggregatedSummary.threadCount,
+            mainThreadCount: reaggregatedSummary.mainThreadCount,
+            subagentThreadCount: reaggregatedSummary.subagentThreadCount,
+            straddlingThreadCount: reaggregatedSummary.straddlingThreadCount,
+            resolvedFileCount: reaggregatedSummary.resolvedFileCount,
+            models: reaggregatedSummary.models,
+            dailyByDate: reaggregatedSummary.dailyByDate,
+            events: reaggregatedSummary.events,
+            threads: reaggregatedSummary.threads
+        )
+        let sentinelCache = AppSnapshotCache(
+            schemaVersion: persistedAfterRefresh.schemaVersion,
+            savedAt: persistedAfterRefresh.savedAt,
+            ocxAccounts: persistedAfterRefresh.ocxAccounts,
+            agyAccounts: persistedAfterRefresh.agyAccounts,
+            ocxUsageToday: persistedAfterRefresh.ocxUsageToday,
+            codexTokenHistory: SourceFetchState(value: sentinelSummary, fetchedAt: now),
+            codexRolloutReaderVersion: persistedAfterRefresh.codexRolloutReaderVersion,
+            codexRolloutCutoffDate: persistedAfterRefresh.codexRolloutCutoffDate,
+            codexRolloutTimeZoneIdentifier: persistedAfterRefresh.codexRolloutTimeZoneIdentifier,
+            codexRolloutPriceCatalogVersion: persistedAfterRefresh.codexRolloutPriceCatalogVersion
+        )
+        try store.save(sentinelCache)
+
+        let secondLaunch = makeTaipeiCoordinator()
+        await secondLaunch.loadCachedSnapshot()
+        let secondSnapshot = await secondLaunch.currentSnapshot()
+        #expect(secondSnapshot.codexTokenHistory.value?.totals.estimatedCostUsd == 99.99)
+        #expect(secondSnapshot.codexTokenHistory.value?.dailyByDate.map(\.date) == ["2026-07-24"])
+    }
+
     @Test("Agy account refresh resolves primary and extra account identities using pre-discovered list")
     func agyAccountRefreshResolvesPlanIdentities() async throws {
         let home = try Self.createCanonicalTempDir("quota-agy-plan-reuse")

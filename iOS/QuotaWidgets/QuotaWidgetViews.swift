@@ -40,11 +40,15 @@ struct SmallQuotaView: View {
     let now: Date
 
     var body: some View {
+        let isStale = snapshot.isQuotaStale(now: now)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Text("widget.quota.title")
                     .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
+                WidgetFreshness(snapshot: snapshot, now: now)
                 if let symbol = snapshot.overallAlertLevel.symbolName {
                     Image(systemName: symbol)
                         .font(.subheadline)
@@ -57,8 +61,8 @@ struct SmallQuotaView: View {
                     CompactFamilyRing(family: family, ring: snapshot.ring(for: family))
                 }
             }
+            .opacity(isStale ? 0.6 : 1)
             Spacer(minLength: 8)
-            WidgetFreshness(snapshot: snapshot, now: now)
         }
     }
 }
@@ -101,18 +105,9 @@ struct WidgetFreshness: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        let isStale = snapshot.isQuotaStale(now: now)
-        HStack(spacing: 3) {
-            if isStale {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-            }
-            Text(snapshot.quotaFreshnessText(now: now, locale: locale))
-                .foregroundStyle(isStale ? .primary : .secondary)
+        if let age = snapshot.quotaWidgetFreshnessText(now: now, locale: locale) {
+            StaleAgeLabel(age: age, iconColor: .orange, textColor: .primary)
         }
-        .font(.caption2)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
     }
 }
 
@@ -122,6 +117,7 @@ struct MediumQuotaView: View {
 
     var body: some View {
         let windows = snapshot.lowestWindows(limit: 2)
+        let isStale = snapshot.isQuotaStale(now: now)
         HStack(spacing: 16) {
             SmallQuotaView(snapshot: snapshot, now: now)
             VStack(alignment: .leading, spacing: 12) {
@@ -135,6 +131,7 @@ struct MediumQuotaView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(isStale ? 0.6 : 1)
         }
     }
 }

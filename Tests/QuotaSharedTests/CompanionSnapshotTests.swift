@@ -209,6 +209,60 @@ struct CompanionSnapshotTests {
         #expect(!legacySnapshot.isUsageStale(now: now.addingTimeInterval(-120)))
     }
 
+    @Test("Widget freshness text is nil when fresh and returns relative age when stale")
+    func widgetFreshnessTextMatchesStaleness() {
+        let now = Date(timeIntervalSince1970: 1_797_076_800)
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+
+        let fresh = CompanionSnapshot(
+            generatedAt: now.addingTimeInterval(-3 * 60),
+            timeZoneIdentifier: "UTC",
+            quotaUpdatedAt: now.addingTimeInterval(-3 * 60),
+            usageUpdatedAt: now.addingTimeInterval(-29 * 60),
+            rings: [],
+            overallAlertLevel: .none,
+            groups: [],
+            usage: []
+        )
+        #expect(!fresh.isQuotaStale(now: now))
+        #expect(!fresh.isUsageStale(now: now))
+        #expect(fresh.quotaWidgetFreshnessText(now: now, locale: en) == nil)
+        #expect(fresh.quotaWidgetFreshnessText(now: now, locale: zh) == nil)
+        #expect(fresh.usageWidgetFreshnessText(now: now, locale: en) == nil)
+        #expect(fresh.usageWidgetFreshnessText(now: now, locale: zh) == nil)
+
+        let stale = CompanionSnapshot(
+            generatedAt: now,
+            timeZoneIdentifier: "UTC",
+            quotaUpdatedAt: now.addingTimeInterval(-35 * 60),
+            usageUpdatedAt: now.addingTimeInterval(-45 * 60),
+            rings: [],
+            overallAlertLevel: .none,
+            groups: [],
+            usage: []
+        )
+        #expect(stale.isQuotaStale(now: now))
+        #expect(stale.isUsageStale(now: now))
+        #expect(stale.quotaWidgetFreshnessText(now: now, locale: en) == "35m ago")
+        #expect(stale.quotaWidgetFreshnessText(now: now, locale: zh) == "35 分钟前")
+        #expect(stale.usageWidgetFreshnessText(now: now, locale: en) == "45m ago")
+        #expect(stale.usageWidgetFreshnessText(now: now, locale: zh) == "45 分钟前")
+
+        let boundary = CompanionSnapshot(
+            generatedAt: now,
+            timeZoneIdentifier: "UTC",
+            quotaUpdatedAt: now.addingTimeInterval(-CompanionSnapshot.staleAge),
+            usageUpdatedAt: now.addingTimeInterval(-CompanionSnapshot.staleAge + 1),
+            rings: [],
+            overallAlertLevel: .none,
+            groups: [],
+            usage: []
+        )
+        #expect(boundary.quotaWidgetFreshnessText(now: now, locale: en) == "30m ago")
+        #expect(boundary.usageWidgetFreshnessText(now: now, locale: en) == nil)
+    }
+
     @Test("Window kind, slotKind and poolKind decode backward-compatibly, round-trip, and localize legacy Chinese tags")
     func windowAndAccountKindLocalizationAndCompatibility() throws {
         let legacyJSON = """
