@@ -1184,7 +1184,7 @@ private struct PanelUsageHeatmapView: View {
         let pitch = cellSize + Self.spacing
         let gridWidth = CGFloat(weekCount) * cellSize + CGFloat(max(0, weekCount - 1)) * Self.spacing
         let cornerRadius: CGFloat = cellSize <= 5.0 ? 1.0 : (cellSize <= 7.0 ? 1.5 : 2.0)
-        let visibleLabels = filteredMonthLabels(pitch: pitch, gridWidth: gridWidth)
+        let visibleLabels = model.positionedMonthLabels(pitch: pitch, gridWidth: gridWidth)
 
         VStack(alignment: .leading, spacing: 6) {
             heatmapGridContent(
@@ -1239,14 +1239,14 @@ private struct PanelUsageHeatmapView: View {
         pitch: CGFloat,
         gridWidth: CGFloat,
         cornerRadius: CGFloat,
-        visibleLabels: [(label: OverviewHeatmapMonthLabel, offsetX: CGFloat)]
+        visibleLabels: [OverviewPositionedMonthLabel]
     ) -> some View {
         let gridBody = VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .leading) {
                 Color.clear
                     .frame(width: gridWidth, height: 12)
 
-                ForEach(visibleLabels, id: \.label.id) { entry in
+                ForEach(visibleLabels) { entry in
                     Text(verbatim: entry.label.title(locale: locale))
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
@@ -1305,22 +1305,6 @@ private struct PanelUsageHeatmapView: View {
         } else {
             gridBody
         }
-    }
-
-    private func filteredMonthLabels(pitch: CGFloat, gridWidth: CGFloat) -> [(label: OverviewHeatmapMonthLabel, offsetX: CGFloat)] {
-        var result: [(label: OverviewHeatmapMonthLabel, offsetX: CGFloat)] = []
-        var lastOffsetX: CGFloat = -1000
-        let minLabelGap: CGFloat = 24
-        let maxOffsetX = max(0, gridWidth - 22)
-
-        for item in model.monthLabels {
-            let rawX = min(CGFloat(item.columnIndex) * pitch, maxOffsetX)
-            if rawX - lastOffsetX >= minLabelGap {
-                result.append((item, rawX))
-                lastOffsetX = rawX
-            }
-        }
-        return result
     }
 
     private var hoveredTooltipText: String {

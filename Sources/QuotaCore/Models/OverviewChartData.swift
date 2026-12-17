@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import QuotaShared
 
@@ -145,25 +146,68 @@ public struct OverviewHeatmapMonthLabel: Identifiable, Equatable, Sendable {
     }
 }
 
+public struct OverviewPositionedMonthLabel: Identifiable, Equatable, Sendable {
+    public let label: OverviewHeatmapMonthLabel
+    public let offsetX: CGFloat
+
+    public var id: String { label.id }
+
+    public init(label: OverviewHeatmapMonthLabel, offsetX: CGFloat) {
+        self.label = label
+        self.offsetX = offsetX
+    }
+}
+
 public struct OverviewHeatmapModel: Equatable, Sendable {
     public let weeks: [OverviewHeatmapWeek]
     public let monthLabels: [OverviewHeatmapMonthLabel]
     public let visibleTotalTokens: Int64
     public let isAnchoredToSourceSpan: Bool
     public let windowSpan: DateSpan?
+    public let hasIncompleteLeadingMonthLabel: Bool
 
     public init(
         weeks: [OverviewHeatmapWeek],
         monthLabels: [OverviewHeatmapMonthLabel],
         visibleTotalTokens: Int64,
         isAnchoredToSourceSpan: Bool = false,
-        windowSpan: DateSpan? = nil
+        windowSpan: DateSpan? = nil,
+        hasIncompleteLeadingMonthLabel: Bool = false
     ) {
         self.weeks = weeks
         self.monthLabels = monthLabels
         self.visibleTotalTokens = visibleTotalTokens
         self.isAnchoredToSourceSpan = isAnchoredToSourceSpan
         self.windowSpan = windowSpan
+        self.hasIncompleteLeadingMonthLabel = hasIncompleteLeadingMonthLabel
+    }
+
+    public func positionedMonthLabels(
+        pitch: CGFloat,
+        gridWidth: CGFloat,
+        minLabelGap: CGFloat = 24,
+        trailingReserve: CGFloat = 22
+    ) -> [OverviewPositionedMonthLabel] {
+        var result: [OverviewPositionedMonthLabel] = []
+        var lastOffsetX: CGFloat = -1000
+        let maxOffsetX = max(0, gridWidth - trailingReserve)
+        var canReplaceLeading = hasIncompleteLeadingMonthLabel
+
+        for item in monthLabels {
+            let rawX = min(CGFloat(item.columnIndex) * pitch, maxOffsetX)
+            if rawX - lastOffsetX >= minLabelGap {
+                result.append(OverviewPositionedMonthLabel(label: item, offsetX: rawX))
+                lastOffsetX = rawX
+            } else if canReplaceLeading, result.count == 1 {
+                result[0] = OverviewPositionedMonthLabel(label: item, offsetX: rawX)
+                lastOffsetX = rawX
+                canReplaceLeading = false
+            }
+            if result.count > 1 {
+                canReplaceLeading = false
+            }
+        }
+        return result
     }
 }
 
@@ -462,6 +506,7 @@ extension OverviewHeatmapModel {
         var lastMonthKey: String?
         var lastLabelCol = -10
         var hasReplaceableLeadingLabel = false
+        var leadingIncompleteLabelID: String?
 
         var weekCursor = gridStart
         var colIndex = 0
@@ -508,10 +553,14 @@ extension OverviewHeatmapModel {
                     monthLabels.append(label)
                     lastLabelCol = colIndex
                     hasReplaceableLeadingLabel = (monthLabels.count == 1 && info.key == leadingIncompleteKey)
+                    if hasReplaceableLeadingLabel {
+                        leadingIncompleteLabelID = label.id
+                    }
                 } else if hasReplaceableLeadingLabel, !monthLabels.isEmpty {
                     monthLabels[monthLabels.count - 1] = label
                     lastLabelCol = colIndex
                     hasReplaceableLeadingLabel = false
+                    leadingIncompleteLabelID = nil
                 }
             }
 
@@ -526,7 +575,8 @@ extension OverviewHeatmapModel {
             monthLabels: monthLabels,
             visibleTotalTokens: visibleTotalTokens,
             isAnchoredToSourceSpan: isAnchoredToSourceSpan,
-            windowSpan: windowSpan
+            windowSpan: windowSpan,
+            hasIncompleteLeadingMonthLabel: leadingIncompleteLabelID != nil && monthLabels.first?.id == leadingIncompleteLabelID
         )
     }
 

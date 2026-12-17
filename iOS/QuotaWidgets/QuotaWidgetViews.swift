@@ -49,10 +49,8 @@ struct SmallQuotaView: View {
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 WidgetFreshness(snapshot: snapshot, now: now)
-                if let symbol = snapshot.overallAlertLevel.symbolName {
-                    Image(systemName: symbol)
-                        .font(.subheadline)
-                        .foregroundStyle(snapshot.overallAlertLevel.color ?? .primary)
+                if !isStale {
+                    alertIcon(font: .subheadline)
                 }
             }
             Spacer(minLength: 8)
@@ -63,6 +61,20 @@ struct SmallQuotaView: View {
             }
             .opacity(isStale ? 0.6 : 1)
             Spacer(minLength: 8)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if isStale {
+                alertIcon(font: .caption)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func alertIcon(font: Font) -> some View {
+        if let symbol = snapshot.overallAlertLevel.symbolName {
+            Image(systemName: symbol)
+                .font(font)
+                .foregroundStyle(snapshot.overallAlertLevel.color ?? .primary)
         }
     }
 }

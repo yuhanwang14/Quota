@@ -290,6 +290,39 @@ struct DetailTemplateF11Tests {
         #expect(dec3Overview.heatmap.monthLabels.first?.columnIndex == 0)
     }
 
+    @Test("Panel heatmap pixel spacing filter drops colliding incomplete leading month for 12-03, 12-10, and 12-18 at 308pt")
+    func panelHeatmapPixelSpacingFilterAtPanelWidth() throws {
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        let formatter = ISO8601DateFormatter()
+
+        func visibleMonths(start: String, nowISO: String, width: CGFloat = 308) throws -> [Int] {
+            let nowDate = try #require(formatter.date(from: nowISO))
+            let endDate = String(nowISO.prefix(10))
+            let days = [
+                OverviewDayPoint(date: start, requests: 1, measuredRequests: 1, totalTokens: 100, estimatedCostUsd: 0.1, tokensByFamily: [.claude: 100]),
+                OverviewDayPoint(date: endDate, requests: 1, measuredRequests: 1, totalTokens: 200, estimatedCostUsd: 0.2, tokensByFamily: [.claude: 200])
+            ]
+            let report = makeStubReport(range: .all, sourceFilter: .all, date: endDate, daysOverride: days)
+            let panel = PanelUsageVisualData.build(from: report, now: nowDate, timeZone: utc)
+            return PanelUsageVisualData.visibleHeatmapMonthLabels(for: panel.heatmap, availableWidth: width)
+                .compactMap { $0.label.month }
+        }
+
+        let dec03 = try visibleMonths(start: "2025-12-03", nowISO: "2026-12-03T12:00:00Z")
+        let dec10 = try visibleMonths(start: "2025-12-10", nowISO: "2026-12-10T12:00:00Z")
+        let dec18 = try visibleMonths(start: "2025-12-18", nowISO: "2026-12-18T12:00:00Z")
+        let expectedJanStart = [1, 3, 4, 6, 8, 9, 11]
+        #expect(dec03 == expectedJanStart)
+        #expect(dec10 == expectedJanStart)
+        #expect(dec18 == expectedJanStart)
+
+        let dec01Complete = try visibleMonths(start: "2025-12-01", nowISO: "2026-12-01T12:00:00Z")
+        #expect(dec01Complete == [12, 2, 4, 6, 8, 9, 11])
+
+        let dec03Wide = try visibleMonths(start: "2025-12-03", nowISO: "2026-12-03T12:00:00Z", width: 640)
+        #expect(dec03Wide == [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    }
+
     @Test("F13 #10 & #11: Short-span detail heatmap scales cells up to 18pt, and single-source breakdown tables hide empty columns while Overview keeps all")
     func f13DetailHeatmapDynamicSizeAndEmptyBreakdownColumns() {
         let shortSpanCellSize = PanelUsageVisualData.heatmapCellSize(

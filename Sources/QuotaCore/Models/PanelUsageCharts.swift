@@ -212,6 +212,33 @@ public struct PanelUsageVisualData: Equatable, Sendable {
         return min(maxSize, max(minSize, stepped))
     }
 
+    public static func visibleHeatmapMonthLabels(
+        for heatmap: OverviewHeatmapModel,
+        availableWidth: CGFloat,
+        spacing: CGFloat = 1.5,
+        minSize: CGFloat = 4,
+        maxSize: CGFloat = 14,
+        minLabelGap: CGFloat = 24,
+        trailingReserve: CGFloat = 22
+    ) -> [OverviewPositionedMonthLabel] {
+        let weekCount = max(1, heatmap.weeks.count)
+        let cellSize = heatmapCellSize(
+            weekCount: weekCount,
+            availableWidth: availableWidth,
+            spacing: spacing,
+            minSize: minSize,
+            maxSize: maxSize
+        )
+        let pitch = cellSize + spacing
+        let gridWidth = CGFloat(weekCount) * cellSize + CGFloat(max(0, weekCount - 1)) * spacing
+        return heatmap.positionedMonthLabels(
+            pitch: pitch,
+            gridWidth: gridWidth,
+            minLabelGap: minLabelGap,
+            trailingReserve: trailingReserve
+        )
+    }
+
     public static func barChartYUpperBound(
         barTotals: [Int64],
         movingAverageValues: [Double] = [],
