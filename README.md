@@ -60,6 +60,8 @@ For a Live Activity, open **Settings → Live Activities → Start** on iPhone a
 
 ## iPhone
 
+Open **Settings** to check the last Mac update or tap **Sync Now**. **Devices → Connection Guide** walks you through setup on Mac, iPhone and Apple Watch. After syncing, tap the Codex, Claude or Antigravity icon and name in **Quota** to expand or collapse its accounts.
+
 The Quota iPhone app and its widgets read a summary that the Mac publishes. It covers the menu bar's Claude, GPT and Gemini rings and alert level, each account's windows with reset times, plan badges and stars, and usage for today, 7 days, 30 days and all time with daily totals by model family and the top models.
 
 On the iPhone, open Usage → All for the daily heatmap. Tap a day to see its token total or switch to weekly bars with a four-week average. The 30-day chart includes a seven-day average. Charts show up to 400 days of detail. The all-time total covers the entire history.

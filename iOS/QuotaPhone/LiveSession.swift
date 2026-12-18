@@ -19,7 +19,9 @@ final class LiveSession {
 
     func reconnect() {
         enabled = ActivityAuthorizationInfo().areActivitiesEnabled
-        let activity = Activity<QuotaActivity>.activities.first { $0.activityState == .active || $0.activityState == .stale }
+        let activity = Activity<QuotaActivity>.activities.first {
+            !$0.attributes.example && ($0.activityState == .active || $0.activityState == .stale)
+        }
         running = activity != nil
         guard observedID != activity?.id else { return }
         observation?.cancel()
@@ -37,13 +39,19 @@ final class LiveSession {
         }
     }
 
-    func start(snapshot: CompanionSnapshot, example: Bool) {
+    func endLegacyExamples() {
+        let ids = Activity<QuotaActivity>.activities.filter { $0.attributes.example }.map(\.id)
+        guard !ids.isEmpty else { return }
+        Task { await Self.publish(nil, to: ids) }
+    }
+
+    func start(snapshot: CompanionSnapshot) {
         message = nil
         reconnect()
         guard !running, enabled else { return }
         do {
             _ = try Activity.request(
-                attributes: QuotaActivity(example: example),
+                attributes: QuotaActivity(example: false),
                 content: QuotaActivity.content(snapshot),
                 pushType: nil
             )
@@ -59,11 +67,11 @@ final class LiveSession {
         running = false
         message = nil
         Task {
-            await Self.publish(nil, example: false, to: ids)
+            await Self.publish(nil, to: ids)
         }
     }
 
-    func update(snapshot: CompanionSnapshot?, example: Bool) {
+    func update(snapshot: CompanionSnapshot?) {
         guard let snapshot else {
             finish()
             return
@@ -73,16 +81,16 @@ final class LiveSession {
         publishing?.cancel()
         let content = QuotaActivity.content(snapshot)
         publishing = Task {
-            await Self.publish(content, example: example, to: ids)
+            await Self.publish(content, to: ids)
         }
     }
 
     nonisolated private static func publish(
-        _ content: ActivityContent<QuotaActivity.ContentState>?, example: Bool, to ids: [String]
+        _ content: ActivityContent<QuotaActivity.ContentState>?, to ids: [String]
     ) async {
         for activity in Activity<QuotaActivity>.activities where ids.contains(activity.id) {
             guard !Task.isCancelled else { return }
-            if let content, activity.attributes.example == example {
+            if let content, !activity.attributes.example {
                 if activity.content.state != content.state {
                     await activity.update(content)
                 }
@@ -100,9 +108,7 @@ struct LiveSessionRow: View {
     var body: some View {
         let live = store.live
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Label("phone.live.title", systemImage: "livephoto")
-                Spacer()
+            LabeledContent {
                 if live.running {
                     Button("phone.live.action.end", role: .destructive) { live.finish() }
                         .buttonStyle(.glass)
@@ -110,19 +116,19 @@ struct LiveSessionRow: View {
                     Button("phone.live.action.system_settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
+                    .buttonStyle(.borderless)
+                } else if let snapshot = store.cachedSnapshot {
+                    Button("phone.live.action.start") { live.start(snapshot: snapshot) }
+                        .buttonStyle(.glass)
+                        .tint(.accentColor)
                 } else {
-                    Button("phone.live.action.start") {
-                        if let snapshot = store.snapshot {
-                            live.start(snapshot: snapshot, example: store.showsDemoSnapshot)
-                        }
-                    }
-                    .buttonStyle(.glassProminent)
-                    .disabled(store.snapshot == nil)
+                    Text("phone.live.waiting").foregroundStyle(.secondary)
                 }
+            } label: {
+                SettingsLabel("phone.live.title", systemImage: "livephoto", tint: .teal)
             }
-            .frame(minHeight: 56)
             if let message = live.message {
-                Text(message).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 8)
+                Text(message).font(.subheadline).foregroundStyle(.secondary)
             }
         }
         .onAppear { live.reconnect() }

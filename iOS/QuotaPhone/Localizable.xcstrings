@@ -35,36 +35,19 @@
         }
       }
     },
-    "phone.empty.action.view_sample": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View Sample Data"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看示例数据"
-          }
-        }
-      }
-    },
     "phone.empty.needs_update.description": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quota on your Mac is a newer version. Update Quota in the App Store."
+            "value": "Your Mac has a newer version of Quota. Update the app on your iPhone."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 上的 Quota 版本较新，请在 App Store 更新"
+            "value": "Mac 上的 Quota 版本较新，请更新 iPhone 上的 Quota。"
           }
         }
       }
@@ -75,13 +58,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in to the same Apple Account as your Mac in iPhone Settings."
+            "value": "In iPhone Settings, sign in to iCloud with the Apple Account you use on your Mac."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 iPhone 设置里登录与 Mac 相同的 Apple ID"
+            "value": "在 iPhone 设置中，使用与 Mac 相同的 Apple 账户登录 iCloud。"
           }
         }
       }
@@ -92,13 +75,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Quota on your Mac and turn on Sync to iPhone in Settings."
+            "value": "On your Mac, open Quota → Settings → Sync to iPhone and turn on Automatic Sync."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Mac 上打开 Quota，设置里打开 同步到 iPhone"
+            "value": "在 Mac 上打开 Quota → 设置 → 同步到 iPhone，开启「自动同步」。"
           }
         }
       }
@@ -167,23 +150,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "这台 iPhone 无法使用 iCloud"
-          }
-        }
-      }
-    },
-    "phone.freshness.sample_data": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sample Data"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "示例数据"
           }
         }
       }
@@ -269,6 +235,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "实时活动"
+          }
+        }
+      }
+    },
+    "phone.live.waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待同步"
           }
         }
       }
@@ -477,19 +460,70 @@
         }
       }
     },
+    "phone.settings.devices.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devices"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备"
+          }
+        }
+      }
+    },
+    "phone.settings.general.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
+    "phone.settings.guide.devices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac and iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 与 iPhone"
+          }
+        }
+      }
+    },
     "phone.settings.guide.enable_sync": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn on Sync to iPhone in Settings"
+            "value": "In Quota on your Mac, go to Settings → Sync to iPhone and turn on Automatic Sync."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在设置里打开「同步到 iPhone」"
+            "value": "在 Mac 版 Quota 的「设置」→「同步到 iPhone」中打开「自动同步」。"
           }
         }
       }
@@ -500,13 +534,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Install Quota on your paired Apple Watch"
+            "value": "Install Quota from the Watch app on your iPhone, then open Quota on your iPhone to sync."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在配对的手表上安装 Quota"
+            "value": "在 iPhone 的 Watch App 中安装 Quota，然后在 iPhone 上打开 Quota 同步。"
           }
         }
       }
@@ -517,13 +551,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Quota on your Mac"
+            "value": "Open Quota on your Mac and leave it running in the menu bar."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Mac 上打开 Quota"
+            "value": "在 Mac 上打开 Quota，保持它在菜单栏运行。"
           }
         }
       }
@@ -534,13 +568,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the same Apple Account on both devices"
+            "value": "Sign in to iCloud with the same Apple Account on your Mac and iPhone."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "两台设备使用同一 Apple 账户"
+            "value": "在 Mac 和 iPhone 上使用同一 Apple 账户登录 iCloud。"
           }
         }
       }
@@ -551,13 +585,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect Devices"
+            "value": "Connection Guide"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连接设备"
+            "value": "连接指南"
           }
         }
       }
@@ -596,87 +630,19 @@
         }
       }
     },
-    "phone.settings.sample_data": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sample Data"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "示例数据"
-          }
-        }
-      }
-    },
     "phone.settings.sync.last_updated": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last updated %@"
+            "value": "Mac updated %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上次更新 %@"
-          }
-        }
-      }
-    },
-    "phone.settings.sync.needs_update": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Update Quota on this iPhone"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请更新 iPhone 上的 Quota"
-          }
-        }
-      }
-    },
-    "phone.settings.sync.no_account": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in with the same Apple Account as your Mac in Settings"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 iPhone 设置中登录与 Mac 相同的 Apple 账户"
-          }
-        }
-      }
-    },
-    "phone.settings.sync.nothing_synced": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn on Sync to iPhone in Quota Settings on your Mac"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Mac 的 Quota 设置中打开「同步到 iPhone」"
+            "value": "Mac 更新于 %@"
           }
         }
       }

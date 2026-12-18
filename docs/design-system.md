@@ -18,12 +18,14 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 
 - Mac uses the menu bar's weighted fractions and selected direction. Keep provider groups, reset times, threshold ticks and hover details in the panel. The wider report uses the same surfaces and numeric hierarchy.
 - iPhone shows three equal instruments. At XXL and above use labelled rows. Keep provider accounts expanded on entry. Use native segmented filters for time ranges and keep sync state adjacent to its action.
-- In iPhone Usage, show five ranked models per range. Keep the combined metrics visible on the disclosure row, and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range or sample mode changes.
+- In Quota, put the local provider icon next to the account group name. Keep the whole header tappable and read the name once with VoiceOver.
+- Keep the blue iCloud card first in Settings. Pair the sync status with the last Mac update or recovery step and the Sync Now button. Show installed watch status and the Connection Guide under Devices. Put Live Activities and Language under General.
+- In iPhone Usage, show five ranked models per range. Keep the combined metrics visible on the disclosure row, and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range changes.
 - Apple Watch uses native vertical pages for Quota, Usage and Models. Each page shows its own freshness. The model preview and token headline are full-width links to details. A quota row opens only if it has both windows. Return to the parent page if a refresh removes the detail. See [ADR 0027](adr/0027-companion-model-ranking.md).
 
 ## Verification
 
-Check the small iPhone and a modern iPhone in light and dark appearance, then check an accessibility text size. Verify unknown, low, stale and example readings. On paired simulators, enable and disable example data on the phone and verify that the watch replaces its reading. Check the Mac panel at 360 pt and both display directions. Use synthetic data for screenshots.
+Check a small and a large iPhone in light and dark appearance, then check an accessibility text size. Verify unknown, low and stale readings. On upgrade, check that the watch drops old example readings and accepts the next synced summary. Check the Mac panel at 360 pt and both display directions. Use synthetic data for screenshots.
 
 ## Widgets and Live Activities
 

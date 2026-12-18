@@ -28,7 +28,7 @@ All three targets link the QuotaShared and [QuotaDesign](../docs/design-system.m
 | Situation | Behaviour |
 | --- | --- |
 | Signed out, restricted or switched accounts | The app cancels the old refresh, drops its local snapshot, resets the subscription marker and requests new widget timelines. |
-| Zone not found, or a complete fetch finds no `MacSnapshot` records | The app clears the cache and shows the empty state with a button that turns on Sample Data. |
+| Zone not found, or a complete fetch finds no `MacSnapshot` records | The app clears the cache. Tap Sync Now to retry or open Settings → Devices → Connection Guide to check the Mac setup. |
 | Newer schema version from the Mac | The app keeps the last readable snapshot and shows Update Quota. |
 | Newest record has no readable payload | The app keeps the last readable snapshot and shows Unable to Read Data. |
 | Network, service or record-level errors | A previously verified, same-account snapshot stays available. A cold start hides the cache until the app verifies its owner. |
@@ -57,7 +57,7 @@ xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Quota
 xcrun simctl launch booted com.yuhanwang.quota.ios --demo-data --tab usage
 ```
 
-`--demo-data` shows `CompanionSnapshot.demo` for the session without changing the saved Sample Data setting. `--tab` accepts `quota`, `usage` or `settings`. Simulators have no iCloud account by default, so the settings tab reports Not Signed In to iCloud.
+Only Debug builds on simulators accept `--demo-data`. The preview stays in memory and never reaches the cache, CloudKit, widgets, Live Activities or a paired watch. `--tab` accepts `quota`, `usage` or `settings`. Launch without the preview flag to check the signed-out state on a simulator with no iCloud account. See [ADR 0028](../docs/adr/0028-iphone-provider-art-and-previews.md).
 
 In Xcode, open `iOS/QuotaPhone.xcodeproj` and run the `QuotaPhone` scheme. The project uses automatic signing with team `H757XFW8A9`. Use the `QuotaWidgets` scheme to debug the widget extension.
 
@@ -83,7 +83,7 @@ Run **Release iOS** from the default branch in GitHub Actions. Merging a change 
 
 1. It imports the distribution certificate into a temporary keychain and installs all three provisioning profiles. It reads each profile's name from the decoded profile and checks its bundle ID.
 2. It archives the `QuotaPhone` scheme with `CODE_SIGN_STYLE=Manual`. `PROVISIONING_PROFILE_SPECIFIER=$(QUOTA_PROFILE_$(TARGET_NAME))` gives each target its own profile and gives the `QuotaShared` package target none.
-3. It sets the build number to `github.run_number`. The version comes from `MARKETING_VERSION` in the project, currently 1.0.0.
+3. It sets the build number to `github.run_number` and reads the marketing version from the repository's `VERSION` file.
 4. It exports an IPA with `iOS/Config/ExportOptions.plist` after it fills in the profile names. The export step puts Apple’s system tools first in `PATH` so Xcode uses the same version of `rsync` for both sides of its local copy. A Homebrew build can reject Apple’s `--extended-attributes` flag and stop the export with `Copy failed`.
 5. It uploads the IPA to App Store Connect with `xcrun altool --upload-app`. The build appears in TestFlight once processing finishes.
 

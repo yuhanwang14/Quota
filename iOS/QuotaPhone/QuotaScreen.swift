@@ -144,11 +144,7 @@ private struct AccountGroupSection: View {
                 withAnimation(reduceMotion ? nil : QuotaStyle.transition) { expanded.toggle() }
             } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: group.group.symbolName)
-                        .font(.subheadline.weight(.semibold))
-                        .frame(width: 30, height: 30)
-                        .foregroundStyle(group.group.family.color)
-                        .background(group.group.family.color.opacity(0.12), in: .circle)
+                    ProviderIcon(provider: group.group)
                     Text(group.group.displayName(locale: locale)).font(.headline)
                     Text(group.accounts.count.formatted(.number.locale(locale)))
                         .font(QuotaStyle.number(.subheadline))
@@ -179,13 +175,39 @@ private struct AccountGroupSection: View {
     }
 }
 
-private extension CompanionProviderGroup {
-    var symbolName: String {
-        switch self {
-        case .codex: "terminal"
-        case .claude: "sparkle"
-        case .antigravity: "atom"
-        case .other: "square.stack.3d.up"
+private struct ProviderIcon: View {
+    let provider: CompanionProviderGroup
+    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 30
+
+    private var edge: CGFloat { min(size, 42) }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: edge * 0.24, style: .continuous)
+        mark
+            .frame(width: edge, height: edge)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.black.opacity(0.09), lineWidth: 0.5))
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var mark: some View {
+        switch provider {
+        case .codex:
+            Image(.providerCodex).resizable()
+        case .claude:
+            Image(.providerClaude).resizable()
+                .padding(edge * 0.13)
+                .background(Color(red: 0.85, green: 0.47, blue: 0.34))
+        case .antigravity:
+            Image(.providerAntigravity).resizable()
+                .padding(edge * 0.11)
+                .background(.white)
+        case .other:
+            Image(systemName: "square.stack.3d.up")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.quaternary)
         }
     }
 }

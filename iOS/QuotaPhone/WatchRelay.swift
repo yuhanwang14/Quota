@@ -28,10 +28,10 @@ final class WatchRelay: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
-    func update(snapshot: CompanionSnapshot?, isExample: Bool, languageCode: String) {
+    func update(snapshot: CompanionSnapshot?, languageCode: String) {
         guard WCSession.isSupported() else { return }
         do {
-            context = try WatchSummary.context(snapshot: snapshot, isExample: isExample, languageCode: languageCode)
+            context = try WatchSummary.context(snapshot: snapshot, isExample: false, languageCode: languageCode)
             publish()
         } catch {
             context = nil

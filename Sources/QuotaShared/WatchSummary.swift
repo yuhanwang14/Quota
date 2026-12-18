@@ -97,6 +97,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     public static func read(_ context: [String: Any]) -> Self? {
         guard let data = context[contextKey] as? Data, !data.isEmpty, data.count <= maximumPayloadBytes,
               let summary = try? JSONDecoder().decode(Self.self, from: data),
+              !summary.isExample,
               (summary.topModels?.count ?? 0) <= CompanionModelRanking.visibleCount,
               summary.topModels?.allSatisfy(\.isValid) != false else { return nil }
         return summary

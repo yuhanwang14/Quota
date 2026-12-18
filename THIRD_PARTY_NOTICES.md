@@ -28,8 +28,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## iPhone provider icons
+
+The iPhone asset catalog includes three PNGs from [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-png). The files are `light/codex-color.png`, `dark/claude.png` and `light/antigravity-color.png`. The app bundles the [MIT license and copyright notice](iOS/QuotaPhone/LobeIcons-LICENSE.txt).
+
 ## Runtime Application Icons and Trademarks
 
-The icons for Codex, Claude, Antigravity and Grok Build are read at runtime from apps installed on the user's Mac and are not distributed with Quota.
+On macOS, Quota reads the icons for Codex, Claude, Antigravity and Grok Build from apps installed on the user's Mac. Those app icons stay on that Mac.
 
 Product names and logos belong to their respective owners.

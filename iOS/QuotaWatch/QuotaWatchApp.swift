@@ -38,7 +38,7 @@ final class WatchReceiver: NSObject, WCSessionDelegate {
 
     override init() {
         super.init()
-        #if targetEnvironment(simulator)
+        #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--demo-data") {
             summary = WatchSummary(snapshot: .demo(), isExample: true)
             return
@@ -50,7 +50,8 @@ final class WatchReceiver: NSObject, WCSessionDelegate {
     }
 
     func readLatest() {
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        guard summary?.isExample != true, WCSession.isSupported(),
+              WCSession.default.activationState == .activated else { return }
         summary = WatchSummary.read(WCSession.default.receivedApplicationContext)
     }
 

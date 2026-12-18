@@ -19,14 +19,23 @@ struct QuotaTimelineProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (QuotaEntry) -> Void) {
-        let now = Date()
-        let snapshot = context.isPreview ? CompanionSnapshot.demo(now: now) : Self.currentSnapshot(now: now)
-        completion(QuotaEntry(date: now, snapshot: snapshot, hidden: !context.isPreview && WidgetOptions.hidden, weekly: !context.isPreview && WidgetOptions.weekly))
+        if context.isPreview {
+            completion(placeholder(in: context))
+            return
+        }
+        let hidden = WidgetOptions.hidden
+        completion(QuotaEntry(
+            date: Date(),
+            snapshot: hidden ? nil : Self.currentSnapshot(),
+            hidden: hidden,
+            weekly: WidgetOptions.weekly
+        ))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<QuotaEntry>) -> Void) {
         let now = Date()
-        let snapshot = Self.currentSnapshot(now: now)
+        let hidden = WidgetOptions.hidden
+        let snapshot = hidden ? nil : Self.currentSnapshot()
         var entryDates = stride(from: 0, to: Self.refreshInterval, by: Self.entrySpacing).map { offset in
             now.addingTimeInterval(offset)
         }
@@ -41,16 +50,20 @@ struct QuotaTimelineProvider: TimelineProvider {
                 entryDates.append(midnight)
             }
         }
-        let hidden = WidgetOptions.hidden
-        let entries = Set(entryDates).sorted().map { QuotaEntry(date: $0, snapshot: hidden ? nil : snapshot, hidden: hidden, weekly: WidgetOptions.weekly) }
+        let weekly = WidgetOptions.weekly
+        let entries = Set(entryDates).sorted().map {
+            QuotaEntry(date: $0, snapshot: snapshot, hidden: hidden, weekly: weekly)
+        }
         completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(Self.refreshInterval))))
     }
 
-    private static func currentSnapshot(now: Date) -> CompanionSnapshot? {
+    private static func currentSnapshot() -> CompanionSnapshot? {
         #if os(macOS)
         DesktopWidgetCache.read()
         #else
-        CompanionPreferences.showsDemoSnapshot ? .demo(now: now) : CompanionSnapshotCache.load(for: CompanionPreferences.cachedUserHash)
+        guard !CompanionPreferences.legacyDemoEnabled,
+              let userHash = CompanionPreferences.cachedUserHash else { return nil }
+        return CompanionSnapshotCache.load(for: userHash)
         #endif
     }
 }

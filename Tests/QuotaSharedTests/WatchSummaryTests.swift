@@ -7,7 +7,7 @@ struct WatchSummaryTests {
     @Test("The watch receives daily metrics and five safe model rows without accounts or history")
     func compactProjection() throws {
         let snapshot = CompanionSnapshot.demo()
-        let context = try WatchSummary.context(snapshot: snapshot, isExample: true)
+        let context = try WatchSummary.context(snapshot: snapshot, isExample: false)
         let payload = try #require(context[WatchSummary.contextKey])
         #expect(payload.count < 2048)
         let fields = try #require(JSONSerialization.jsonObject(with: payload) as? [String: Any])
@@ -34,7 +34,16 @@ struct WatchSummaryTests {
         #expect(value.inputTokens == today.inputTokens)
         #expect(value.outputTokens == today.outputTokens)
         #expect(value.estimatedCostUsd == today.estimatedCostUsd)
-        #expect(value.isExample)
+        #expect(!value.isExample)
+    }
+
+    @Test("Upgrading a paired watch discards an old example without blocking a real reading")
+    func rejectsLegacyExamples() throws {
+        let snapshot = CompanionSnapshot.demo()
+        let example = try WatchSummary.context(snapshot: snapshot, isExample: true, languageCode: "zh-Hans")
+        #expect(WatchSummary.read(example) == nil)
+        let reading = try WatchSummary.context(snapshot: snapshot, isExample: false, languageCode: "zh-Hans")
+        #expect(WatchSummary.read(reading)?.rings == snapshot.rings)
     }
 
     @Test("The watch rejects unsafe or oversized model lists from a paired phone")
@@ -113,7 +122,7 @@ struct WatchSummaryTests {
         let readEn = try #require(WatchSummary.read(enContext))
         #expect(readEn.languageCode == "en")
 
-        let zhContext = try WatchSummary.context(snapshot: snapshot, isExample: true, languageCode: "zh-Hans")
+        let zhContext = try WatchSummary.context(snapshot: snapshot, isExample: false, languageCode: "zh-Hans")
         let readZh = try #require(WatchSummary.read(zhContext))
         #expect(readZh.languageCode == "zh-Hans")
     }

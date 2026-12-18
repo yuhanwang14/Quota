@@ -197,9 +197,10 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 剩余额度 | Remaining Quota | Quota header section |
 | 每日活动 | Daily Activity | Usage chart title (calendar mode) |
 | 每周趋势 | Weekly Trend | Usage chart title (bar mode) |
-| 连接设备 | Connect Devices | Settings disclosure group |
-| 示例数据 | Sample Data | Settings toggle and freshness badge |
-| 查看示例数据 | View Sample Data | Empty state secondary button |
+| 设备 | Devices | Settings section with watch status and setup |
+| 连接指南 | Connection Guide | Mac, iPhone and Apple Watch setup |
+| 通用 | General | Live Activities and Language |
+| 等待同步 | Waiting for Sync | Live Activities before the first reading |
 | 立即同步 | Sync Now | Sync card and empty state button |
 | 正在同步 | Syncing | Sync card and empty state progress |
 | 已同步 | Synced | Sync status title |
@@ -239,7 +240,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 结束 | End | End Live Activity button |
 | 系统设置 | System Settings | Open iOS Settings when disabled |
 | 等待更新 | Awaiting Update | Stale Live Activity badge |
-| 示例 | Sample | Example Live Activity badge |
+| 示例 | Sample | Legacy Live Activity badge during upgrade |
 | 结束实时活动 | End Live Activity | Stop button accessibility label and intent |
 
 ## Apple Watch — Apple Watch
@@ -247,7 +248,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 中文 | English | Context |
 | --- | --- | --- |
 | 额度 | Quota | Watch navigation title |
-| 示例 | Sample | Watch navigation title in sample mode |
+| 示例 | Sample | Debug watch simulator preview |
 | 等待 iPhone 同步 | Waiting for iPhone | Watch empty state title |
 | 在 iPhone 打开 Quota | Open Quota on iPhone | Watch empty state subtitle |
 | 今日 Token | Today's Tokens | Watch token row when current |

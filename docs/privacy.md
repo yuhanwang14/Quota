@@ -21,7 +21,7 @@ Quota has no server and no analytics. The developer receives none of your data.
 
 ## Apple Watch
 
-The iPhone sends its paired watch a summary through WatchConnectivity. It includes quota readings, daily usage, estimated cost, the top five model names and counts, combined totals for other models, update times, the Mac time zone, language and sample mode. It excludes account labels and historical records. The watch may display its last reading until the next update or removal arrives from the phone.
+The iPhone sends its paired watch a summary through WatchConnectivity. It includes quota readings, daily usage, estimated cost, the top five model names and counts, combined totals for other models, update times, the Mac time zone and language. It excludes account labels and historical records. The watch may display its last reading until the next update or removal arrives from the phone.
 
 ## Apple services
 

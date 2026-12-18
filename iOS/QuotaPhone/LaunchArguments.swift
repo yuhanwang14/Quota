@@ -1,8 +1,14 @@
 import Foundation
+import QuotaShared
 
 enum LaunchArguments {
-    static var showsDemoSnapshot: Bool {
-        ProcessInfo.processInfo.arguments.contains("--demo-data")
+    static var previewSnapshot: CompanionSnapshot? {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--demo-data") {
+            return .demo()
+        }
+        #endif
+        return nil
     }
 
     static var initialTab: AppTab {

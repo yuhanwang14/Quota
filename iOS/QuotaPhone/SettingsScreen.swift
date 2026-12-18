@@ -4,90 +4,68 @@ import SwiftUI
 
 struct SettingsScreen: View {
     let store: CompanionStore
-    @State private var showingGuide = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: QuotaStyle.inset) {
-                    Text("phone.settings.title")
-                        .font(.largeTitle.bold())
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.horizontal, 4)
-                        .padding(.top, QuotaStyle.small)
+            List {
+                Section {
                     SyncCard(store: store)
-                    VStack(spacing: 0) {
-                        LiveSessionRow(store: store)
-                        Divider()
-                        if store.watch.state != .absent {
-                            LabeledContent {
-                                Text(store.watch.state.title)
-                                    .foregroundStyle(store.watch.state == .failed ? Color.orange : Color.secondary)
-                            } label: {
-                                Label("Apple Watch", systemImage: "applewatch")
-                            }
-                            .padding(.vertical, 15)
-                            Divider()
-                        }
-                        DisclosureGroup(isExpanded: $showingGuide) {
-                            VStack(alignment: .leading, spacing: 14) {
-                                Label("phone.settings.guide.open_mac", systemImage: "macbook")
-                                Label("phone.settings.guide.enable_sync", systemImage: "icloud")
-                                Label("phone.settings.guide.same_account", systemImage: "person.crop.circle.badge.checkmark")
-                                Label("phone.settings.guide.install_watch", systemImage: "applewatch")
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .font(.subheadline).foregroundStyle(.secondary)
-                            .padding(.vertical, 15)
-                        } label: {
-                            Label("phone.settings.guide.title", systemImage: "macbook.and.iphone")
-                                .frame(minHeight: 54)
-                        }
-                        Divider()
-                        Button {
-                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                        } label: {
-                            HStack {
-                                Label("phone.settings.language.title", systemImage: "globe")
-                                Spacer()
-                                Text("phone.settings.language.current")
-                                    .foregroundStyle(.secondary)
-                                Image(systemName: "chevron.forward")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .frame(minHeight: 56)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        Divider()
-                        Toggle(isOn: Binding(
-                            get: { store.showsDemoSnapshot },
-                            set: { store.setShowsDemoSnapshot($0) }
-                        )) {
-                            Label("phone.settings.sample_data", systemImage: "sparkles")
-                        }
-                        .frame(minHeight: 56)
-                    }
-                    .labelStyle(SettingLabelStyle())
-                    .cardSurface(vertical: 2)
-                    HStack(spacing: 6) {
-                        Image(systemName: "gauge.with.dots.needle.67percent")
-                        Text("Quota \(Self.versionText)")
-                    }
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
-                .frame(maxWidth: 680)
-                .padding(.horizontal, QuotaStyle.inset)
-                .padding(.bottom, 24)
+
+                Section("phone.settings.devices.title") {
+                    if store.watch.state != .absent {
+                        LabeledContent {
+                            Text(store.watch.state.title)
+                                .foregroundStyle(store.watch.state == .failed ? Color.orange : Color.secondary)
+                        } label: {
+                            SettingsLabel("Apple Watch", systemImage: "applewatch", tint: .gray)
+                        }
+                    }
+                    NavigationLink {
+                        ConnectionGuide()
+                    } label: {
+                        SettingsLabel("phone.settings.guide.title", systemImage: "macbook.and.iphone", tint: .blue)
+                    }
+                }
+
+                Section {
+                    LiveSessionRow(store: store)
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: {
+                        LabeledContent {
+                            HStack(spacing: 6) {
+                                Text("phone.settings.language.current")
+                                Image(systemName: "arrow.up.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .accessibilityHidden(true)
+                            }
+                            .foregroundStyle(.secondary)
+                        } label: {
+                            SettingsLabel("phone.settings.language.title", systemImage: "globe", tint: .indigo)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } header: {
+                    Text("phone.settings.general.title")
+                } footer: {
+                    Text(verbatim: "Quota \(Self.versionText)")
+                        .font(.footnote.monospacedDigit())
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, QuotaStyle.medium)
+                }
             }
+            .listStyle(.insetGrouped)
+            .listSectionSpacing(QuotaStyle.inset)
+            .environment(\.defaultMinListRowHeight, 56)
+            .scrollContentBackground(.hidden)
             .background { ScreenBackground() }
             .refreshable { await store.refresh() }
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("phone.settings.title")
         }
     }
 
@@ -99,11 +77,26 @@ struct SettingsScreen: View {
     }
 }
 
-private struct SettingLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: QuotaStyle.medium) {
-            configuration.icon.frame(width: 26).foregroundStyle(.tint)
-            configuration.title
+struct SettingsLabel: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let tint: Color
+
+    init(_ title: LocalizedStringKey, systemImage: String, tint: Color) {
+        self.title = title
+        self.systemImage = systemImage
+        self.tint = tint
+    }
+
+    var body: some View {
+        Label {
+            Text(title).foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint.gradient, in: .rect(cornerRadius: 8))
         }
     }
 }
@@ -117,6 +110,7 @@ private struct SyncCard: View {
         VStack(spacing: 20) {
             HStack(spacing: 10) {
                 Image(systemName: "macbook")
+                    .frame(width: 38)
                 connector
                 Image(systemName: "icloud.fill")
                     .font(.system(size: 31, weight: .medium))
@@ -127,6 +121,7 @@ private struct SyncCard: View {
                     .symbolEffect(.pulse, isActive: store.isSyncing && !reduceMotion)
                 connector
                 Image(systemName: "iphone")
+                    .frame(width: 38)
             }
             .font(.system(size: 27))
             .foregroundStyle(.secondary)
@@ -140,9 +135,12 @@ private struct SyncCard: View {
                     Text(store.isSyncing ? LocalizedStringResource("phone.sync.status.syncing") : store.status.title)
                 }
                 .font(.title2.bold())
-                Text(lastUpdateText)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                if let lastUpdateText {
+                    Text(lastUpdateText)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .multilineTextAlignment(.center)
             .accessibilityElement(children: .combine)
@@ -174,16 +172,35 @@ private struct SyncCard: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var lastUpdateText: String {
-        if let date = store.cachedSnapshot?.generatedAt {
+    private var lastUpdateText: String? {
+        if let date = store.snapshot?.generatedAt {
             let formatted = date.formatted(.dateTime.month().day().hour().minute().locale(locale))
             return AppLocalization.format("phone.settings.sync.last_updated", bundle: .main, locale: locale, formatted)
         }
+        guard !store.isSyncing else { return nil }
         switch store.status {
-        case .noAccount: return AppLocalization.string("phone.settings.sync.no_account", bundle: .main, locale: locale)
-        case .nothingSynced: return AppLocalization.string("phone.settings.sync.nothing_synced", bundle: .main, locale: locale)
-        case .needsAppUpdate: return AppLocalization.string("phone.settings.sync.needs_update", bundle: .main, locale: locale)
-        default: return "iCloud"
+        case .noAccount: return AppLocalization.string("phone.empty.no_account.description", bundle: .main, locale: locale)
+        case .nothingSynced: return AppLocalization.string("phone.empty.nothing_synced.description", bundle: .main, locale: locale)
+        case .restricted: return AppLocalization.string("phone.empty.restricted.description", bundle: .main, locale: locale)
+        default: return nil
         }
+    }
+}
+
+private struct ConnectionGuide: View {
+    var body: some View {
+        List {
+            Section("phone.settings.guide.devices") {
+                Label("phone.settings.guide.same_account", systemImage: "person.crop.circle.badge.checkmark")
+                Label("phone.settings.guide.open_mac", systemImage: "macbook")
+                Label("phone.settings.guide.enable_sync", systemImage: "icloud")
+            }
+            Section("Apple Watch") {
+                Label("phone.settings.guide.install_watch", systemImage: "applewatch")
+            }
+        }
+        .environment(\.defaultMinListRowHeight, 56)
+        .navigationTitle("phone.settings.guide.title")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

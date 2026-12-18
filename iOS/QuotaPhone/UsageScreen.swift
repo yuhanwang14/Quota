@@ -31,7 +31,6 @@ struct UsageScreen: View {
                 if !rank.top.isEmpty || !rank.unclassified.isEmpty {
                     ModelUsageSection(rank: rank)
                         .id(range)
-                        .id(store.showsDemoSnapshot)
                 }
             } else {
                 ContentUnavailableView("phone.usage.empty", systemImage: "chart.bar")

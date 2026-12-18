@@ -119,7 +119,7 @@ struct FreshnessBanner: View {
     var body: some View {
         let message = message
         HStack(spacing: 8) {
-            if store.isSyncing && !store.showsDemoSnapshot {
+            if store.isSyncing {
                 ProgressView()
                     .controlSize(.small)
             } else {
@@ -135,9 +135,6 @@ struct FreshnessBanner: View {
     }
 
     private var message: (symbol: String, text: String, isWarning: Bool) {
-        if store.showsDemoSnapshot {
-            return ("sparkles", AppLocalization.string("phone.freshness.sample_data", bundle: .main, locale: locale), false)
-        }
         let freshness = switch metric {
         case .quota: snapshot.quotaFreshnessText(now: now, locale: locale)
         case .usage: snapshot.usageFreshnessText(now: now, locale: locale)
@@ -178,10 +175,6 @@ struct EmptySnapshotView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(store.isSyncing)
-                Button("phone.empty.action.view_sample") {
-                    store.setShowsDemoSnapshot(true)
-                }
-                .buttonStyle(.glass)
             }
         }
     }

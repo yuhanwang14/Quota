@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **iPhone quota and settings.** Codex, Claude and Antigravity have recognizable icons beside their account lists. The iCloud card stays at the top of Settings. Devices groups the connection guide and paired watch status. General holds Live Activities and Language.
+- **iPhone sync.** Removed Sample Data from Settings and empty states. Widgets wait for an account check when upgrading from sample mode. Apple Watch ignores earlier sample readings.
+
 ## [1.4.0] - 2026-12-17
 
 ### Added

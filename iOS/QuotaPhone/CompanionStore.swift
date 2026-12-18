@@ -8,13 +8,14 @@ import WidgetKit
 final class CompanionStore {
     let live = LiveSession()
     let watch = WatchRelay()
+    private let previewSnapshot = LaunchArguments.previewSnapshot
     private(set) var cachedSnapshot: CompanionSnapshot?
-    private(set) var demoSnapshot = CompanionSnapshot.demo()
-    private(set) var showsDemoSnapshot: Bool
     private(set) var status: CompanionSyncStatus = .idle
     private(set) var isSyncing = false
     private var refreshTask: Task<UIBackgroundFetchResult, Never>?
     @ObservationIgnored private var accountObserver: (any NSObjectProtocol)?
+
+    var snapshot: CompanionSnapshot? { previewSnapshot ?? cachedSnapshot }
 
     private static var currentLanguageCode: String {
         let preferred = Bundle.main.preferredLocalizations.first
@@ -22,8 +23,14 @@ final class CompanionStore {
     }
 
     init() {
-        showsDemoSnapshot = LaunchArguments.showsDemoSnapshot || CompanionPreferences.showsDemoSnapshot
-        if showsDemoSnapshot { updateSurfaces() }
+        guard previewSnapshot == nil else {
+            status = .synced
+            return
+        }
+        if CompanionPreferences.legacyDemoEnabled {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        live.endLegacyExamples()
         accountObserver = NotificationCenter.default.addObserver(
             forName: CompanionCloudSync.accountChangedNotification,
             object: nil,
@@ -42,29 +49,18 @@ final class CompanionStore {
     }
 
     func syncLanguage() {
+        guard previewSnapshot == nil else { return }
         let languageCode = Self.currentLanguageCode
         if CompanionPreferences.appLanguage != languageCode {
             CompanionPreferences.appLanguage = languageCode
             WidgetCenter.shared.reloadAllTimelines()
         }
-        watch.update(snapshot: snapshot, isExample: showsDemoSnapshot, languageCode: languageCode)
-    }
-
-    var snapshot: CompanionSnapshot? {
-        showsDemoSnapshot ? demoSnapshot : cachedSnapshot
-    }
-
-    func setShowsDemoSnapshot(_ isOn: Bool) {
-        demoSnapshot = CompanionSnapshot.demo()
-        if isOn != showsDemoSnapshot { live.finish() }
-        showsDemoSnapshot = isOn
-        CompanionPreferences.showsDemoSnapshot = isOn
-        updateSurfaces()
-        WidgetCenter.shared.reloadAllTimelines()
+        watch.update(snapshot: cachedSnapshot, languageCode: languageCode)
     }
 
     @discardableResult
     func refresh() async -> UIBackgroundFetchResult {
+        guard previewSnapshot == nil else { return .noData }
         if let refreshTask {
             return await refreshTask.value
         }
@@ -82,8 +78,8 @@ final class CompanionStore {
     }
 
     private func updateSurfaces() {
-        live.update(snapshot: snapshot, example: showsDemoSnapshot)
-        watch.update(snapshot: snapshot, isExample: showsDemoSnapshot, languageCode: Self.currentLanguageCode)
+        live.update(snapshot: cachedSnapshot)
+        watch.update(snapshot: cachedSnapshot, languageCode: Self.currentLanguageCode)
     }
 
     private func clearAccount() {
@@ -92,9 +88,10 @@ final class CompanionStore {
     }
 
     private func clearSnapshot() {
-        if !showsDemoSnapshot { live.finish() }
+        live.finish()
         cachedSnapshot = nil
         CompanionSnapshotCache.remove()
+        _ = CompanionPreferences.removeLegacyDemoPreference()
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -104,11 +101,13 @@ final class CompanionStore {
             clearAccount()
         }
         cachedSnapshot = CompanionSnapshotCache.load(for: userHash)
+        if CompanionPreferences.removeLegacyDemoPreference() {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     private func performRefresh() async -> UIBackgroundFetchResult {
         let previous = cachedSnapshot
-        demoSnapshot = CompanionSnapshot.demo()
         let result = await CompanionCloudSync.sync { [weak self] userHash in
             self?.restoreVerifiedSnapshot(for: userHash)
         }
