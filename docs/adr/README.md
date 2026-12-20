@@ -18,7 +18,7 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0014](0014-menubar-panel-and-detail-ui-decisions.md) | Menu bar icon, panel rendering, and UI statistics display rules |
 | [0015](0015-detail-scroll-performance.md) | Detail page scroll performance |
 | [0016](0016-menubar-styles-model-card-and-app-icon.md) | Menu bar styles, hover cards, and the app icon |
-| [0017](0017-release-dmg-layout.md) | Release DMG layout with a pinned dmgbuild run through uvx |
+| [0017](0017-release-dmg-layout.md) | Release DMG layout and pinned packaging tools |
 | [0018](0018-multiple-agy-accounts.md) | Quota and history for multiple agy accounts |
 | [0019](0019-plan-tier-badges-and-agy-plan-files.md) | Plan tier badges, masked email names and agy plan files |
 | [0020](0020-in-app-updates.md) | In-app automatic updates and release automation |
@@ -38,3 +38,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0034](0034-sync-and-update-cancellation.md) | Cancel pending sync and update work and invalidate the phone relay on account changes |
 | [0035](0035-usage-evidence.md) | Reconcile ranges, route identity, local usage and quota freshness |
 | [0036](0036-cache-generations.md) | Commit quota readings without rewriting unchanged history |
+| [0037](0037-verified-releases.md) | Verify protected releases and preserve installed apps during local builds |

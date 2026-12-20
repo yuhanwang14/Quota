@@ -202,7 +202,7 @@ def evaluate_guard(
             0,
             f"Draft Release v{version} matches commit {sha}. Continuing recovery (latest={'true' if is_latest else 'false'}).",
         )
-    if mode == "preupload" and main_commit != sha:
+    if main_commit != sha:
         return (
             False,
             0,
@@ -389,6 +389,9 @@ def run_self_test() -> int:
     assert should_pub is False and code == 0 and "main moved past" in msg
 
     should_pub, code, msg = evaluate_guard("precheck", "1.2.2", "sha-old", absent, True, None, "sha-new")
+    assert should_pub is False and code == 0 and "main moved past" in msg
+
+    should_pub, code, msg = evaluate_guard("precheck", "1.2.2", "sha-new", absent, True, None, "sha-new")
     assert should_pub is True and code == 0 and "latest=true" in msg
 
     should_pub, code, msg = evaluate_guard("preupload", "1.2.2", "sha-old", complete, False, "sha-old", "sha-old")
@@ -438,8 +441,7 @@ def main() -> int:
         tag_commit = None if asset_info["is_complete"] else resolve_remote_tag_commit(args.version)
         main_commit = None
         if (
-            args.mode == "preupload"
-            and not asset_info["is_complete"]
+            not asset_info["is_complete"]
             and tag_commit is None
             and not asset_info["is_draft"]
         ):

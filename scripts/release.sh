@@ -64,11 +64,6 @@ if [[ -n "$(git status --porcelain)" ]]; then
     exit 1
 fi
 
-if ! command -v uvx > /dev/null 2>&1; then
-    echo "Error: uvx not found. Install uv (https://docs.astral.sh/uv/) so the release can run dmgbuild to lay out the DMG." >&2
-    exit 1
-fi
-
 VERSION_FILE="$ROOT_DIR/VERSION"
 if [[ ! -f "$VERSION_FILE" ]]; then
     echo "Error: VERSION file not found at $VERSION_FILE" >&2
@@ -111,9 +106,14 @@ else
     echo "Building without a provisioning profile. The app will not sync to iPhone."
 fi
 
+STAGE_DIR="$(mktemp -d)"
+DMG_TOOLS="${QUOTA_DMG_TOOLS:-}"
+if [[ -z "$DMG_TOOLS" ]]; then
+    DMG_TOOLS="$STAGE_DIR/tools"
+    bash scripts/prepare-dmg-tools.sh "$DMG_TOOLS"
+fi
 ./scripts/build-app.sh --release --sign "$IDENTITY"
 
-STAGE_DIR="$(mktemp -d)"
 STAGED_APP="$STAGE_DIR/Quota.app"
 ditto build/Quota.app "$STAGED_APP"
 xattr -cr "$STAGED_APP"
@@ -180,7 +180,7 @@ fi
 
 DMG_NAME="Quota-${VERSION}.dmg"
 STAGED_DMG="$STAGE_DIR/$DMG_NAME"
-uvx --from dmgbuild==2.0.0 dmgbuild \
+"$DMG_TOOLS/bin/dmgbuild" \
     -s "$ROOT_DIR/scripts/dmg-settings.py" \
     -D app="$STAGED_APP" \
     -D volume_icon="$ROOT_DIR/Assets/AppIcon.icns" \

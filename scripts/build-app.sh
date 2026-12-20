@@ -6,13 +6,14 @@ cd "$ROOT_DIR"
 
 CONFIG="debug"
 INSTALL=0
+REPLACE=0
 SIGN_IDENTITY="-"
 PROVISIONING_PROFILE="${QUOTA_PROVISIONING_PROFILE:-}"
 ENTITLEMENTS_FILE="$ROOT_DIR/Assets/QuotaCloudKit.entitlements"
 CONTAINER_IDENTIFIER="iCloud.com.yuhanwang.quota"
 
 usage() {
-    echo "Usage: [QUOTA_PROVISIONING_PROFILE=PATH] $0 [--debug | --release] [--install] [--sign IDENTITY]" >&2
+    echo "Usage: [QUOTA_PROVISIONING_PROFILE=PATH] $0 [--debug | --release] [--install [--replace]] [--sign IDENTITY]" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -27,6 +28,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --install)
             INSTALL=1
+            shift
+            ;;
+        --replace)
+            REPLACE=1
             shift
             ;;
         --sign)
@@ -44,6 +49,16 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ "$REPLACE" -eq 1 && "$INSTALL" -eq 0 ]]; then
+    echo "Error: --replace requires --install" >&2
+    exit 1
+fi
+
+if [[ "$INSTALL" -eq 1 && "$REPLACE" -eq 0 && ( -e /Applications/Quota.app || -L /Applications/Quota.app ) ]]; then
+    echo "Quota is already installed. Build without --install or explicitly use --install --replace." >&2
+    exit 1
+fi
 
 VERSION_FILE="$ROOT_DIR/VERSION"
 if [[ ! -f "$VERSION_FILE" ]]; then
@@ -252,12 +267,11 @@ xattr -cr "$OUTPUT_APP"
 codesign --verify --deep --strict "$OUTPUT_APP"
 
 if [[ "$INSTALL" -eq 1 ]]; then
-    TARGET_APP="/Applications/Quota.app"
-    echo "Installing to $TARGET_APP..."
-    rm -rf "$TARGET_APP"
-    ditto --norsrc --noextattr "$APP_DIR" "$TARGET_APP"
-    xattr -cr "$TARGET_APP"
-    echo "Installed: $TARGET_APP"
+    if [[ "$REPLACE" -eq 1 ]]; then
+        python3 scripts/install-app.py "$OUTPUT_APP" --replace
+    else
+        python3 scripts/install-app.py "$OUTPUT_APP"
+    fi
 fi
 
 echo "App bundle ready: $OUTPUT_APP"

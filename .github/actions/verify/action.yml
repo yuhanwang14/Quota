@@ -32,6 +32,15 @@ runs:
     - name: Check string localization rules
       shell: bash
       run: python3 scripts/lint-strings.py
+    - name: Compare the companion data inventory with the Swift models
+      shell: bash
+      run: python3 scripts/check-companion-fields.py
+    - name: Check release versions and the IPA validator with synthetic bundles
+      shell: bash
+      run: python3 scripts/check-ios-sdk.py --self-test
     - name: Package local app bundle
       shell: bash
       run: ./scripts/build-app.sh
+    - name: Verify staged installs and rollback in a temporary directory
+      shell: bash
+      run: python3 scripts/install-app.py --self-test build/Quota.app

@@ -15,7 +15,7 @@ CloudKit entitlements are restricted on macOS. A Developer ID build that claims 
 ## Decision
 
 1. Shared contract (`Sources/QuotaShared`)
-   - `CompanionSnapshot` is the only data that leaves the Mac. It holds rings per model family, the overall alert level, account groups, and usage summaries for today, 7 days, 30 days and all time. `CompanionSnapshotCodec` encodes it as JSON compressed with LZFSE, refuses payloads over 512 KB, and rejects any string longer than 64 characters, with a line break, or containing `@`, `/Users/`, `sk-`, `****` or `file://`.
+   - `CompanionSnapshot` is the only usage payload sent to CloudKit. It holds rings per model family, the overall alert level, account groups, and usage summaries for today, 7 days, 30 days and all time. `CompanionSnapshotCodec` encodes it as JSON compressed with LZFSE, refuses payloads over 512 KB, and rejects any string longer than 64 characters, with a line break, or containing `@`, `/Users/`, `sk-`, `****` or `file://`.
    - `CompanionCloudSchema` pins the container `iCloud.com.yuhanwang.quota`, the zone `QuotaCompanion`, the record type `MacSnapshot` and its keys. The module uses only Foundation and builds for macOS 26 and iOS 26, so the iPhone app decodes with the same code.
 2. Projection (`CompanionSnapshotProjector` in QuotaCore)
    - The projector maps the coordinator snapshot, preferences and a clock to a `CompanionSnapshot`. It never serializes `CoordinatorSnapshot` or the `--dump-snapshot` output.
@@ -53,21 +53,9 @@ CloudKit entitlements are restricted on macOS. A Developer ID build that claims 
    - Ineligible builds show `Local build, sync unavailable`, never touch CloudKit and run no extra refreshes. The menu bar app behaves exactly as before when sync is ineligible or off.
    - `Assets/QuotaCloudKit.entitlements` holds the application identifier `H757XFW8A9.com.yuhanwang.quota`, the team identifier, the CloudKit service, the container and the Production environment. `scripts/build-app.sh` copies the profile named by `QUOTA_PROVISIONING_PROFILE` to `Quota.app/Contents/embedded.provisionprofile` and signs with these entitlements. It refuses to start when a profile is set together with the ad-hoc identity, so an ad-hoc build can never claim the restricted entitlements. Without the variable the bundle is signed exactly as before. `scripts/release.sh` checks that the profile grants the application identifier and the container, and that the staged app embeds it and carries the entitlements. `release.yml` decodes the optional `MAC_PROVISIONING_PROFILE_BASE64` secret. Hardened runtime, timestamps and notarization are unchanged.
 
-## What leaves the Mac
+## Data boundary
 
-- Masked account names, account pool labels and slot tags, plan titles and levels, star flags and account status.
-- Window labels with remaining fractions, reset times rounded to the minute and alert levels.
-- Ring fractions for Claude, GPT and Gemini and the overall alert level.
-- Request counts, token counts, cache hit rates, unpriced token counts and API-equivalent cost estimates for today, 7 days, 30 days and all time.
-- Daily token totals and costs split into Claude, GPT, Gemini and other, and model display names with their requests, tokens and costs.
-- The Mac's time zone identifier, the generation time and the last quota and usage refresh times.
-
-## What never leaves the Mac
-
-- Emails, API keys, masked key fragments and local paths.
-- Raw account ids, ocx account id prefixes, API account id prefixes, local agy account folder names, ocx account labels and account pool log labels.
-- Conversation content, prompts, file names, workspace names and thread metadata.
-- `CoordinatorSnapshot`, the `--dump-snapshot` output, caches, preferences and diagnostics.
+The [companion data inventory](../companion-data.md) lists current fields and exclusions. [0031](0031-model-family-usage.md) and [0032](0032-extensible-family-totals.md) extend the original family breakdown. [0033](0033-service-quotas.md) adds service identifiers, balances, credit counts, expiry and reference flags. [0034](0034-sync-and-update-cancellation.md) defines cancellation and invalidation.
 
 ## Consequences
 

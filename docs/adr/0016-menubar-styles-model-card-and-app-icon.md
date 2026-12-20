@@ -10,10 +10,11 @@ The old menu bar icon was two tracks and a percentage. It did not show which pro
 
 ## Decision
 
-1. The menu bar has three styles. The user picks one of them in Settings, and each option has a preview next to it drawn from current real data.
+1. The menu bar has four styles. The user picks one of them in Settings, and each option has a preview next to it drawn from current real data.
    - Three-Color Rings. Claude, GPT, and Gemini get one ring each, in the same colors as the model colors in the panel, followed by the average remaining quota of the three.
    - Numbers in Rings. Three rings, each with that provider's remaining percentage written in its center.
-   - Icon & Today's Tokens. A segmented ring like the app icon, where the number of lit segments represents the average remaining quota of the three providers. It is followed by the average remaining quota and today's total tokens.
+   - Dual Rings. The outer ring shows five hours and the inner ring shows the week. A provider with only one reading falls back to a single ring.
+   - Logo & Tokens. A segmented ring like the app icon, where the number of lit segments represents the average remaining quota of the three providers. It is followed by the average remaining quota and today's total tokens.
 2. The value of each provider is weighted by plan capacity. For one provider, the same kind of quota window (5-hour, weekly, model-specific quota, and so on) across all watched accounts forms one pool. The remaining value of a pool is the sum of each account's remaining ratio times its capacity multiplier, divided by the sum of the multipliers. The provider shows the lowest of its pools, because the window that runs out first decides whether the provider can still be used. Accounts without a given window do not take part in that window's pool. The two Anthropic account pools are combined under Claude. The average across the three providers is taken per provider, with equal weight for each. The alert dot and hover tooltip still judge by the tightest single account, because an alert is about which account is about to run out.
    - `PlanCapacity` derives the capacity multiplier from the plan identifier that ocx reports, with Claude Pro and ChatGPT Plus as 1. The table lists the values as of 2026-12-08. The sources are the help centers of each provider and public statements by the Codex lead.
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-08)
+Accepted (2026-12-08). [ADR 0037](0037-verified-releases.md) updates the packaging environment.
 
 ## Context
 
@@ -12,7 +12,7 @@ The common way to get these records is to script Finder and let Finder write `.D
 
 ## Decision
 
-1. `scripts/release.sh` builds the DMG with dmgbuild, pinned to version 2.0.0. It runs `uvx --from dmgbuild==2.0.0 dmgbuild` only at release time and installs nothing. dmgbuild writes `.DS_Store` directly with the ds_store and mac_alias libraries. It uses hdiutil and `/usr/bin/SetFile` and never talks to Finder.
+1. `scripts/release.sh` builds the DMG with dmgbuild, pinned to version 2.0.0. The release uses a temporary Python environment with hash-checked wheels. dmgbuild writes `.DS_Store` directly with the ds_store and mac_alias libraries. It uses hdiutil and `/usr/bin/SetFile` and never talks to Finder.
 2. `scripts/dmg-settings.py` holds the layout. The window is 660 by 400 points with no toolbar, sidebar, status bar, tab bar or path bar. Icons are 128 points with 13 point labels. Quota.app sits at (165, 190) and the Applications symlink at (495, 190). The release script passes the app, the volume icon `Assets/AppIcon.icns` and the background as `-D` values.
    - The settings do not set `hide_extensions`. dmgbuild sets the hidden extension flag with `SetFile`, which adds a `com.apple.FinderInfo` attribute to the app bundle. `codesign --verify --strict` then rejects the mounted app. Finder already hides the `.app` extension of applications unless the user shows all filename extensions, and in that case the flag does not hide it either.
 3. The background is `Assets/dmg/background.png` at 660 by 400 pixels, with `background@2x.png` at 1320 by 800 pixels next to it. dmgbuild combines them into a HiDPI `.background.tiff` at the volume root. The art is a quiet light gradient with a drag arrow between the two icons and no text. The arrow is a row of grey segments that ends in one glowing mint segment and a mint chevron. It echoes the app icon, where one frosted segment glows mint.
@@ -21,7 +21,7 @@ The common way to get these records is to script Finder and let Finder write `.D
 
 ## Consequences
 
-- Releasing needs uv. `scripts/release.sh` stops before the build with a clear message when `uvx` is missing. On a machine where dmgbuild is not in the uv cache yet, the release needs network access to fetch it.
+- Releasing needs Python 3 with venv and pip. A clean release runner downloads the pinned wheels and rejects missing or mismatched hashes.
 - The app, `swift build`, `swift test` and `scripts/build-app.sh` stay free of third-party dependencies and run without network access. dmgbuild only takes part in release packaging.
 - A change to the window size or icon positions in `scripts/dmg-settings.py` also needs both background images redrawn to match.
-- Moving to a newer dmgbuild is a deliberate change to the pinned version in `scripts/release.sh`.
+- Review each version and wheel hash in `scripts/dmgbuild-requirements.txt` when upgrading dmgbuild.

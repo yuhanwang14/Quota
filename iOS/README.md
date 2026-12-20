@@ -2,6 +2,12 @@
 
 The iPhone app and its widgets show the snapshot that Quota for Mac publishes to the user's CloudKit private database. They never read local data sources, and they never write CloudKit records. The only CloudKit write is the database subscription for silent pushes.
 
+## Install a beta
+
+Install [TestFlight](https://apps.apple.com/app/testflight/id899247664) on an iPhone running iOS 26 or later. Accept a Quota invitation and install the build. On a paired Apple Watch running watchOS 26 or later, use automatic app installation or tap **Install** beside Quota in the iPhone Watch app. The watch receives updates from the phone. A signed Mac release using the same iCloud account supplies the data.
+
+Without an invitation, use the [simulator instructions](#build-in-the-simulator) with synthetic previews. The [companion data inventory](../docs/companion-data.md) explains what each device receives.
+
 ## Layout
 
 | Path | Contents |
@@ -84,15 +90,15 @@ The app entitlements set `aps-environment` to `production` to match the App Stor
 
 ## Release workflow
 
-Run **Release iOS** from the default branch in GitHub Actions. Merging a change does not upload a build. Keep **Restrict this build to internal TestFlight testing** selected for team builds. Apple will not accept these builds for external testing or App Store distribution. For a future store submission, make a new build with the restriction cleared.
+Run **Release iOS** from `main` in GitHub Actions using the `testflight` environment. The job verifies the branch tip before signing and again before upload. Merging a change does not upload a build. Keep **Restrict this build to internal TestFlight testing** selected for team builds. Apple will not accept these builds for external testing or App Store distribution. For a named external group, clear the restriction before building. Once processing finishes, select the group and build in App Store Connect. Complete Beta App Review if prompted. Verify the intended groups, tester list and public link setting separately. The workflow does not submit to the App Store.
 
-`.github/workflows/release-ios.yml` runs only when started by hand from the Actions tab. It signs manually because the App Store Connect API key has the Developer role, which cannot create certificates or profiles. The project itself stays on automatic signing for local development.
+`.github/workflows/release-ios.yml` runs on manual dispatch. It signs manually because the App Store Connect API key has the Developer role, which cannot create certificates or profiles. The project itself stays on automatic signing for local development.
 
 1. It checks for iOS and watchOS SDKs version 27 or later before installing any signing material. It imports the distribution certificate into a temporary keychain and installs all three provisioning profiles. It reads each profile's name from the decoded profile and checks its bundle ID.
 2. It archives the `QuotaPhone` scheme with `CODE_SIGN_STYLE=Manual`. `PROVISIONING_PROFILE_SPECIFIER=$(QUOTA_PROFILE_$(TARGET_NAME))` gives each target its own profile and gives the `QuotaShared` package target none.
 3. It sets the build number to `github.run_number` and reads the marketing version from the repository's `VERSION` file.
 4. It exports an IPA with `iOS/Config/ExportOptions.plist` after it fills in the profile names. The export step puts Apple’s system tools first in `PATH` so Xcode uses the same version of `rsync` for both sides of its local copy. A Homebrew build can reject Apple’s `--extended-attributes` flag and stop the export with `Copy failed`.
-5. It checks the SDK and minimum OS in each signed bundle. The iPhone app and widgets must use the iOS 27 SDK or later. The Watch app must use the watchOS 27 SDK or later. All three must keep the 26.0 deployment target. To check a local export, run `python3 scripts/check-ios-sdk.py --ipa path/to/QuotaPhone.ipa`.
+5. It checks the marketing version, build number, SDK and minimum OS in each signed bundle. The iPhone app and widgets must use the iOS 27 SDK or later. The Watch app must use the watchOS 27 SDK or later. All three must keep the 26.0 deployment target. To check a local export, run `python3 scripts/check-ios-sdk.py --ipa path/to/QuotaPhone.ipa`.
 6. It uploads the verified IPA to App Store Connect with `xcrun altool --upload-app`. The build appears in TestFlight once processing finishes.
 
 | Secret | Contents |
@@ -106,8 +112,8 @@ Run **Release iOS** from the default branch in GitHub Actions. Merging a change 
 | `NOTARY_API_KEY_ID` | Existing secret. Key ID of that API key |
 | `NOTARY_API_ISSUER_ID` | Existing secret. Issuer ID of that API key |
 
-Encode a file for a secret with `base64 -i <file> | pbcopy`.
+Use [environment-scoped secrets](../docs/releasing.md#signing-secrets) when provisioning these values. For a file, pipe the encoded value directly into `gh secret set NAME --env testflight`.
 
 ## Privacy
 
-The iPhone and widget privacy manifests declare UserDefaults access with reason `1C8F.1` for the App Group defaults. They declare no tracking and no collected data. The phone forwards only the fields listed in [ADR 0024](../docs/adr/0024-apple-watch-summary.md) to the paired watch. The watch declares no collected data or tracking.
+The iPhone and widget privacy manifests declare UserDefaults access with reason `1C8F.1` for the App Group defaults. They declare no tracking and no collected data. The [companion data inventory](../docs/companion-data.md) lists the fields the phone forwards to the paired watch. [ADR 0024](../docs/adr/0024-apple-watch-summary.md) explains the transport. The watch declares no collected data or tracking.

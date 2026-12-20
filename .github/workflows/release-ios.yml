@@ -18,12 +18,27 @@ concurrency:
 
 jobs:
   testflight:
+    if: github.repository == 'yuhanwang14/Quota' && github.ref == 'refs/heads/main'
+    environment: testflight
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       - name: Check iOS and watchOS SDKs
         run: python3 scripts/check-ios-sdk.py
+
+      - name: Confirm main before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$GITHUB_SHA" != "$current" ]]; then
+            echo "main changed. Dispatch the current revision instead." >&2
+            exit 1
+          fi
 
       - name: Install the distribution certificate and provisioning profiles
         id: signing
@@ -169,8 +184,19 @@ jobs:
             echo "Expected exactly one exported IPA" >&2
             exit 1
           fi
-          python3 scripts/check-ios-sdk.py --ipa "${packages[0]}"
+          python3 scripts/check-ios-sdk.py --ipa "${packages[0]}" --build-number "$GITHUB_RUN_NUMBER"
           echo "IPA_PATH=${packages[0]}" >> "$GITHUB_ENV"
+
+      - name: Confirm main before upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$GITHUB_SHA" != "$current" ]]; then
+            echo "main changed. Dispatch the current revision instead." >&2
+            exit 1
+          fi
 
       - name: Upload to App Store Connect
         env:

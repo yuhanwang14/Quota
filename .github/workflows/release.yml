@@ -7,18 +7,22 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  check:
+    if: github.repository == 'yuhanwang14/Quota' && github.ref == 'refs/heads/main'
     runs-on: macos-26
+    outputs:
+      should_release: ${{ steps.version.outputs.should_release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
 
@@ -43,9 +47,40 @@ jobs:
         if: steps.version.outputs.should_release == 'true'
         uses: ./.github/actions/verify
 
-      - name: Install uv
+  release:
+    needs: check
+    if: github.repository == 'yuhanwang14/Quota' && github.ref == 'refs/heads/main' && needs.check.outputs.should_release == 'true'
+    runs-on: macos-26
+    environment: macos-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Check version and release status
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [[ -z "$VERSION" ]]; then
+            echo "Error: VERSION is empty" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          python3 scripts/release-guard.py precheck \
+            --version "$VERSION" \
+            --sha "${GITHUB_SHA}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Prepare verified DMG tools
         if: steps.version.outputs.should_release == 'true' && steps.version.outputs.needs_build == 'true'
-        run: brew install uv
+        run: bash scripts/prepare-dmg-tools.sh "${RUNNER_TEMP}/quota-dmg-tools"
 
       - name: Build, sign, notarize and package DMG
         if: steps.version.outputs.should_release == 'true' && steps.version.outputs.needs_build == 'true'
@@ -105,7 +140,7 @@ jobs:
           QUOTA_NOTARY_KEY_ID="$NOTARY_API_KEY_ID" \
           QUOTA_NOTARY_ISSUER="$NOTARY_API_ISSUER_ID" \
           QUOTA_PROVISIONING_PROFILE="$QUOTA_PROVISIONING_PROFILE" \
-          ./scripts/release.sh
+          QUOTA_DMG_TOOLS="${RUNNER_TEMP}/quota-dmg-tools" ./scripts/release.sh
 
       - name: Extract changelog notes and publish release
         if: steps.version.outputs.should_release == 'true'
