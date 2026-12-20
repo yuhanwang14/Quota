@@ -244,7 +244,7 @@ struct SettingsView: View {
                                     .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
                             }
 
-                            Text(verbatim: account.provider.quotaService?.displayName(locale: locale) ?? account.provider.visualGroup.displayTitle(locale: locale))
+                            Text(verbatim: account.quotaProvider.quotaService?.displayName(locale: locale) ?? account.quotaProvider.visualGroup.displayTitle(locale: locale))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)

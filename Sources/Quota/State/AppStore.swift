@@ -175,7 +175,6 @@ final class AppStore {
     var detailCodexRange: UsageRange = .all
     var detailClaudeRange: UsageRange = .all
     var detailAgyRange: UsageRange = .all
-    var detailCursorRange: UsageRange = .all
     var diagnosticsSnapshot: DiagnosticsSnapshot? { detailState.diagnosticsSnapshot }
     var isLoadingDiagnostics: Bool { detailState.isLoadingDiagnostics }
     var toolDiscoveryInfos: [ManagedTool: ToolDiscoveryInfo] { detailState.toolDiscoveryInfos }
@@ -644,28 +643,13 @@ final class AppStore {
     }
 
     func togglePin(accountID: String) {
-        var nextPins = focusStatus.resolvedPinnedIDs
-        if nextPins.contains(accountID) {
-            nextPins.subtract([accountID])
-        } else {
-            nextPins.insert(accountID)
-        }
-        commitPreferences { prefs in
-            prefs.hasCustomizedPins = true
-            prefs.pinnedAccountIDs = nextPins
-        }
+        setPinned(accountID, pinned: !preferences.editablePinnedIDs(focus: focusStatus).contains(accountID))
     }
 
     func setPinned(_ accountID: String, pinned: Bool) {
-        var nextPins = focusStatus.resolvedPinnedIDs
-        if pinned {
-            nextPins.insert(accountID)
-        } else {
-            nextPins.subtract([accountID])
-        }
+        let focus = focusStatus
         commitPreferences { prefs in
-            prefs.hasCustomizedPins = true
-            prefs.pinnedAccountIDs = nextPins
+            prefs.setPinned(accountID, pinned: pinned, focus: focus)
         }
     }
 
@@ -936,7 +920,7 @@ final class AppStore {
     }
 
     func isPinned(_ account: QuotaAccount) -> Bool {
-        focusStatus.resolvedPinnedIDs.contains(account.id)
+        preferences.visiblePinnedIDs(focus: focusStatus).contains(account.id)
     }
 
     func allAccountsOrdered() -> [QuotaAccount] {
@@ -1142,7 +1126,7 @@ final class AppStore {
     }
 
     func accounts(for group: VisualProviderGroup) -> [QuotaAccount] {
-        FocusAggregator.visibleQuotaAccounts(snapshot.allQuotaAccounts).filter { $0.provider.visualGroup == group }
+        FocusAggregator.visibleQuotaAccounts(snapshot.allQuotaAccounts).filter { $0.quotaProvider.visualGroup == group }
     }
 
     func capacityMultiplier(for account: QuotaAccount) -> Double {

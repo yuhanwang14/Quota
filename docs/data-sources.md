@@ -43,7 +43,7 @@ Per-step tokens come from the `metadata` column of the `steps` table in each con
 | 9.9 | Thinking tokens |
 | 9.11 | Response ID, used for deduplication |
 
-The model comes from the model enum and model ID in the `gen_metadata` table. When a conversation database with the same name appears in more than one directory, only one copy is read. Each response ID counts only once. Each step is priced at that day's price.
+The model comes from the model enum and model ID in the `gen_metadata` table. When a conversation database with the same name appears in more than one directory, only one copy is read. Each nonempty response ID counts once within that conversation. An ID reused in another conversation is independent. A renamed database copy has a different conversation name and can therefore contribute twice. Keep renamed backups outside the scanned directories. Each step is priced at that day's price.
 
 Speed equals the step's output tokens divided by the time from creation to generation end, which includes the wait for the first token. Only steps with a duration between 0.05 seconds and 30 minutes, valid nanosecond fields and output greater than 0 enter the calculation.
 

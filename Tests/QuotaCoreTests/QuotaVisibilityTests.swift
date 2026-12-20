@@ -5,6 +5,7 @@ import Testing
 struct QuotaVisibilityTests {
     private func account(
         _ id: String = "a",
+        source: DataSourceKind = .ocx,
         provider: ProviderID = .cursor,
         plan: String? = nil,
         primary: QuotaMetric? = nil,
@@ -14,7 +15,7 @@ struct QuotaVisibilityTests {
         health: AccountHealth = .unknown
     ) -> QuotaAccount {
         QuotaAccount(
-            id: id, source: .ocx, provider: provider, accountKind: .oauth, displayName: "Account",
+            id: id, source: source, provider: provider, accountKind: source == .agy ? .modelGroup : .oauth, displayName: "Account",
             plan: plan, isActive: true, isPaused: paused, needsReauth: needsReauth, health: health,
             quotaUnavailable: primary == nil && secondary == nil,
             primaryWindows: primary.map { [QuotaWindow(id: "week", label: "Week", kind: .weekly, metric: $0)] } ?? [],
@@ -24,9 +25,12 @@ struct QuotaVisibilityTests {
 
     @Test("Main groups and explicit account warnings stay visible without quota")
     func emptyAccounts() {
-        for provider in [ProviderID.openai, .anthropic, .anthropic2, .antigravity] {
+        for provider in [ProviderID.openai, .anthropic, .anthropic2] {
             #expect(account(provider: provider).showsQuotaCard)
         }
+        #expect(account(source: .agy, provider: .antigravity).showsQuotaCard)
+        #expect(!account(provider: .antigravity).showsQuotaCard)
+        #expect(!account(provider: .googleAntigravity).showsQuotaCard)
         #expect(!account().showsQuotaCard)
         #expect(!account(plan: "Pro").showsQuotaCard)
         #expect(!account(provider: .opencodeGo, primary: .unavailable, secondary: .unavailable).showsQuotaCard)

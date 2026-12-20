@@ -84,16 +84,15 @@ struct HairlineDivider: View {
 
 struct QuotaProgressBar: View {
     let metric: QuotaMetric
+    let alertLevel: MenuBarAlertLevel
     let direction: QuotaDisplayDirection
     let autoSwitchUsedThreshold: Double?
     let reduceTransparency: Bool
-    let differentiateWithoutColor: Bool
     var height: CGFloat = 6
     var brand: Color = .accentColor
 
     var body: some View {
         let displayFrac = min(max(metric.displayFraction(for: direction) ?? 0, 0), 1)
-        let fillColor = resolvedBarColor()
 
         GeometryReader { proxy in
             let width = max(0, proxy.size.width)
@@ -126,43 +125,40 @@ struct QuotaProgressBar: View {
         .frame(height: 10)
     }
 
-    private func resolvedBarColor() -> Color {
-        guard let remaining = metric.remainingFraction else {
-            return brand
+    var fillColor: Color {
+        switch alertLevel {
+        case .red: .red
+        case .amber: .orange
+        case .none: brand
         }
-        if remaining <= 0.05 + PanelMetrics.thresholdEpsilon {
-            return .red
-        }
-        if remaining <= 0.20 + PanelMetrics.thresholdEpsilon {
-            return .orange
-        }
-        return brand
     }
 }
 
 struct StatusAlertSymbol: View {
-    let remainingFraction: Double?
+    let alertLevel: MenuBarAlertLevel
     let isAbnormal: Bool
     let differentiateWithoutColor: Bool
 
+    var symbol: (name: String, color: Color, label: LocalizedStringKey)? {
+        guard differentiateWithoutColor else { return nil }
+        switch alertLevel {
+        case .red:
+            return ("exclamationmark.octagon.fill", .red, "accessibility.quota_critical")
+        case .amber:
+            return ("exclamationmark.triangle.fill", .orange, "accessibility.quota_low")
+        case .none where isAbnormal:
+            return ("exclamationmark.circle.fill", .orange, "accessibility.account_abnormal")
+        case .none:
+            return nil
+        }
+    }
+
     var body: some View {
-        if differentiateWithoutColor {
-            if let rem = remainingFraction, rem <= 0.05 + PanelMetrics.thresholdEpsilon {
-                Image(systemName: "exclamationmark.octagon.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.red)
-                    .accessibilityLabel(Text("accessibility.quota_critical", bundle: .module))
-            } else if let rem = remainingFraction, rem <= 0.20 + PanelMetrics.thresholdEpsilon {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel(Text("accessibility.quota_low", bundle: .module))
-            } else if isAbnormal {
-                Image(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel(Text("accessibility.account_abnormal", bundle: .module))
-            }
+        if let symbol {
+            Image(systemName: symbol.name)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(symbol.color)
+                .accessibilityLabel(Text(symbol.label, bundle: .module))
         }
     }
 }

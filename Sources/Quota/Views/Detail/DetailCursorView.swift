@@ -13,11 +13,7 @@ struct DetailCursorView: View {
             store: store,
             title: QuotaL10n.resource("sidebar.cursor"),
             sourceFilter: .ocx,
-            range: Binding(
-                get: { store.detailCursorRange },
-                set: { store.detailCursorRange = $0 }
-            ),
-            isNoTokenSource: true,
+            range: nil,
             refreshHelp: QuotaL10n.string("detail.cursor.refresh_help", table: "Detail", locale: locale),
             onRefresh: {
                 store.retrySource(.cursorHistory)
@@ -123,16 +119,17 @@ struct DetailCursorView: View {
 
             switch window.metric {
             case .utilization:
+                let alertLevel = account.alertLevel(for: window)
                 QuotaProgressBar(
                     metric: window.metric,
+                    alertLevel: alertLevel,
                     direction: direction,
                     autoSwitchUsedThreshold: account.autoSwitchUsedThreshold,
-                    reduceTransparency: store.reduceTransparency,
-                    differentiateWithoutColor: store.differentiateWithoutColor
+                    reduceTransparency: store.reduceTransparency
                 )
 
                 StatusAlertSymbol(
-                    remainingFraction: window.metric.remainingFraction,
+                    alertLevel: alertLevel,
                     isAbnormal: account.isAbnormal,
                     differentiateWithoutColor: store.differentiateWithoutColor
                 )
@@ -225,6 +222,9 @@ struct DetailCursorView: View {
             lines.append(QuotaL10n.string("quota.window.tooltip.unavailable", locale: locale))
         }
 
+        if window.isDisplayOnly {
+            lines.append(CompanionWindowValue.referenceText(locale: locale))
+        }
         if let planLine = store.planCapacityLine(for: account) {
             lines.append(planLine)
         }

@@ -1,6 +1,10 @@
 public extension QuotaAccount {
+    var quotaProvider: ProviderID {
+        source == .ocx && provider == .antigravity ? .googleAntigravity : provider
+    }
+
     var showsQuotaCard: Bool {
-        if provider.visualGroup != .other || needsReauth || isPaused || health.isAbnormal {
+        if quotaProvider.visualGroup != .other || needsReauth || isPaused || health.isAbnormal {
             return true
         }
         return primaryWindows.contains(where: \.hasDisplayableMetric)

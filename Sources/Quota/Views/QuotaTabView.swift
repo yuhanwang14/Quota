@@ -229,7 +229,7 @@ struct QuotaTabView: View {
         ForEach(sortedGroups, id: \.self) { group in
             let groupAccounts = store.accounts(for: group)
             if group == .other {
-                let sections = QuotaService.sections(for: groupAccounts, service: \.provider.quotaService)
+                let sections = QuotaService.sections(for: groupAccounts, service: \.quotaProvider.quotaService)
                 ForEach(sections, id: \.service) { section in
                     if section.service == .other {
                         otherGroupSection(accounts: section.accounts, now: now)
@@ -458,7 +458,7 @@ private struct StandardAccountRowView: View {
         let compact = singleServiceAccount && !isPinned && !account.isAbnormal
             && account.displayNameKind != .explicit && account.disambiguator == nil
             && account.slotTag == nil && account.slotKind == nil && planLine == nil
-        let windows = account.provider.visualGroup == .other
+        let windows = account.quotaProvider.visualGroup == .other
             ? account.primaryWindows + account.secondaryWindows : account.primaryWindows
 
         VStack(alignment: .leading, spacing: 4) {
@@ -541,7 +541,7 @@ private struct StandardAccountRowView: View {
                 }
             }
 
-            if account.provider.visualGroup != .other && !account.secondaryWindows.isEmpty {
+            if account.quotaProvider.visualGroup != .other && !account.secondaryWindows.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(account.secondaryWindows) { window in
                         secondaryWindowCapsule(window: window, direction: direction, now: now)
@@ -649,7 +649,7 @@ private struct CompactOtherAccountRowView: View {
 
                 if account.isAbnormal {
                     StatusAlertSymbol(
-                        remainingFraction: account.bottleneckRemainingFraction,
+                        alertLevel: MenuBarAlertLevel(remainingFraction: account.bottleneckRemainingFraction),
                         isAbnormal: true,
                         differentiateWithoutColor: true
                     )
@@ -769,21 +769,22 @@ private struct CompactOtherAccountRowView: View {
                     .foregroundStyle(.secondary)
             case .utilization:
                 if account.primaryWindows.count == 1 {
+                    let alertLevel = account.alertLevel(for: first)
                     HStack(spacing: 6) {
                         Text(verbatim: first.localizedLabel(locale: locale))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                         QuotaProgressBar(
                             metric: first.metric,
+                            alertLevel: alertLevel,
                             direction: direction,
                             autoSwitchUsedThreshold: account.autoSwitchUsedThreshold,
-                            reduceTransparency: store.reduceTransparency,
-                            differentiateWithoutColor: store.differentiateWithoutColor
+                            reduceTransparency: store.reduceTransparency
                         )
                         .frame(width: 62)
 
                         StatusAlertSymbol(
-                            remainingFraction: first.metric.remainingFraction,
+                            alertLevel: alertLevel,
                             isAbnormal: account.isAbnormal,
                             differentiateWithoutColor: store.differentiateWithoutColor
                         )
@@ -897,19 +898,20 @@ private struct QuotaWindowRowView: View {
     private var metricContent: some View {
         switch window.metric {
         case .utilization:
+            let alertLevel = account.alertLevel(for: window)
             QuotaProgressBar(
                 metric: window.metric,
+                alertLevel: alertLevel,
                 direction: direction,
                 autoSwitchUsedThreshold: account.autoSwitchUsedThreshold,
                 reduceTransparency: reduceTransparency,
-                differentiateWithoutColor: differentiateWithoutColor,
-                brand: account.provider.quotaService?.color
-                    ?? CompanionSnapshotProjector.ringGroups.first { $0.group == account.provider.visualGroup }?.family.color
+                brand: account.quotaProvider.quotaService?.color
+                    ?? CompanionSnapshotProjector.ringGroups.first { $0.group == account.quotaProvider.visualGroup }?.family.color
                     ?? .accentColor
             )
 
             StatusAlertSymbol(
-                remainingFraction: window.metric.remainingFraction,
+                alertLevel: alertLevel,
                 isAbnormal: account.isAbnormal,
                 differentiateWithoutColor: differentiateWithoutColor
             )
@@ -919,7 +921,7 @@ private struct QuotaWindowRowView: View {
                 .monospacedDigit()
                 .frame(minWidth: 36, alignment: .trailing)
 
-            if window.resetAt != nil || account.provider.visualGroup != .other {
+            if window.resetAt != nil || account.quotaProvider.visualGroup != .other {
                 let countdown = MetricFormatters.formatCountdown(until: window.resetAt, now: now, locale: locale)
                 let expiry = window.resetAt.map { CompanionWindowValue.expiryText($0, now: now, locale: locale) }
                 Text(verbatim: window.isExpiry ? (expiry ?? countdown) : countdown)
@@ -998,7 +1000,7 @@ private struct QuotaWindowRowView: View {
             if account.source == .agy,
                window.kind == .fiveHour,
                let weekly = (account.primaryWindows + account.secondaryWindows).first(where: { $0.kind == .weekly }),
-               let weeklyRemaining = weekly.metric.remainingFraction,
+               let weeklyRemaining = account.activeRemainingFraction(for: weekly),
                weeklyRemaining <= PanelMetrics.thresholdEpsilon {
                 lines.append(QuotaL10n.string("quota.window.tooltip.weekly_exhausted", locale: locale))
             }
@@ -1012,6 +1014,9 @@ private struct QuotaWindowRowView: View {
             lines.append(QuotaL10n.string("quota.window.tooltip.unavailable", locale: locale))
         }
 
+        if window.isDisplayOnly {
+            lines.append(CompanionWindowValue.referenceText(locale: locale))
+        }
         if let planLine {
             lines.append(planLine)
         }

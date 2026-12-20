@@ -1,7 +1,10 @@
+import Darwin
 import Foundation
+import os
 
 public struct SnapshotCacheStore: Sendable {
     public let fileURL: URL
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     public init(fileURL: URL? = nil) {
         if let fileURL {
@@ -17,6 +20,55 @@ public struct SnapshotCacheStore: Sendable {
 
     private struct VersionHeader: Decodable {
         let schemaVersion: Int
+        let historyGeneration: UUID?
+    }
+
+    private struct Manifest: Codable, Sendable {
+        let schemaVersion: Int
+        let historyGeneration: UUID
+        let savedAt: Date
+        let ocxAccounts: SourceFetchState<[QuotaAccount]>
+        let agyAccounts: SourceFetchState<[QuotaAccount]>
+        let agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>]
+    }
+
+    private struct HistoryFile: Codable {
+        let generation: UUID
+        let snapshot: AppSnapshotCache
+    }
+
+    private struct Committed: Sendable {
+        let manifest: Manifest
+        let history: AppSnapshotCache
+        let manifestIdentity: FileIdentity
+        let historyIdentity: FileIdentity
+    }
+
+    private struct State: Sendable {
+        var committed: Committed?
+        var historyEncodeCount = 0
+    }
+
+    var historyEncodeCount: Int {
+        state.withLock { $0.historyEncodeCount }
+    }
+
+    private struct FileIdentity: Equatable, Sendable {
+        let device: dev_t
+        let inode: ino_t
+        let size: off_t
+        let mtimeSec: Int
+        let mtimeNsec: Int
+
+        init?(_ url: URL) {
+            var info = stat()
+            guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+            device = info.st_dev
+            inode = info.st_ino
+            size = info.st_size
+            mtimeSec = info.st_mtimespec.tv_sec
+            mtimeNsec = info.st_mtimespec.tv_nsec
+        }
     }
 
     private struct LegacySanitizedSnapshot: Decodable {
@@ -36,17 +88,35 @@ public struct SnapshotCacheStore: Sendable {
     }
 
     public func load() -> AppSnapshotCache? {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            return nil
-        }
-        do {
+        try? withCacheLock { state -> AppSnapshotCache? in
+            state.committed = nil
+            guard FileIdentity(fileURL) != nil else {
+                if !FileManager.default.fileExists(atPath: fileURL.path) {
+                    removeOldHistory(keeping: nil)
+                }
+                return nil
+            }
             let data = try Data(contentsOf: fileURL)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             let header = try decoder.decode(VersionHeader.self, from: data)
+            guard (2...AppSnapshotCache.currentSchemaVersion).contains(header.schemaVersion) else { return nil }
+            removeOldHistory(keeping: header.historyGeneration)
             switch header.schemaVersion {
             case AppSnapshotCache.currentSchemaVersion:
-                let decoded = try decoder.decode(AppSnapshotCache.self, from: data)
+                let decoded: AppSnapshotCache
+                let manifest: Manifest?
+                if let generation = header.historyGeneration {
+                    manifest = try decoder.decode(Manifest.self, from: data)
+                    let url = historyURL(generation)
+                    guard FileIdentity(url) != nil else { return nil }
+                    let history = try decoder.decode(HistoryFile.self, from: Data(contentsOf: url))
+                    guard history.generation == generation else { return nil }
+                    decoded = history.snapshot
+                } else {
+                    manifest = nil
+                    decoded = try decoder.decode(AppSnapshotCache.self, from: data)
+                }
                 guard decoded.schemaVersion == AppSnapshotCache.currentSchemaVersion else {
                     return nil
                 }
@@ -71,11 +141,11 @@ public struct SnapshotCacheStore: Sendable {
                 let migrated7d = migratingUsageState(decoded.ocxUsage7d, forceAll: false, reapplyPricing: ocxReapplyPricing, clearFetchedAt: ocxClearFetchedAt)
                 let migrated30d = migratingUsageState(decoded.ocxUsage30d, forceAll: false, reapplyPricing: ocxReapplyPricing, clearFetchedAt: ocxClearFetchedAt)
                 let migratedAll = migratingUsageState(decoded.ocxUsageAll, forceAll: false, reapplyPricing: ocxReapplyPricing, clearFetchedAt: ocxClearFetchedAt)
-                let sanitizedOcxAccounts = decoded.ocxAccounts.mapValue { accounts in accounts.map { $0.sanitized() } }
-                let sanitizedAgyAccounts = decoded.agyAccounts.mapValue { accounts in accounts.map { $0.sanitized() } }
-                let sanitizedAgyExtraAccounts = decoded.agyExtraAccounts.mapValues { state in
-                    state.mapValue { accounts in accounts.map { $0.sanitized() } }
-                }
+                let sanitizedOcxAccounts = (manifest?.ocxAccounts ?? decoded.ocxAccounts).mapValue { $0.map { $0.sanitized() } }
+                let sanitizedAgyAccounts = (manifest?.agyAccounts ?? decoded.agyAccounts).mapValue { $0.map { $0.sanitized() } }
+                let sanitizedAgyExtraAccounts = (manifest?.agyExtraAccounts ?? decoded.agyExtraAccounts)
+                    .filter { AgyAccountDiscovery.isValidAccountName($0.key) }
+                    .mapValues { $0.mapValue { $0.map { $0.sanitized() } } }
                 let sanitizedCodex = decoded.codexHistory.mapValue { $0.sanitized() }
                 let sanitizedClaude = claudeReapplyPricing
                     ? migratingClaudeState(decoded.claudeHistory, clearFetchedAt: claudeClearFetchedAt).mapValue { $0.sanitized() }
@@ -109,9 +179,9 @@ public struct SnapshotCacheStore: Sendable {
                     ? nil
                     : (decoded.codexRolloutTimeZoneIdentifier ?? ((codexPriceChanged && decoded.codexTokenHistory.value?.events != nil) ? codexCacheTimeZone.identifier : nil))
 
-                return AppSnapshotCache(
+                let migrated = AppSnapshotCache(
                     schemaVersion: AppSnapshotCache.currentSchemaVersion,
-                    savedAt: decoded.savedAt,
+                    savedAt: manifest?.savedAt ?? decoded.savedAt,
                     ocxAccounts: sanitizedOcxAccounts,
                     agyAccounts: sanitizedAgyAccounts,
                     agyExtraAccounts: sanitizedAgyExtraAccounts,
@@ -146,6 +216,13 @@ public struct SnapshotCacheStore: Sendable {
                     claudeAllocationVersion: ClaudeHistoryReader.allocationAlgorithmVersion,
                     claudePriceCatalogVersion: ModelPriceCatalog.version
                 )
+                if let manifest {
+                    let history = Self.historyOnly(migrated)
+                    if history == decoded {
+                        state.committed = committed(manifest: manifest, history: history)
+                    }
+                }
+                return migrated
 
             case 8:
                 let decoded = try decoder.decode(AppSnapshotCache.self, from: data)
@@ -260,8 +337,6 @@ public struct SnapshotCacheStore: Sendable {
             default:
                 return nil
             }
-        } catch {
-            return nil
         }
     }
 
@@ -319,14 +394,142 @@ public struct SnapshotCacheStore: Sendable {
         }
     }
 
-    public func save(_ snapshot: AppSnapshotCache) throws {
-        let dir = fileURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    private static func historyOnly(_ snapshot: AppSnapshotCache) -> AppSnapshotCache {
+        AppSnapshotCache(
+            schemaVersion: snapshot.schemaVersion,
+            savedAt: Date(timeIntervalSince1970: 0),
+            ocxAccounts: SourceFetchState(),
+            agyAccounts: SourceFetchState(),
+            ocxUsageToday: snapshot.ocxUsageToday.forStorage,
+            ocxUsage7d: snapshot.ocxUsage7d.forStorage,
+            ocxUsage30d: snapshot.ocxUsage30d.forStorage,
+            ocxUsageAll: snapshot.ocxUsageAll.forStorage,
+            codexHistory: snapshot.codexHistory.forStorage,
+            codexTokenHistory: snapshot.codexTokenHistory.forStorage,
+            claudeHistory: snapshot.claudeHistory.forStorage,
+            agyHistory: snapshot.agyHistory.forStorage,
+            agyTokenHistory: snapshot.agyTokenHistory.forStorage,
+            cursorHistory: snapshot.cursorHistory.forStorage,
+            historyFileStamps: snapshot.historyFileStamps.mapValues { $0.sanitized() },
+            codexRolloutFileCache: snapshot.codexRolloutFileCache,
+            codexRolloutReaderVersion: snapshot.codexRolloutReaderVersion,
+            codexRolloutCutoffDate: snapshot.codexRolloutCutoffDate,
+            codexRolloutTimeZoneIdentifier: snapshot.codexRolloutTimeZoneIdentifier,
+            codexRolloutPriceCatalogVersion: snapshot.codexRolloutPriceCatalogVersion,
+            agyTokenFileCache: snapshot.agyTokenFileCache,
+            agyTokenReaderVersion: snapshot.agyTokenReaderVersion,
+            agyTokenTimeZoneIdentifier: snapshot.agyTokenTimeZoneIdentifier,
+            agyTokenPriceCatalogVersion: snapshot.agyTokenPriceCatalogVersion,
+            ocxDerivedCostVersion: snapshot.ocxDerivedCostVersion,
+            ocxPriceCatalogVersion: snapshot.ocxPriceCatalogVersion,
+            claudeAllocationVersion: snapshot.claudeAllocationVersion,
+            claudePriceCatalogVersion: snapshot.claudePriceCatalogVersion
+        )
+    }
 
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(snapshot)
-        try data.write(to: fileURL, options: [.atomic])
+    private func withCacheLock<Result: Sendable>(_ body: @Sendable (inout State) throws -> Result) throws -> Result {
+        let lockURL = fileURL.appendingPathExtension("lock")
+        let fd = Darwin.open(lockURL.path, O_RDONLY | O_CREAT | O_EXLOCK | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { Darwin.close(fd) }
+        return try state.withLock { try body(&$0) }
+    }
+
+    private func historyURL(_ generation: UUID) -> URL {
+        fileURL.appendingPathExtension("history-\(generation.uuidString).json")
+    }
+
+    private func removeOldHistory(keeping generation: UUID?) {
+        let directory = fileURL.deletingLastPathComponent()
+        let prefix = fileURL.lastPathComponent + ".history-"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix(".json") {
+            let token = name.dropFirst(prefix.count).dropLast(5)
+            guard let id = UUID(uuidString: String(token)), id != generation,
+                  historyURL(id).lastPathComponent == name else { continue }
+            _ = Darwin.unlink(historyURL(id).path)
+        }
+    }
+
+    private func committed(manifest: Manifest, history: AppSnapshotCache) -> Committed? {
+        guard let manifestIdentity = FileIdentity(fileURL),
+              let historyIdentity = FileIdentity(historyURL(manifest.historyGeneration)) else { return nil }
+        return Committed(
+            manifest: manifest,
+            history: history,
+            manifestIdentity: manifestIdentity,
+            historyIdentity: historyIdentity
+        )
+    }
+
+    public func save(_ snapshot: AppSnapshotCache) throws {
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        try withCacheLock { state in
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            guard snapshot.schemaVersion == AppSnapshotCache.currentSchemaVersion else {
+                try encoder.encode(snapshot).write(to: fileURL, options: .atomic)
+                state.committed = nil
+                removeOldHistory(keeping: nil)
+                return
+            }
+
+            let history = Self.historyOnly(snapshot)
+            let ocx = snapshot.ocxAccounts.forStorage
+            let agy = snapshot.agyAccounts.forStorage
+            let extras = snapshot.agyExtraAccounts
+                .filter { AgyAccountDiscovery.isValidAccountName($0.key) }
+                .mapValues(\.forStorage)
+            let reusable: UUID?
+            if let previous = state.committed,
+               previous.history == history,
+               previous.manifestIdentity == FileIdentity(fileURL),
+               previous.historyIdentity == FileIdentity(historyURL(previous.manifest.historyGeneration)) {
+                if previous.manifest.ocxAccounts == ocx, previous.manifest.agyAccounts == agy,
+                   previous.manifest.agyExtraAccounts == extras { return }
+                reusable = previous.manifest.historyGeneration
+            } else {
+                reusable = nil
+            }
+
+            let generation = reusable ?? UUID()
+            let manifest = Manifest(
+                schemaVersion: snapshot.schemaVersion,
+                historyGeneration: generation,
+                savedAt: snapshot.savedAt,
+                ocxAccounts: ocx,
+                agyAccounts: agy,
+                agyExtraAccounts: extras
+            )
+            let data = try encoder.encode(manifest)
+            if reusable == nil {
+                state.historyEncodeCount += 1
+                let file = HistoryFile(generation: generation, snapshot: history)
+                try encoder.encode(file).write(to: historyURL(generation), options: .atomic)
+            }
+            do {
+                try data.write(to: fileURL, options: .atomic)
+            } catch {
+                if reusable == nil { _ = Darwin.unlink(historyURL(generation).path) }
+                throw error
+            }
+            state.committed = committed(manifest: manifest, history: history)
+            if reusable == nil { removeOldHistory(keeping: generation) }
+        }
+    }
+}
+
+private extension SourceFetchState {
+    var forStorage: Self {
+        var copy = self
+        copy.lastError = lastError?.sanitized()
+        if let fetchedAt {
+            copy.fetchedAt = Date(timeIntervalSince1970: fetchedAt.timeIntervalSince1970.rounded(.down))
+        }
+        return copy
     }
 }

@@ -382,14 +382,12 @@ public enum FocusAggregator {
         var poolsByGroup: [VisualProviderGroup: [String: WindowPoolAccumulator]] = [:]
         for account in visibleQuotaAccounts(accounts) where focusedIDs.contains(account.id) && !account.isBalanceOrUnlimitedOrDisabledOnly {
             guard !account.quotaUnavailable else { continue }
-            if account.source == .agy && account.provider.visualGroup == .antigravity
-                && account.poolKind != .gemini && !AgyQuotaMapper.isGeminiPool(account) {
-                continue
-            }
+            let group = account.quotaProvider.visualGroup
+            if group == .antigravity && !AgyQuotaMapper.isGeminiPool(account) { continue }
             let capacity = capacityMultiplier(account)
             guard capacity.isFinite, capacity > 0 else { continue }
-            for window in account.primaryWindows where !window.isDisplayOnly {
-                guard let remaining = window.metric.remainingFraction else { continue }
+            for window in account.primaryWindows {
+                guard let remaining = account.activeRemainingFraction(for: window) else { continue }
                 let windowKey: String
                 switch window.kind {
                 case .fiveHour, .weekly, .monthly, .daily:
@@ -397,11 +395,11 @@ public enum FocusAggregator {
                 case .modelScoped, .custom, .balance:
                     windowKey = "\(window.kind.rawValue):\(window.label)"
                 }
-                var pool = poolsByGroup[account.provider.visualGroup, default: [:]][windowKey]
+                var pool = poolsByGroup[group, default: [:]][windowKey]
                     ?? WindowPoolAccumulator(kind: window.kind, remaining: 0, capacity: 0)
                 pool.remaining += remaining * capacity
                 pool.capacity += capacity
-                poolsByGroup[account.provider.visualGroup, default: [:]][windowKey] = pool
+                poolsByGroup[group, default: [:]][windowKey] = pool
             }
         }
         return poolsByGroup.compactMapValues { pools in
@@ -506,8 +504,8 @@ public enum FocusAggregator {
             remainingFraction: minRemaining,
             usedFraction: used,
             bottleneckAccountID: minAccount?.id,
-            bottleneckLabel: minAccount?.provider.visualGroup.displayTitle(locale: Locale(identifier: "en")),
-            bottleneckGroup: minAccount?.provider.visualGroup,
+            bottleneckLabel: minAccount?.quotaProvider.visualGroup.displayTitle(locale: Locale(identifier: "en")),
+            bottleneckGroup: minAccount?.quotaProvider.visualGroup,
             alertLevel: trackAlert,
             isOffline: isOffline,
             backupHints: backupHints

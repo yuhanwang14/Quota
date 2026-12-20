@@ -48,6 +48,7 @@ flowchart LR
     CURSOR --> RC
     RC --> SNAP[CoordinatorSnapshot]
     SNAP --> CACHE[(snapshot.json)]
+    CACHE --> HIST[(History generation)]
     SNAP --> STORE[AppStore]
     STORE --> OVR[OverviewReportCache]
     OVR --> REPORT[OverviewReport]
@@ -58,11 +59,11 @@ flowchart LR
     PROJ --> CK[(CloudKit private database)]
 ```
 
-1. `RefreshCoordinator` collects data from the five coding tools. By default ocx quota refreshes every 10 seconds and agy quota every 30 seconds. Settings offer 5, 10 or 30 seconds. A background loop checks once a second which source is due. ocx and agy refresh independently, and each source has at most one request in flight. In low power mode or while the screen sleeps, the intervals double. Usage refreshes on demand when the panel opens or when the tab or range changes, and every 5 minutes for all four ranges while iPhone sync is on. Local history for Codex, Claude Code and Antigravity loads lazily when the detail window opens or the all-time range is selected, and it is skipped when the file modification time has not changed. Failed ocx and agy quota polls back off independently from their poll intervals while other sources start at 60 seconds, doubling on each retry up to 15 minutes. The panel does not show a warning for a single failure until the cached data passes its stale threshold.
+1. `RefreshCoordinator` collects data from the five coding tools. By default ocx quota refreshes every 10 seconds and agy quota every 30 seconds. Settings offer 5, 10 or 30 seconds. A background loop checks once a second which source is due. ocx and agy refresh independently, and each source has at most one request in flight. In low power mode or while the screen sleeps, the intervals double. Usage refreshes on demand when the panel opens or when the tab or range changes, and every 5 minutes for all four ranges while iPhone sync is on. Merged usage loads local histories on demand for every range. For short ranges the Codex reader can skip a scan when the whole range is after the cutoff. An application filter reads only OpenCodex. Failed ocx and agy quota polls back off independently from their poll intervals while other sources start at 60 seconds, doubling on each retry up to 15 minutes. The panel does not show a warning for a single failure until the cached data passes its stale threshold.
 2. Reader output goes through `Normalization` and becomes unified models. When ocx usage is mapped, Quota also computes cost supplements and DeepSeek actual spend. All external text goes through `TextSanitizer`, which removes emails, keys and local paths.
-3. Each collection result is written into `CoordinatorSnapshot` and persisted to `~/Library/Caches/com.yuhanwang.quota/snapshot.json`. The cache carries a schema version number. When an older version is read, migration rules keep the parts that are still usable. Preferences are stored in UserDefaults under `com.yuhanwang.quota.preferences`.
+3. Each collection result is written into `CoordinatorSnapshot` and persisted to `~/Library/Caches/com.yuhanwang.quota/snapshot.json`. This small manifest records account readings and references one matching history file. A new generation is committed only when history changes. Legacy snapshots migrate on save. See [ADR 0036](adr/0036-cache-generations.md). Preferences are stored in UserDefaults under `com.yuhanwang.quota.preferences`.
 4. `AppStore` holds the snapshot on the main thread. Each data source value carries a version number. When the snapshot changes, only the version numbers are compared.
-5. `OverviewReport.build` combines ocx, native Codex, Claude Code and agy into one report. The report contains totals, daily series, four breakdown tables and a coverage breakdown. Usage of the same model across account pools and providers is merged by the canonical name from `ModelCanonicalizer`.
+5. `OverviewReport.build` combines ocx, native Codex, Claude Code, agy and discovered Splash usage into one report. The report contains totals, daily series, four breakdown tables and a coverage breakdown. Usage of the same model across account pools and providers is merged by the canonical name from `ModelCanonicalizer`.
 
 ## Native Splash usage
 

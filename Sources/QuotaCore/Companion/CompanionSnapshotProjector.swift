@@ -44,7 +44,7 @@ public enum CompanionSnapshotProjector {
             usageUpdatedAt: usageUpdatedAt(in: snapshot, preferences: preferences, usageReports: usageReports).map(wholeSeconds),
             rings: rings(accounts: accounts, focusedIDs: focus.resolvedPinnedIDs, preferences: preferences),
             overallAlertLevel: CompanionAlertLevel(focus.alertLevel),
-            groups: accountGroups(accounts: accounts, starredIDs: focus.resolvedPinnedIDs),
+            groups: accountGroups(accounts: accounts, starredIDs: preferences.visiblePinnedIDs(focus: focus)),
             usage: UsageRange.allCases.compactMap { range in
                 usageReports[range].flatMap { usageSummary(from: $0, range: range) }
             }
@@ -177,7 +177,7 @@ public enum CompanionSnapshotProjector {
         var groups: [CompanionAccountGroup] = []
         for group in VisualProviderGroup.allCases.sorted() {
             let members = accounts
-                .filter { $0.provider.visualGroup == group }
+                .filter { $0.quotaProvider.visualGroup == group }
                 .prefix(remainingBudget)
                 .map { companionAccount(from: $0, isStarred: starredIDs.contains($0.id)) }
             remainingBudget -= members.count
@@ -205,7 +205,7 @@ public enum CompanionSnapshotProjector {
         return CompanionAccount(
             id: opaqueAccountID(account.id),
             name: resolvedName,
-            quotaService: account.provider.quotaService,
+            quotaService: account.quotaProvider.quotaService,
             isUnclassifiedName: isUnclassifiedName,
             poolLabel: resolvedPoolLabel,
             isUnclassifiedPoolLabel: isUnclassifiedPoolLabel,
@@ -325,7 +325,7 @@ public enum CompanionSnapshotProjector {
     private static func windows(_ account: QuotaAccount) -> [CompanionWindow] {
         let legacyLocale = Locale(identifier: "zh-Hans")
         let windows = (account.primaryWindows + account.secondaryWindows).compactMap { window -> CompanionWindow? in
-            let projectedLabel = account.provider.visualGroup == .other && window.fallbackKind == nil
+            let projectedLabel = account.quotaProvider.visualGroup == .other && window.fallbackKind == nil
                 ? window.label : window.localizedLabel(locale: legacyLocale)
             guard let label = allowedText(projectedLabel) else { return nil }
             let remaining = finite(window.metric.remainingFraction)
@@ -343,8 +343,7 @@ public enum CompanionSnapshotProjector {
                 remainingFraction: remaining,
                 resetsAt: window.resetAt.map(wholeMinutes),
                 isDisabled: isDisabled(window.metric),
-                alertLevel: window.isDisplayOnly || account.quotaUnavailable
-                    ? .none : CompanionAlertLevel(MenuBarAlertLevel(remainingFraction: remaining))
+                alertLevel: CompanionAlertLevel(account.alertLevel(for: window))
             )
         }
         return Array(windows.prefix(CompanionSnapshotCodec.maximumWindowsPerAccount))

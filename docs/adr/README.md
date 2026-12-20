@@ -37,3 +37,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0033](0033-service-quotas.md) | Service and plan quotas independent of model usage |
 | [0034](0034-sync-and-update-cancellation.md) | Cancel pending sync and update work and invalidate the phone relay on account changes |
 | [0035](0035-usage-evidence.md) | Reconcile ranges, route identity, local usage and quota freshness |
+| [0036](0036-cache-generations.md) | Commit quota readings without rewriting unchanged history |
