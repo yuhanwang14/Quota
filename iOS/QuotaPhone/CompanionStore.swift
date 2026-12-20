@@ -14,6 +14,10 @@ final class CompanionStore {
     private(set) var isSyncing = false
     private var refreshTask: Task<UIBackgroundFetchResult, Never>?
     @ObservationIgnored private var accountObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private lazy var account = CompanionAccountSession { [weak self] in
+        CompanionPreferences.subscribedUserHash = nil
+        self?.clearSnapshot()
+    }
 
     var snapshot: CompanionSnapshot? { previewSnapshot ?? cachedSnapshot }
 
@@ -40,8 +44,7 @@ final class CompanionStore {
                 guard let self else { return }
                 self.refreshTask?.cancel()
                 self.refreshTask = nil
-                self.clearAccount()
-                self.updateSurfaces()
+                self.account.clear()
                 self.status = .idle
                 await self.refresh()
             }
@@ -82,14 +85,9 @@ final class CompanionStore {
         watch.update(snapshot: cachedSnapshot, languageCode: Self.currentLanguageCode)
     }
 
-    private func clearAccount() {
-        CompanionPreferences.subscribedUserHash = nil
-        clearSnapshot()
-    }
-
     private func clearSnapshot() {
-        live.finish()
         cachedSnapshot = nil
+        updateSurfaces()
         CompanionSnapshotCache.remove()
         _ = CompanionPreferences.removeLegacyDemoPreference()
         WidgetCenter.shared.reloadAllTimelines()
@@ -97,9 +95,7 @@ final class CompanionStore {
 
     private func restoreVerifiedSnapshot(for userHash: String) {
         guard !Task.isCancelled else { return }
-        if let previous = CompanionPreferences.cachedUserHash, previous != userHash {
-            clearAccount()
-        }
+        account.verify(userHash, cachedUser: CompanionPreferences.cachedUserHash)
         cachedSnapshot = CompanionSnapshotCache.load(for: userHash)
         if CompanionPreferences.removeLegacyDemoPreference() {
             WidgetCenter.shared.reloadAllTimelines()
@@ -118,7 +114,7 @@ final class CompanionStore {
         }
         switch status {
         case .noAccount, .restricted:
-            clearAccount()
+            account.clear()
         case .nothingSynced:
             clearSnapshot()
         default:
@@ -132,8 +128,8 @@ final class CompanionStore {
                     status = .unavailable
                 }
             }
+            updateSurfaces()
         }
-        updateSurfaces()
         if status.isFailure { return .failed }
         return previous != cachedSnapshot ? .newData : .noData
     }

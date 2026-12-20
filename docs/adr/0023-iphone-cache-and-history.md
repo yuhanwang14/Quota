@@ -20,3 +20,5 @@ An App Group file survives an iCloud account change. A fetch for the new account
 ## Consequences
 
 An offline cold start can show an empty state. The app can reuse verified data during a later network outage. Widgets learn of account changes when the app observes or verifies the new account. The all-time total covers the full history, while the daily chart covers up to 400 calendar days.
+
+See [ADR 0034](0034-sync-and-update-cancellation.md) for cancellation and account invalidation.

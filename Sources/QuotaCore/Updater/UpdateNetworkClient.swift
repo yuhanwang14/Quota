@@ -19,7 +19,7 @@ private final class UpdateRedirectDelegate: NSObject, URLSessionTaskDelegate, Se
         newRequest request: URLRequest,
         completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        guard let targetURL = request.url, UpdateURLPolicy.isAllowedRedirectURL(targetURL) else {
+        guard task.state == .running, let targetURL = request.url, UpdateURLPolicy.isAllowedRedirectURL(targetURL) else {
             completionHandler(nil)
             return
         }
@@ -52,6 +52,7 @@ public final class UpdateNetworkClient: UpdateNetworking, Sendable {
 
         let data: Data
         let response: URLResponse
+        try Task.checkCancellation()
         do {
             (data, response) = try await session.data(for: request)
         } catch {
@@ -86,6 +87,7 @@ public final class UpdateNetworkClient: UpdateNetworking, Sendable {
         let shaRequest = makeBaseRequest(url: release.sha256URL, currentVersion: currentVersion)
         let shaData: Data
         let shaResponse: URLResponse
+        try Task.checkCancellation()
         do {
             (shaData, shaResponse) = try await session.data(for: shaRequest)
         } catch {
@@ -100,14 +102,16 @@ public final class UpdateNetworkClient: UpdateNetworking, Sendable {
         let dmgRequest = makeBaseRequest(url: release.dmgURL, currentVersion: currentVersion)
         let downloadedTempURL: URL
         let dmgResponse: URLResponse
+        try Task.checkCancellation()
         do {
             (downloadedTempURL, dmgResponse) = try await session.download(for: dmgRequest)
         } catch {
             throw mapNetworkError(error)
         }
-        try validateHTTPResponse(dmgResponse)
-
         let fm = FileManager.default
+        defer { try? fm.removeItem(at: downloadedTempURL) }
+        try Task.checkCancellation()
+        try validateHTTPResponse(dmgResponse)
         let stagingTempDir = fm.temporaryDirectory.appendingPathComponent("quota-update-\(UUID().uuidString)", isDirectory: true)
         do {
             try fm.createDirectory(at: stagingTempDir, withIntermediateDirectories: true)
@@ -129,11 +133,9 @@ public final class UpdateNetworkClient: UpdateNetworking, Sendable {
                 expectedSHA256: expectedDigest
             )
         } catch let error as AppUpdateError {
-            try? fm.removeItem(at: downloadedTempURL)
             try? fm.removeItem(at: stagingTempDir)
             throw error
         } catch {
-            try? fm.removeItem(at: downloadedTempURL)
             try? fm.removeItem(at: stagingTempDir)
             throw AppUpdateError.downloadFailed(TextSanitizer.sanitizeErrorSummary(error.localizedDescription))
         }
