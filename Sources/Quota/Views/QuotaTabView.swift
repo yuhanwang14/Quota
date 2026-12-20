@@ -1,5 +1,6 @@
 import QuotaCore
 import QuotaDesign
+import QuotaShared
 import SwiftUI
 
 struct QuotaTabView: View {
@@ -33,12 +34,12 @@ struct QuotaTabView: View {
         let ocxState = availability.isQuotaActive(.ocx) ? store.snapshot.ocxAccounts : SourceFetchState()
         let agyState = availability.isQuotaActive(.agy) ? store.snapshot.agyAccounts : SourceFetchState()
         let mergedAgyState = store.snapshot.mergedAgyAccounts
-        let bothEmpty = (ocxState.value == nil) && (mergedAgyState.value == nil)
+        let hasVisibleAccounts = store.snapshot.allQuotaAccounts.contains(where: \.showsQuotaCard)
 
         VStack(alignment: .leading, spacing: PanelMetrics.groupSpacing) {
             sourceBanners(ocxState: ocxState, agyState: agyState, now: now)
 
-            if !bothEmpty {
+            if hasVisibleAccounts {
                 let readings = store.menuBarContent().providerReadings
                 if !readings.isEmpty {
                     PanelDials(readings: readings, direction: store.preferences.displayDirection)
@@ -158,8 +159,8 @@ struct QuotaTabView: View {
                     }
                 } else {
                     HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                        Image(systemName: "tray")
+                            .foregroundStyle(.secondary)
                         Text("quota.empty.no_data", bundle: .module)
                             .font(.system(size: 13, weight: .medium))
                     }
@@ -228,17 +229,17 @@ struct QuotaTabView: View {
         ForEach(sortedGroups, id: \.self) { group in
             let groupAccounts = store.accounts(for: group)
             if group == .other {
-                let sections = ModelFamily.sections(for: groupAccounts, brand: \.provider.quotaBrand)
-                ForEach(sections, id: \.family) { section in
-                    if section.family == .other {
+                let sections = QuotaService.sections(for: groupAccounts, service: \.provider.quotaService)
+                ForEach(sections, id: \.service) { section in
+                    if section.service == .other {
                         otherGroupSection(accounts: section.accounts, now: now)
                     } else {
                         standardGroupSection(
                             group: group,
-                            brand: section.family,
+                            service: section.service,
                             accounts: section.accounts,
                             sourceFailures: [],
-                            showDirectionIndicator: firstDirectionGroup == nil && section.family == sections.first?.family,
+                            showDirectionIndicator: firstDirectionGroup == nil && section.service == sections.first?.service,
                             now: now
                         )
                     }
@@ -280,13 +281,13 @@ struct QuotaTabView: View {
     @ViewBuilder
     private func standardGroupSection(
         group: VisualProviderGroup,
-        brand: ModelFamily? = nil,
+        service: QuotaService? = nil,
         accounts: [QuotaAccount],
         sourceFailures: [QuotaSourceFailure],
         showDirectionIndicator: Bool,
         now: Date
     ) -> some View {
-        let showsEveryAccount = group == .codex || brand != nil
+        let showsEveryAccount = group == .codex || service != nil
         let active = showsEveryAccount ? accounts : accounts.filter(\.isActive)
         let backups = showsEveryAccount ? [] : accounts.filter { !$0.isActive }
         let isBackupExpanded = store.expandedBackupGroups.contains(group.rawValue)
@@ -295,12 +296,12 @@ struct QuotaTabView: View {
         if !accounts.isEmpty || !sourceFailures.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    if let brand {
-                        ModelBrandMark(brand)
+                    if let service {
+                        QuotaServiceMark(service)
                     } else if let logo = group.logo {
                         SourceLogoView(logo: logo, size: 16)
                     }
-                    Text(verbatim: brand?.providerTitle(locale: store.locale) ?? group.displayTitle(locale: store.locale))
+                    Text(verbatim: service?.displayName(locale: store.locale) ?? group.displayTitle(locale: store.locale))
                         .font(.system(size: 13, weight: .semibold))
 
                     if showDirectionIndicator {
@@ -369,7 +370,10 @@ struct QuotaTabView: View {
                                 if index > 0 {
                                     HairlineDivider()
                                 }
-                                StandardAccountRowView(account: account, store: store, now: now)
+                                StandardAccountRowView(
+                                    account: account, store: store, now: now,
+                                    singleServiceAccount: service != nil && accounts.count == 1
+                                )
                             }
 
                             if isBackupExpanded {
@@ -444,67 +448,76 @@ private struct StandardAccountRowView: View {
     let account: QuotaAccount
     let store: AppStore
     let now: Date
+    var singleServiceAccount = false
 
     var body: some View {
         let direction = store.preferences.displayDirection
         let isPinned = store.isPinned(account)
         let planLine = store.planCapacityLine(for: account)
 
+        let compact = singleServiceAccount && !isPinned && !account.isAbnormal
+            && account.displayNameKind != .explicit && account.disambiguator == nil
+            && account.slotTag == nil && account.slotKind == nil && planLine == nil
+        let windows = account.provider.visualGroup == .other
+            ? account.primaryWindows + account.secondaryWindows : account.primaryWindows
+
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                if isPinned {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel(Text("accessibility.starred", bundle: .module))
-                }
+            if !compact {
+                HStack(spacing: 5) {
+                    if isPinned {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel(Text("accessibility.starred", bundle: .module))
+                    }
 
-                Text(verbatim: QuotaL10n.sanitizeDisplay(account.localizedDisplayName(locale: store.locale), locale: store.locale))
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-
-                if let badge = PlanBadge(account: account) {
-                    PlanBadgeView(
-                        badge: badge,
-                        reduceTransparency: store.reduceTransparency,
-                        differentiateWithoutColor: store.differentiateWithoutColor,
-                        increaseContrast: store.increaseContrast
-                    )
-                }
-
-                if let disambig = account.localizedDisambiguator(locale: store.locale), !disambig.isEmpty {
-                    Text(verbatim: "· \(QuotaL10n.localizeSanitized(disambig, locale: store.locale))")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    Text(verbatim: QuotaL10n.sanitizeDisplay(account.localizedDisplayName(locale: store.locale), locale: store.locale))
+                        .font(.system(size: 13, weight: .medium))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
 
-                if let slotTag = account.localizedSlotTag(locale: store.locale), !slotTag.isEmpty {
-                    Text(verbatim: slotTag)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(Color.primary.opacity(0.06))
+                    if let badge = PlanBadge(account: account) {
+                        PlanBadgeView(
+                            badge: badge,
+                            reduceTransparency: store.reduceTransparency,
+                            differentiateWithoutColor: store.differentiateWithoutColor,
+                            increaseContrast: store.increaseContrast
                         )
-                }
+                    }
 
-                Spacer(minLength: 4)
+                    if let disambig = account.localizedDisambiguator(locale: store.locale), !disambig.isEmpty {
+                        Text(verbatim: "· \(QuotaL10n.localizeSanitized(disambig, locale: store.locale))")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
 
-                if account.needsReauth {
-                    statusTag(QuotaL10n.resource("quota.status.signed_out"), color: .red)
-                } else if account.isPaused {
-                    statusTag(QuotaL10n.resource("quota.status.paused"), color: .orange)
-                } else if account.health.isAbnormal {
-                    statusTag(QuotaL10n.resource("quota.status.issue"), color: .orange)
+                    if let slotTag = account.localizedSlotTag(locale: store.locale), !slotTag.isEmpty {
+                        Text(verbatim: slotTag)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(Color.primary.opacity(0.06))
+                            )
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if account.needsReauth {
+                        statusTag(QuotaL10n.resource("quota.status.signed_out"), color: .red)
+                    } else if account.isPaused {
+                        statusTag(QuotaL10n.resource("quota.status.paused"), color: .orange)
+                    } else if account.health.isAbnormal || (account.quotaUnavailable && !windows.isEmpty) {
+                        statusTag(QuotaL10n.resource("quota.status.issue"), color: .orange)
+                    }
                 }
             }
 
-            if account.primaryWindows.isEmpty {
+            if windows.isEmpty {
                 if account.quotaUnavailable {
                     Text("quota.account.no_quota", bundle: .module)
                         .font(.system(size: 11))
@@ -515,7 +528,7 @@ private struct StandardAccountRowView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                ForEach(account.primaryWindows) { window in
+                ForEach(windows) { window in
                     QuotaWindowRowView(
                         account: account,
                         window: window,
@@ -528,7 +541,7 @@ private struct StandardAccountRowView: View {
                 }
             }
 
-            if !account.secondaryWindows.isEmpty {
+            if account.provider.visualGroup != .other && !account.secondaryWindows.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(account.secondaryWindows) { window in
                         secondaryWindowCapsule(window: window, direction: direction, now: now)
@@ -576,6 +589,7 @@ private struct StandardAccountRowView: View {
 
         let windowLabel = window.localizedLabel(locale: locale)
         var tooltipLines: [String] = ["\(windowLabel) \(valueText)"]
+        if window.isDisplayOnly { tooltipLines.append(CompanionWindowValue.referenceText(locale: locale)) }
         if let share = window.weeklyAllowanceFraction {
             tooltipLines.append(QuotaL10n.format("quota.window.weekly_share", locale: locale, MetricFormatters.formatPercent(share)))
         }
@@ -594,6 +608,7 @@ private struct StandardAccountRowView: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 2)
         .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
+        .opacity(window.isDisplayOnly ? 0.76 : 1)
         .hoverCard(tooltipLines.joined(separator: "\n"))
     }
 }
@@ -835,7 +850,24 @@ private struct QuotaWindowRowView: View {
         let shortLabelWidth: CGFloat = isChinese ? 22 : 38
 
         Group {
-            if isShortLabel {
+            if let value = window.metric.standaloneValue {
+                HStack(spacing: PanelMetrics.labelBarSpacing) {
+                    Text(verbatim: windowLabel)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Text(verbatim: value.displayText(locale: locale, label: window.label))
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                    if let reset = window.resetAt {
+                        Text(verbatim: window.isExpiry
+                            ? CompanionWindowValue.expiryText(reset, now: now, locale: locale)
+                            : MetricFormatters.formatCountdown(until: reset, now: now, locale: locale))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else if isShortLabel {
                 HStack(spacing: PanelMetrics.labelBarSpacing) {
                     Text(verbatim: windowLabel)
                         .font(.system(size: 11, weight: .medium))
@@ -871,7 +903,7 @@ private struct QuotaWindowRowView: View {
                 autoSwitchUsedThreshold: account.autoSwitchUsedThreshold,
                 reduceTransparency: reduceTransparency,
                 differentiateWithoutColor: differentiateWithoutColor,
-                brand: account.provider.quotaBrand?.color
+                brand: account.provider.quotaService?.color
                     ?? CompanionSnapshotProjector.ringGroups.first { $0.group == account.provider.visualGroup }?.family.color
                     ?? .accentColor
             )
@@ -887,13 +919,17 @@ private struct QuotaWindowRowView: View {
                 .monospacedDigit()
                 .frame(minWidth: 36, alignment: .trailing)
 
-            Text(verbatim: MetricFormatters.formatCountdown(until: window.resetAt, now: now, locale: locale))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(minWidth: 44, alignment: .trailing)
+            if window.resetAt != nil || account.provider.visualGroup != .other {
+                let countdown = MetricFormatters.formatCountdown(until: window.resetAt, now: now, locale: locale)
+                let expiry = window.resetAt.map { CompanionWindowValue.expiryText($0, now: now, locale: locale) }
+                Text(verbatim: window.isExpiry ? (expiry ?? countdown) : countdown)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(minWidth: 44, alignment: .trailing)
+            }
 
         case .disabled:
             Text("quota.window.locked", bundle: .module)
@@ -968,9 +1004,10 @@ private struct QuotaWindowRowView: View {
             }
         case .balance(let displayAmount, _, _, _, _):
             let cleanAmount = QuotaL10n.sanitizeDisplay(displayAmount, locale: locale)
-            lines.append(QuotaL10n.format("quota.window.tooltip.balance", locale: locale, cleanAmount))
-        case .unlimited(let label):
-            lines.append(QuotaL10n.sanitizeDisplay(label, locale: locale))
+            let value = window.metric.standaloneValue?.displayText(locale: locale, label: window.label) ?? cleanAmount
+            lines.append("\(windowLabel) · \(value)")
+        case .unlimited:
+            lines.append(QuotaL10n.string("quota.window.unlimited", locale: locale))
         case .unavailable:
             lines.append(QuotaL10n.string("quota.window.tooltip.unavailable", locale: locale))
         }
@@ -991,7 +1028,11 @@ private struct QuotaWindowRowView: View {
         }
 
         if let resetAt = window.resetAt {
-            lines.append(QuotaL10n.format("quota.window.tooltip.reset_at", locale: locale, DateParsingHelper.formatShortDate(resetAt, locale: locale)))
+            if window.isExpiry {
+                lines.append(CompanionWindowValue.expiryText(resetAt, now: now, locale: locale))
+            } else {
+                lines.append(QuotaL10n.format("quota.window.tooltip.reset_at", locale: locale, DateParsingHelper.formatShortDate(resetAt, locale: locale)))
+            }
         }
 
         if let upstream = account.upstreamUpdatedAt {
@@ -1008,7 +1049,7 @@ private struct AccountContextMenuContent: View {
     let store: AppStore
 
     var body: some View {
-        if !account.isBalanceOrUnlimitedOnly {
+        if !account.isBalanceOrUnlimitedOrDisabledOnly {
             if store.isPinned(account) {
                 Button {
                     store.togglePin(accountID: account.id)

@@ -25,6 +25,12 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 
 - Place family totals next to the chart. Select a family to filter the Mac panel ranking or open its model list on iPhone. Use the row of marks on Apple Watch to open the full family breakdown. Omit families without measured usage. Keep the three quota instruments fixed. Splash has no service card or switch.
 
+## Services and plans
+
+Use the service mark and a heading for the account group on Mac and iPhone. Give each account its own masked identity and plan badge when available. Pair a reset time with its own window. Use a bar only when the service reports a percentage. Give a balance or credit amount a right-aligned numeric value, retain the currency and label expiry separately. Move long labels onto their own line before shortening the reading.
+
+Use the fixed [service catalogue](../Sources/QuotaShared/QuotaService.swift) for names and offline marks. Some services use a monogram. Model breakdowns use the model family artwork even when the request passed through a different service. For instance, Cursor can have its own monthly allowance and a Claude model row. Keep the three summary rings independent of the service list. See [Quota by service](quota-services.md).
+
 ## Model families
 
 The ring families come first. Claude uses system orange, GPT uses system blue and Gemini uses system purple. The other families follow in the order below. Show a tile only when a family has positive usage for the selected period. Collapse the grid from three columns to two or one for larger text and narrow windows. Keep the model ranking sorted by token count.

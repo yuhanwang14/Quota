@@ -76,13 +76,21 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
     public static let anthropicNative = ProviderID(rawValue: "anthropic-native")
     public static let unknown = ProviderID(rawValue: "unknown")
 
-    public var quotaBrand: ModelFamily? {
+    public var quotaService: QuotaService? {
+        QuotaService.resolve(rawValue)
+    }
+
+    var isUnlistedService: Bool {
+        visualGroup == .other && quotaService == nil && self != .unknown
+    }
+
+    var modelNamespace: ModelFamily? {
         switch rawValue {
         case "qwen", "qwen-code", "qwen-portal", "dashscope", "bailian", "alibaba-cloud": .qwen
         case "glm", "zai", "z.ai", "z-ai", "zhipu", "zhipuai", "zhipu-ai", "bigmodel", "zai-coding-plan": .glm
         case "kimi", "kimi-code", "kimi-coding", "moonshot", "moonshotai", "moonshot-ai": .kimi
         case "minimax", "minimax-cn", "minimax-portal", "minimax-coding-plan": .minimax
-        case "grok", "xai", "x-ai", "x.ai", "grok-build", "cursor": .grok
+        case "grok", "xai", "x-ai", "x.ai", "grok-build": .grok
         case "deepseek", "deep-seek", "deepseek-ai", "deepseek-api": .deepseek
         case "doubao", "bytedance", "volcengine", "volcengine-ark", "volcengine-coding-plan", "byteplus": .doubao
         case "mimo", "xiaomi", "xiaomi-mimo", "xiaomimimo": .mimo
@@ -121,7 +129,7 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         case "anthropic", "anthropic2": return "anthropic"
         case "openai": return "openai"
         case "antigravity": return "antigravity"
-        default: return quotaBrand?.rawValue ?? "other"
+        default: return quotaService?.id ?? "other"
         }
     }
 
@@ -129,7 +137,6 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         switch rawValue {
         case "openai": return "OpenAI"
         case "anthropic", "anthropic2": return "Claude"
-        case "cursor": return "Grok Build (Cursor)"
         case "deepseek": return "DeepSeek"
         case "zai": return "Z.ai"
         case "antigravity": return "Antigravity"
@@ -139,8 +146,13 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         case "anthropic-native": return "Anthropic"
         case "xai": return "xAI"
         case "unknown", "": return CoreL10n.string("common.unclassified", locale: locale)
-        default: return quotaBrand?.displayName(locale: locale) ?? TextSanitizer.sanitizeField(rawValue).capitalized
+        default: return quotaService?.displayName(locale: locale) ?? TextSanitizer.sanitizeField(rawValue).capitalized
         }
+    }
+
+    public func apiAccountTitle(locale: Locale) -> String {
+        let vendor = vendorDisplayName(locale: locale)
+        return vendor.hasSuffix(" API") ? vendor : "\(vendor) API"
     }
 
     public var vendorDisplayName: String {
@@ -294,6 +306,21 @@ public enum QuotaMetric: Equatable, Codable, Sendable {
     case disabled(reason: String?)
     case unavailable
 
+    public var standaloneValue: CompanionWindowValue? {
+        switch self {
+        case .balance(let display, _, let currency, let amount, _):
+            let value: CompanionWindowValue
+            if currency == "credits", let amount {
+                value = .credits(amount)
+            } else {
+                value = .money(display)
+            }
+            return value.isValid ? value : nil
+        case .unlimited: return .unlimited
+        default: return nil
+        }
+    }
+
     public var rawUsedFraction: Double? {
         guard case .utilization(let used) = self, used.isFinite else { return nil }
         return max(0, used)
@@ -346,6 +373,8 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
     public let resetAt: Date?
     public let weeklyAllowanceFraction: Double?
     public let humanDescription: String?
+    public let isDisplayOnly: Bool
+    public let isExpiry: Bool
 
     public init(
         id: String,
@@ -356,7 +385,9 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
         metric: QuotaMetric,
         resetAt: Date? = nil,
         weeklyAllowanceFraction: Double? = nil,
-        humanDescription: String? = nil
+        humanDescription: String? = nil,
+        isDisplayOnly: Bool = false,
+        isExpiry: Bool = false
     ) {
         self.id = TextSanitizer.sanitizeField(id)
         self.label = TextSanitizer.sanitizeField(label)
@@ -367,10 +398,13 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
         self.resetAt = resetAt
         self.weeklyAllowanceFraction = weeklyAllowanceFraction
         self.humanDescription = humanDescription.map { TextSanitizer.sanitize($0) }
+        self.isDisplayOnly = isDisplayOnly
+        self.isExpiry = isExpiry
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, label, kind, fallbackKind, fallbackIndex, metric, resetAt, weeklyAllowanceFraction, humanDescription
+        case isDisplayOnly, isExpiry
     }
 
     public init(from decoder: Decoder) throws {
@@ -384,7 +418,9 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
             metric: try c.decode(QuotaMetric.self, forKey: .metric),
             resetAt: try c.decodeIfPresent(Date.self, forKey: .resetAt),
             weeklyAllowanceFraction: try c.decodeIfPresent(Double.self, forKey: .weeklyAllowanceFraction),
-            humanDescription: try c.decodeIfPresent(String.self, forKey: .humanDescription)
+            humanDescription: try c.decodeIfPresent(String.self, forKey: .humanDescription),
+            isDisplayOnly: try c.decodeIfPresent(Bool.self, forKey: .isDisplayOnly) ?? false,
+            isExpiry: try c.decodeIfPresent(Bool.self, forKey: .isExpiry) ?? false
         )
     }
 
@@ -398,7 +434,9 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
             metric: metric,
             resetAt: resetAt,
             weeklyAllowanceFraction: weeklyAllowanceFraction,
-            humanDescription: humanDescription
+            humanDescription: humanDescription,
+            isDisplayOnly: isDisplayOnly,
+            isExpiry: isExpiry
         )
     }
 
@@ -417,7 +455,7 @@ public struct QuotaWindow: Identifiable, Equatable, Codable, Sendable {
             if let poolKind = CompanionPoolKind.matchingLegacyLabel(label) {
                 return poolKind.localizedLabel(locale: locale)
             }
-            return label
+            return CompanionWindowValue.localizeLabel(label, locale: locale)
         }
     }
 }
@@ -541,7 +579,7 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
         case .vendor:
             return provider.vendorDisplayName(locale: locale)
         case .vendorAPIKey:
-            let base = "\(provider.vendorDisplayName(locale: locale)) API"
+            let base = provider.apiAccountTitle(locale: locale)
             if let hashRange = displayName.range(of: " #", options: .backwards) {
                 return "\(base)\(displayName[hashRange.lowerBound...])"
             }
@@ -623,7 +661,8 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
     }
 
     public var bottleneckRemainingFraction: Double? {
-        primaryWindows.compactMap { $0.metric.remainingFraction }.min()
+        guard !quotaUnavailable else { return nil }
+        return primaryWindows.compactMap { $0.isDisplayOnly ? nil : $0.metric.remainingFraction }.min()
     }
 
     public var isNonUtilizationOnly: Bool {

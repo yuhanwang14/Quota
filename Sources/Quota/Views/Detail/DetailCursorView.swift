@@ -7,7 +7,7 @@ struct DetailCursorView: View {
 
     var body: some View {
         let state = store.snapshot.cursorHistory
-        let cursorQuotaAccounts = (store.snapshot.ocxAccounts.value ?? []).filter { $0.provider == .cursor }
+        let cursorQuotaAccounts = store.accounts(for: .other).filter { $0.provider == .cursor }
 
         UsageReportTemplateView(
             store: store,

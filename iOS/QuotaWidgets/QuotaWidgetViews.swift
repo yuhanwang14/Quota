@@ -157,6 +157,9 @@ struct LowWindowRow: View {
         let alertColor = rankedWindow.window.alertLevel.color
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
+                if let service = rankedWindow.account.displayedService {
+                    QuotaServiceMark(service, size: 13)
+                }
                 Text(rankedWindow.account.localizedName(locale: locale))
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
@@ -170,13 +173,17 @@ struct LowWindowRow: View {
                     .monospacedDigit()
                     .foregroundStyle(alertColor ?? .primary)
             }
-            QuotaBar(fraction: rankedWindow.remainingFraction, tint: alertColor ?? (rankedWindow.account.providerBrand ?? rankedWindow.group.family).color, height: 5)
-            Text(MetricFormatters.formatCountdown(until: rankedWindow.window.resetsAt, now: now, locale: locale))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            QuotaBar(fraction: rankedWindow.remainingFraction, tint: alertColor ?? rankedWindow.account.displayedService?.color ?? rankedWindow.group.family.color, height: 5)
+            if let date = rankedWindow.window.resetsAt {
+                Text(rankedWindow.window.isExpiry == true
+                     ? CompanionWindowValue.expiryText(date, now: now, locale: locale)
+                     : MetricFormatters.formatCountdown(until: date, now: now, locale: locale))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .accessibilityElement(children: .combine)
     }

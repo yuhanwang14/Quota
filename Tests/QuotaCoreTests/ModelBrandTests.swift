@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import QuotaShared
 @testable import QuotaCore
 
 @Suite("Usage brands and provider sections")
@@ -58,7 +59,7 @@ struct ModelBrandTests {
         }
     }
 
-    @Test("Only direct provider identities get a branded quota group")
+    @Test("Model namespaces and quota services are independent")
     func directProviders() {
         let providers: [(String, ModelFamily)] = [
             ("deepseek", .deepseek), ("volcengine-ark", .doubao), ("xiaomi-mimo", .mimo), ("stepfun-ai", .stepfun),
@@ -67,14 +68,14 @@ struct ModelBrandTests {
             ("amazon-nova", .nova), ("microsoft-phi", .phi), ("nvidia-nemotron", .nemotron), ("ibm-granite", .granite)
         ]
         for (name, family) in providers {
-            #expect(ProviderID(rawValue: name).quotaBrand == family)
+            #expect(ProviderID(rawValue: name).modelNamespace == family)
         }
         for id in ["bedrock", "openrouter", "opencode-go", "openai-compatible", "ollama", "custom"] {
-            #expect(ProviderID(rawValue: id).quotaBrand == nil)
+            #expect(ProviderID(rawValue: id).modelNamespace == nil)
         }
         let sparse = ["moonshot", "deepseek", "xai"].map(ProviderID.init(rawValue:))
-        let sections = ModelFamily.sections(for: sparse, brand: \.quotaBrand)
-        #expect(sections.map(\.family) == [.grok, .deepseek, .kimi])
+        let sections = QuotaService.sections(for: sparse, service: \.quotaService)
+        #expect(sections.map(\.service.id) == ["xai", "deepseek", "moonshot"])
     }
 
     @Test("Provider prefixes normalize consistently while model tags stay distinct")
@@ -173,14 +174,13 @@ struct ModelBrandTests {
     func providerSections() {
         let providers = ["kimi-code", "qwen", "moonshotai", "minimax", "xai", "unknown", "zai", "cursor", "deepseek"]
             .map(ProviderID.init(rawValue:))
-        let sections = ModelFamily.sections(for: providers, brand: \.quotaBrand)
-        #expect(sections.map(\.family) == [.grok, .deepseek, .qwen, .glm, .kimi, .minimax, .other])
-        #expect(sections[4].accounts.map(\.rawValue) == ["kimi-code", "moonshotai"])
-        #expect(sections[0].accounts.map(\.rawValue) == ["xai", "cursor"])
+        let sections = QuotaService.sections(for: providers, service: \.quotaService)
+        #expect(sections.map(\.service.id) == ["xai", "cursor", "deepseek", "qwen", "zai", "kimi-code", "moonshot", "minimax", "other"])
+        #expect(sections.allSatisfy { $0.accounts.count == 1 })
         #expect(sections.flatMap(\.accounts).count == providers.count)
         #expect(providers.allSatisfy { $0.visualGroup == .other })
-        #expect(ProviderID(rawValue: "splash-local").quotaBrand == nil)
-        #expect(ProviderID(rawValue: "qwen-local").quotaBrand == nil)
-        #expect(ModelFamily.sections(for: [ProviderID](), brand: \.quotaBrand).isEmpty)
+        #expect(ProviderID(rawValue: "splash-local").quotaService == nil)
+        #expect(ProviderID(rawValue: "qwen-local").quotaService == nil)
+        #expect(QuotaService.sections(for: [ProviderID](), service: \.quotaService).isEmpty)
     }
 }

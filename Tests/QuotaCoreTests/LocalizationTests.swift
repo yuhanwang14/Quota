@@ -175,8 +175,9 @@ struct QuotaCoreLocalizationTests {
         #expect(mappedUnknowns[0].localizedDisplayName(locale: en) == "Unclassified")
         #expect(mappedUnknowns[0].localizedDisplayName(locale: zh) == "未归类")
         #expect(mappedUnknowns[1].displayNameKind == .vendorAPIKey)
-        #expect(mappedUnknowns[1].localizedDisplayName(locale: en) == "Unclassified API #k1")
-        #expect(mappedUnknowns[1].localizedDisplayName(locale: zh) == "未归类 API #k1")
+        let tag = TextSanitizer.providerAccountTag(provider: .unknown, id: "k1")
+        #expect(mappedUnknowns[1].localizedDisplayName(locale: en) == "Unclassified API #" + tag)
+        #expect(mappedUnknowns[1].localizedDisplayName(locale: zh) == "未归类 API #" + tag)
 
         let mergedModels = UsageMerger.mergeModels([
             UsageModelRow(

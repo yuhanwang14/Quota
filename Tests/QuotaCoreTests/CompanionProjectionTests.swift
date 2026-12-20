@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import QuotaShared
 @testable import QuotaCore
 
 @Suite("Companion snapshot projection")
@@ -91,7 +92,7 @@ struct CompanionProjectionTests {
     @Test("Brand sections keep the three quota rings unchanged and share one compatible provider group")
     func brandSections() throws {
         let base = quotaSnapshot()
-        let rows = ["zai", "deepseek", "qwen", "minimax", "kimi", "xai", "unknown"].enumerated().map { index, id in
+        let rows = ["zai", "deepseek", "qwen", "minimax", "kimi", "xai", "unknown", "cursor", "opencode-go", "opencode-zen", "google", "google-vertex"].enumerated().map { index, id in
             ocxAccount(id: "account-\(index)", provider: ProviderID(rawValue: id), displayName: "d***\(index)", plan: nil, remaining: 0.95)
         }
         let snapshot = CoordinatorSnapshot(
@@ -106,8 +107,11 @@ struct CompanionProjectionTests {
         #expect(phone.rings.map(\.family) == CompanionModelFamily.ringFamilies)
         #expect(phone.groups.filter { $0.group == .other }.count == 1)
         let accounts = try #require(phone.groups.first { $0.group == .other }?.accounts)
-        let sections = CompanionModelFamily.sections(for: accounts, brand: \.providerBrand)
-        #expect(sections.map(\.family) == [.grok, .deepseek, .qwen, .glm, .kimi, .minimax, .other])
+        let sections = QuotaService.sections(for: accounts, service: \.displayedService)
+        #expect(sections.map(\.service.id) == [
+            "xai", "cursor", "deepseek", "opencode-go", "opencode-zen", "google", "google-vertex",
+            "qwen", "zai", "kimi", "minimax", "other"
+        ])
         #expect(sections.allSatisfy { $0.accounts.count == 1 })
     }
 
@@ -285,8 +289,8 @@ struct CompanionProjectionTests {
           {"provider": "anthropic", "type": "oauth", "id": "acctozzie8", "email": "ozzie@example.net", "plan": "pro", "active": false, "health": "healthy", "quota": {"weeklyPercent": 10}},
           {"provider": "openai", "type": "codex", "id": "slotzero01", "slotKind": "pool", "plan": "plus", "active": true, "quota": {"weeklyPercent": 20}},
           {"provider": "openai", "type": "codex", "id": "slotone002", "slotKind": "pool", "plan": "plus", "active": false, "quota": {"weeklyPercent": 30}},
-          {"provider": "deepseek", "type": "api-key", "id": "keyalpha77", "active": true},
-          {"provider": "deepseek", "type": "api-key", "id": "keybravo88", "active": false}
+          {"provider": "deepseek", "type": "api-key", "id": "keyalpha77", "active": true, "quota": {"customWindows":[{"label":"API balance (¥5.00 total)","percent":0}]}},
+          {"provider": "deepseek", "type": "api-key", "id": "keybravo88", "active": false, "quota": {"customWindows":[{"label":"API balance (¥0.00 total)","percent":0}]}}
         ]}
         """
         let accounts = try OcxQuotaMapper.map(jsonData: Data(json.utf8))

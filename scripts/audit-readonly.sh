@@ -60,7 +60,7 @@ else
 fi
 
 CLOUDKIT_FILE="$SEARCH_DIR/Quota/Sync/CompanionCloudSync.swift"
-CLOUDKIT_OUTSIDE="$(grep -rnE -- "import[[:space:]]+([a-z]+[[:space:]]+)?CloudKit|\bCK[A-Z][A-Za-z]*\b|CKCurrentUserDefaultName" "$SEARCH_DIR" | grep -v "^$CLOUDKIT_FILE:" || true)"
+CLOUDKIT_OUTSIDE="$(grep -rnE --exclude='*.png' -- "import[[:space:]]+([a-z]+[[:space:]]+)?CloudKit|\bCK[A-Z][A-Za-z]*\b|CKCurrentUserDefaultName" "$SEARCH_DIR" | grep -v "^$CLOUDKIT_FILE:" || true)"
 if [[ -n "$CLOUDKIT_OUTSIDE" ]]; then
     echo "FAIL [CloudKit outside CompanionCloudSync.swift]:"
     echo "$CLOUDKIT_OUTSIDE"

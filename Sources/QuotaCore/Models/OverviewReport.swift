@@ -1836,7 +1836,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 displayName: safeDisplay,
                 subtitle: rawDetail != safeDisplay ? rawDetail : nil,
                 rawProviderKeys: prov.rawProviders,
-                family: prov.key == "splash-local" ? .qwen : ProviderID(rawValue: prov.key).quotaBrand,
+                family: prov.key == "splash-local" ? .qwen : nil,
                 logoKey: logoKey(forProviderKey: prov.key),
                 isAmbiguous: false,
                 isUnclassified: prov.key == "unknown" || prov.key.isEmpty,

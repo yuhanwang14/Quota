@@ -74,6 +74,12 @@ public enum CompanionSnapshotCodec {
             }
             for window in account.windows {
                 try checkText(window.label, field: "window.label")
+                if let value = window.value {
+                    guard value.isValid, window.remainingFraction == nil, !window.isDisabled else {
+                        throw CompanionSnapshotError.invalidContent(field: "window.value")
+                    }
+                    if case .money(let amount) = value { try checkText(amount, field: "window.value") }
+                }
             }
         }
         for summary in snapshot.usage {

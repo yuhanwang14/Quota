@@ -26,7 +26,8 @@ extension CompanionSnapshot {
         let ranked = groups.flatMap { group in
             group.accounts.flatMap { account in
                 account.windows.compactMap { window -> RankedWindow? in
-                    guard !window.isDisabled, let remainingFraction = window.remainingFraction else {
+                    guard account.status == .normal, window.isDisplayOnly != true, !window.isDisabled,
+                          let remainingFraction = window.remainingFraction else {
                         return nil
                     }
                     return RankedWindow(group: group.group, account: account, window: window, remainingFraction: remainingFraction)

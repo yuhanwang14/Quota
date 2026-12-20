@@ -34,3 +34,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0030](0030-unified-splash-usage.md) | Read-only Splash discovery and unified model usage |
 | [0031](0031-model-family-usage.md) | Model family totals, offline marks and quota sections |
 | [0032](0032-extensible-family-totals.md) | Stable family ordering and compatible daily and Watch totals |
+| [0033](0033-service-quotas.md) | Service and plan quotas independent of model usage |

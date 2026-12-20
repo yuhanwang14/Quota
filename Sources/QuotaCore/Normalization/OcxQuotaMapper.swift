@@ -51,33 +51,8 @@ public enum OcxQuotaMapper {
         let autoSwitchThresholdOverride: Double?
         let quotaUnavailable: Bool?
         let quotaReadAt: FlexibleTimestamp?
-        let quota: RawQuota?
-    }
-
-    private struct RawQuota: Decodable {
-        let updatedAt: FlexibleTimestamp?
-        let fiveHourPercent: Double?
-        let fiveHourResetAt: FlexibleTimestamp?
-        let weeklyPercent: Double?
-        let weeklyResetAt: FlexibleTimestamp?
-        let monthlyPercent: Double?
-        let monthlyResetAt: FlexibleTimestamp?
-        let customWindows: LossyDecodableArray<RawCustomWindow>?
-        let displayWindows: LossyDecodableArray<RawDisplayWindow>?
-    }
-
-    private struct RawCustomWindow: Decodable {
-        let label: String?
-        let percent: Double?
-        let resetAt: FlexibleTimestamp?
-    }
-
-    private struct RawDisplayWindow: Decodable {
-        let label: String?
-        let scope: String?
-        let percent: Double?
-        let resetAt: FlexibleTimestamp?
-        let weeklyAllowancePercent: Double?
+        let quotaUnknownReason: String?
+        let quota: OcxQuotaWindows?
     }
 
     public static func map(jsonData: Data) throws -> [QuotaAccount] {
@@ -134,14 +109,15 @@ public enum OcxQuotaMapper {
             }
 
             let health = mapHealth(raw.health)
-            let threshold = raw.autoSwitchThresholdOverride.map { value in
-                let normalized = value > 1.0 ? value / 100.0 : value
-                return min(max(normalized, 0), 1)
+            let threshold = raw.autoSwitchThresholdOverride.flatMap { value -> Double? in
+                guard value.isFinite, value > 0, value <= 100 else { return nil }
+                return value / 100
             }
             let upstreamUpdatedAt = raw.quota?.updatedAt?.date ?? raw.quotaReadAt?.date
 
-            let (primaryWindows, secondaryWindows) = buildWindows(quota: raw.quota)
-            let unavailable = (raw.quotaUnavailable ?? false) || (primaryWindows.isEmpty && secondaryWindows.isEmpty)
+            let (primaryWindows, secondaryWindows) = raw.quota?.windows(for: provider) ?? ([], [])
+            let unavailable = raw.quotaUnavailable == true || raw.quotaUnknownReason == "read_failed"
+                || (primaryWindows.isEmpty && secondaryWindows.isEmpty)
 
             return QuotaAccount(
                 id: "ocx:\(provider.rawValue):\(safeID)",
@@ -182,11 +158,9 @@ public enum OcxQuotaMapper {
     ) -> (name: String, kind: AccountDisplayNameKind) {
         let vendorName = provider.vendorDisplayName(locale: Locale(identifier: "en"))
         if isApiKey(raw) {
-            let base = "\(vendorName) API"
+            let base = provider.apiAccountTitle(locale: Locale(identifier: "en"))
             if apiKeyCount > 1, let id = raw.id {
-                let tag = provider.quotaBrand == nil
-                    ? String(TextSanitizer.safeAccountIDComponent(id).prefix(4))
-                    : TextSanitizer.providerAccountTag(provider: provider, id: id)
+                let tag = TextSanitizer.providerAccountTag(provider: provider, id: id)
                 return ("\(base) #\(tag)", .vendorAPIKey)
             }
             return (base, .vendorAPIKey)
@@ -242,163 +216,6 @@ public enum OcxQuotaMapper {
             return .error(sanitized)
         }
         return .degraded(sanitized)
-    }
-
-    private static func buildWindows(quota: RawQuota?) -> (primary: [QuotaWindow], secondary: [QuotaWindow]) {
-        guard let quota else { return ([], []) }
-        var primary: [QuotaWindow] = []
-        var secondary: [QuotaWindow] = []
-
-        if let pct = quota.fiveHourPercent, pct.isFinite {
-            primary.append(QuotaWindow(
-                id: "5h",
-                label: "5h",
-                kind: .fiveHour,
-                metric: .utilization(usedFraction: max(0, pct / 100.0)),
-                resetAt: quota.fiveHourResetAt?.date
-            ))
-        }
-
-        if let pct = quota.weeklyPercent, pct.isFinite {
-            primary.append(QuotaWindow(
-                id: "weekly",
-                label: "week",
-                kind: .weekly,
-                metric: .utilization(usedFraction: max(0, pct / 100.0)),
-                resetAt: quota.weeklyResetAt?.date
-            ))
-        }
-
-        if let pct = quota.monthlyPercent, pct.isFinite {
-            primary.append(QuotaWindow(
-                id: "monthly",
-                label: "month",
-                kind: .monthly,
-                metric: .utilization(usedFraction: max(0, pct / 100.0)),
-                resetAt: quota.monthlyResetAt?.date
-            ))
-        }
-
-        let rawCustoms = quota.customWindows?.elements ?? []
-        var customConverted: [QuotaWindow] = []
-        for (idx, item) in rawCustoms.enumerated() {
-            let trimmed = item.label?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let rawLabel = (trimmed?.isEmpty == false ? trimmed : nil) ?? "custom-\(idx + 1)"
-            let label = TextSanitizer.sanitize(rawLabel)
-            let fallbackKind: QuotaWindowFallbackKind? = (trimmed == nil || trimmed?.isEmpty == true) ? .custom : nil
-            let fallbackIndex: Int? = fallbackKind == nil ? nil : idx + 1
-            let resetAt = item.resetAt?.date
-            let metric = parseCustomMetric(label: label, percent: item.percent)
-            let kind: QuotaWindowKind
-            if case .balance = metric {
-                kind = .balance
-            } else {
-                kind = .custom
-            }
-            customConverted.append(QuotaWindow(
-                id: "custom-\(idx)-\(label)",
-                label: label,
-                kind: kind,
-                fallbackKind: fallbackKind,
-                fallbackIndex: fallbackIndex,
-                metric: metric,
-                resetAt: resetAt
-            ))
-        }
-
-        if primary.isEmpty {
-            primary.append(contentsOf: customConverted)
-        } else {
-            secondary.append(contentsOf: customConverted)
-        }
-
-        let rawDisplays = quota.displayWindows?.elements ?? []
-        for (idx, item) in rawDisplays.enumerated() {
-            let trimmed = item.label?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let rawLabel = (trimmed?.isEmpty == false ? trimmed : nil) ?? "subwindow-\(idx + 1)"
-            let label = TextSanitizer.sanitize(rawLabel)
-            let fallbackKind: QuotaWindowFallbackKind? = (trimmed == nil || trimmed?.isEmpty == true) ? .subwindow : nil
-            let fallbackIndex: Int? = fallbackKind == nil ? nil : idx + 1
-            let kind: QuotaWindowKind = (item.scope?.lowercased() == "model") ? .modelScoped : .custom
-            let metric: QuotaMetric
-            if let pct = item.percent, pct.isFinite {
-                metric = .utilization(usedFraction: max(0, pct / 100.0))
-            } else {
-                metric = .unavailable
-            }
-            let allowance = item.weeklyAllowancePercent.map { min(max($0 / 100.0, 0), 1) }
-            secondary.append(QuotaWindow(
-                id: "display-\(idx)-\(label)",
-                label: label,
-                kind: kind,
-                fallbackKind: fallbackKind,
-                fallbackIndex: fallbackIndex,
-                metric: metric,
-                resetAt: item.resetAt?.date,
-                weeklyAllowanceFraction: allowance
-            ))
-        }
-
-        return (primary, secondary)
-    }
-
-    static func parseCustomMetric(label: String, percent: Double?) -> QuotaMetric {
-        let lower = label.lowercased()
-        if lower.contains("unlimited") {
-            return .unlimited(label: label)
-        }
-
-        let isBalanceLabel = lower.contains("balance") || lower.contains("prepaid")
-        if isBalanceLabel {
-            let extracted = extractBalanceInfo(from: label)
-            return .balance(
-                displayAmount: extracted.displayAmount,
-                isZero: extracted.isZero,
-                currency: extracted.currency,
-                amount: extracted.amount,
-                grantedAmount: nil
-            )
-        }
-
-        if let percent, percent.isFinite {
-            return .utilization(usedFraction: max(0, percent / 100.0))
-        }
-        return .unavailable
-    }
-
-    private struct BalanceExtraction {
-        let displayAmount: String
-        let currency: String?
-        let amount: Double?
-        let isZero: Bool
-    }
-
-    private static func extractBalanceInfo(from label: String) -> BalanceExtraction {
-        let candidate: String
-        if let open = label.firstIndex(of: "("),
-           let close = label[open...].firstIndex(of: ")"),
-           close > label.index(after: open) {
-            candidate = String(label[label.index(after: open)..<close]).trimmingCharacters(in: .whitespaces)
-        } else {
-            candidate = label
-        }
-
-        let currency: String?
-        if candidate.contains("$") || label.uppercased().contains("USD") {
-            currency = "USD"
-        } else if candidate.contains("¥") || label.uppercased().contains("CNY") || label.uppercased().contains("RMB") {
-            currency = "CNY"
-        } else if candidate.contains("€") || label.uppercased().contains("EUR") {
-            currency = "EUR"
-        } else {
-            currency = nil
-        }
-
-        let numericChars = candidate.filter { ($0 >= "0" && $0 <= "9") || $0 == "." || $0 == "-" }
-        let amount = Double(numericChars)
-        let isZero = amount.map { abs($0) < 1e-9 } ?? false
-        let displayAmount = candidate.isEmpty ? label : candidate
-        return BalanceExtraction(displayAmount: displayAmount, currency: currency, amount: amount, isZero: isZero)
     }
 
     public static func sanitizeEmail(_ email: String) -> String {

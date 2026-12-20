@@ -10,12 +10,12 @@ struct QuotaScreen: View {
             FamilyRingsCard(snapshot: snapshot, now: now)
             ForEach(snapshot.groups.filter { !$0.accounts.isEmpty }, id: \.group) { group in
                 if group.group == .other {
-                    let sections = CompanionModelFamily.sections(for: group.accounts, brand: \.providerBrand)
-                    ForEach(sections, id: \.family) { section in
+                    let sections = QuotaService.sections(for: group.accounts, service: \.displayedService)
+                    ForEach(sections, id: \.service) { section in
                         AccountGroupSection(
                             group: CompanionAccountGroup(group: .other, accounts: section.accounts),
                             now: now,
-                            brand: section.family == .other ? nil : section.family
+                            service: section.service == .other ? nil : section.service
                         )
                     }
                 } else {
@@ -145,7 +145,7 @@ private struct FamilyRingsCard: View {
 private struct AccountGroupSection: View {
     let group: CompanionAccountGroup
     let now: Date
-    var brand: CompanionModelFamily? = nil
+    var service: QuotaService? = nil
     @State private var expanded = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -156,8 +156,8 @@ private struct AccountGroupSection: View {
                 withAnimation(reduceMotion ? nil : QuotaStyle.transition) { expanded.toggle() }
             } label: {
                 HStack(spacing: 9) {
-                    ProviderIcon(provider: group.group, brand: brand)
-                    Text(brand?.providerTitle(locale: locale) ?? group.group.displayName(locale: locale))
+                    ProviderIcon(provider: group.group, service: service)
+                    Text(service?.displayName(locale: locale) ?? group.group.displayName(locale: locale))
                         .font(.headline)
                     Text(group.accounts.count.formatted(.number.locale(locale)))
                         .font(QuotaStyle.number(.subheadline))
@@ -180,7 +180,10 @@ private struct AccountGroupSection: View {
             if expanded {
                 ForEach(group.accounts) { account in
                     Divider()
-                    AccountRow(account: account, tint: (brand ?? group.group.family).color, now: now)
+                    AccountRow(
+                        account: account, tint: service?.color ?? group.group.family.color, now: now,
+                        singleServiceAccount: service != nil && group.accounts.count == 1
+                    )
                 }
             }
         }
@@ -190,7 +193,7 @@ private struct AccountGroupSection: View {
 
 private struct ProviderIcon: View {
     let provider: CompanionProviderGroup
-    let brand: CompanionModelFamily?
+    let service: QuotaService?
     @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 30
 
     private var edge: CGFloat { min(size, 42) }
@@ -217,9 +220,9 @@ private struct ProviderIcon: View {
                 .padding(edge * 0.11)
                 .background(.white)
         case .other:
-            ModelBrandMark(brand ?? .other, size: edge * 0.73)
+            QuotaServiceMark(service ?? .other, size: edge * 0.73)
                 .frame(width: edge, height: edge)
-                .background((brand ?? .other).color.opacity(0.09))
+                .background((service ?? .other).color.opacity(0.09))
         }
     }
 }
@@ -228,19 +231,22 @@ private struct AccountRow: View {
     let account: CompanionAccount
     let tint: Color
     let now: Date
+    let singleServiceAccount: Bool
     @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    identity
-                    Spacer(minLength: 2)
-                    tags
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    identity
-                    tags
+            if !compact {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        identity
+                        Spacer(minLength: 2)
+                        tags
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        identity
+                        tags
+                    }
                 }
             }
             if account.windows.isEmpty {
@@ -249,10 +255,17 @@ private struct AccountRow: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(Array(account.windows.enumerated()), id: \.offset) { _, window in
-                WindowRow(window: window, tint: tint, now: now)
+                WindowRow(window: window, tint: window.isDisplayOnly == true ? .secondary : tint, now: now)
             }
         }
         .padding(.vertical, 14)
+    }
+
+    private var compact: Bool {
+        guard singleServiceAccount, let service = account.quotaService, !account.isStarred,
+              account.status == .normal, account.planTitle == nil, account.poolLabel == nil,
+              account.slotTag == nil, !account.windows.isEmpty else { return false }
+        return [service.title, service.title + " API"].contains(account.name)
     }
 
     private var identity: some View {
@@ -348,40 +361,60 @@ private struct WindowRow: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        let alertColor = window.alertLevel.color
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+        let label = window.localizedLabel(locale: locale)
+        let stacked = size.isAccessibilitySize || (window.value == nil && label.count > 6)
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
-            Text(window.localizedLabel(locale: locale))
+            Text(label)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(minWidth: 42, alignment: .leading)
-            if window.isDisabled {
-                Text("phone.quota.window.locked")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(Color.primary.opacity(0.08)))
-                Spacer(minLength: 0)
-            } else {
-                QuotaBar(fraction: window.remainingFraction, tint: tint, height: 7)
-                if let symbol = window.alertLevel.symbolName {
-                    Image(systemName: symbol)
-                        .font(.caption)
-                        .foregroundStyle(alertColor ?? .secondary)
+            let metrics = size.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 10))
+            metrics {
+                if let value = window.value {
+                    if !size.isAccessibilitySize { Spacer(minLength: 0) }
+                    Text(value.displayText(locale: locale, label: window.label))
+                        .font(QuotaStyle.number(.subheadline))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                } else if window.isDisabled {
+                    Text("phone.quota.window.locked")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    if !size.isAccessibilitySize { Spacer(minLength: 0) }
+                } else {
+                    QuotaBar(fraction: window.remainingFraction, tint: tint, height: 7)
+                        .frame(minWidth: 45)
+                    HStack(spacing: 5) {
+                        if let symbol = window.alertLevel.symbolName {
+                            Image(systemName: symbol)
+                                .font(.caption)
+                                .foregroundStyle(window.alertLevel.color ?? .secondary)
+                        }
+                        Text(MetricFormatters.formatPercent(window.remainingFraction))
+                            .font(QuotaStyle.number(.subheadline))
+                            .foregroundStyle(window.alertLevel.color ?? .primary)
+                            .frame(minWidth: 44, alignment: .trailing)
+                    }
+                    .fixedSize()
                 }
-                Text(MetricFormatters.formatPercent(window.remainingFraction))
-                    .font(QuotaStyle.number(.subheadline))
-                    .foregroundStyle(alertColor ?? .primary)
-                    .frame(minWidth: 44, alignment: .trailing)
+                if let reset = window.resetsAt {
+                    Text(window.isExpiry == true
+                         ? CompanionWindowValue.expiryText(reset, now: now, locale: locale)
+                         : MetricFormatters.formatCountdown(until: reset, now: now, locale: locale))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 60, alignment: .trailing)
+                }
             }
-            Text(MetricFormatters.formatCountdown(until: window.resetsAt, now: now, locale: locale))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(1)
-                .frame(minWidth: 60, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
     }

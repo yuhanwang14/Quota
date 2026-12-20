@@ -2,6 +2,7 @@ import AppKit
 import Charts
 import QuotaCore
 import QuotaDesign
+import QuotaShared
 import SwiftUI
 
 private enum OverviewActivityMode: String, CaseIterable, Identifiable {
@@ -1687,13 +1688,16 @@ private struct OverviewBreakdownSection: View {
     ) -> some View {
         HStack(spacing: 6) {
             if row.isChild {
+                if let service = row.service { QuotaServiceMark(service, size: 13) }
                 Text(row.displayName)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else {
-                if showLogos, let logo = SourceLogo.from(logoKey: row.logoKey) {
+                if showLogos, let service = row.service {
+                    QuotaServiceMark(service, size: 15)
+                } else if showLogos, let logo = SourceLogo.from(logoKey: row.logoKey) {
                     SourceLogoView(logo: logo, size: 15)
                 } else if let family = row.family {
                     ModelBrandMark(family, size: 15)
@@ -1787,6 +1791,7 @@ private struct OverviewTableItem: Identifiable {
     let displayName: String
     let subtitle: String?
     let family: ModelFamily?
+    let service: QuotaService?
     let logoKey: String?
     let isAmbiguous: Bool
     let isFree: Bool
@@ -1830,6 +1835,7 @@ private struct OverviewTableItem: Identifiable {
                 displayName: QuotaL10n.sanitizeDisplay(src.localizedDisplayName(locale: locale), locale: locale),
                 subtitle: nil,
                 family: row.family,
+                service: QuotaService.resolve(src.providerKey),
                 logoKey: nil,
                 isAmbiguous: false,
                 isFree: src.isFree,
@@ -1858,6 +1864,7 @@ private struct OverviewTableItem: Identifiable {
             displayName: QuotaL10n.sanitizeDisplay(row.localizedDisplayName(locale: locale), locale: locale),
             subtitle: row.localizedSubtitle(locale: locale).map { QuotaL10n.sanitizeDisplay($0, locale: locale) },
             family: row.family,
+            service: row.id.hasPrefix("provider:") ? QuotaService.resolve(row.key) : nil,
             logoKey: row.logoKey,
             isAmbiguous: row.isAmbiguous,
             isFree: row.isFree,

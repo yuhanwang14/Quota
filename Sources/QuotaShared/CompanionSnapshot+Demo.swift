@@ -4,7 +4,18 @@ public extension CompanionSnapshot {
     #if DEBUG && targetEnvironment(simulator)
     static func simulatedDashboard() -> CompanionSnapshot {
         let arguments = ProcessInfo.processInfo.arguments
-        return .demo(includesQwen: arguments.contains("--preview-splash"), includesBrands: arguments.contains("--preview-brands"))
+        let services = arguments.contains("--preview-services")
+        let dashboard = Self.demo(
+            includesQwen: arguments.contains("--preview-splash"),
+            includesBrands: services || arguments.contains("--preview-brands")
+        )
+        guard services else { return dashboard }
+        return Self(
+            generatedAt: dashboard.generatedAt, timeZoneIdentifier: dashboard.timeZoneIdentifier,
+            quotaUpdatedAt: dashboard.quotaUpdatedAt, usageUpdatedAt: dashboard.usageUpdatedAt,
+            rings: dashboard.rings, overallAlertLevel: dashboard.overallAlertLevel,
+            groups: dashboard.groups.filter { $0.group == .other }, usage: dashboard.usage
+        )
     }
     #endif
 
@@ -103,22 +114,38 @@ public extension CompanionSnapshot {
             )
         }
 
-        let featured: [CompanionModelFamily] = [.grok, .deepseek, .qwen, .glm, .kimi, .minimax]
-        let extraGroups = includesBrands ? [CompanionAccountGroup(
-            group: .other,
-            accounts: featured.enumerated().map { index, family in
-                CompanionAccount(
-                    id: "demo-\(index)", name: "d***\(index)", providerBrand: family,
-                    poolLabel: nil, slotTag: nil, planTitle: nil, planLevel: nil, isStarred: false, status: .normal,
-                    windows: [
-                        CompanionWindow(
-                            label: "week", kind: .weekly, remainingFraction: 0.81 - 0.12 * Double(index),
-                            resetsAt: now.addingTimeInterval(Double(1 + index) * day), isDisabled: false, alertLevel: .none
-                        )
-                    ]
-                )
-            }
-        )] : []
+        func window(_ label: String, _ remaining: Double, hours: Double? = nil, kind: CompanionWindowKind = .other) -> CompanionWindow {
+            CompanionWindow(
+                label: label, kind: kind, remainingFraction: remaining, resetsAt: hours.map { now.addingTimeInterval($0 * hour) },
+                isDisabled: false, alertLevel: .none
+            )
+        }
+        func service(_ id: String, name: String, windows: [CompanionWindow]) -> CompanionAccount {
+            CompanionAccount(
+                id: "demo-\(id)", name: name, quotaService: QuotaService.resolve(id),
+                poolLabel: nil, slotTag: nil, planTitle: nil, planLevel: nil,
+                isStarred: false, status: .normal, windows: windows
+            )
+        }
+        let extraGroups = includesBrands ? [CompanionAccountGroup(group: .other, accounts: [
+            service("xai", name: "g***k", windows: [window("5h", 0.81, hours: 2, kind: .fiveHour)]),
+            service("cursor", name: "c***r", windows: [
+                window("month", 0.65, hours: 12 * 24, kind: .monthly),
+                window("First-party models", 0.87), window("API usage", 0.43)
+            ]),
+            service("deepseek", name: "DeepSeek API", windows: [
+                CompanionWindow(label: "API balance", value: .money("¥42.50"), remainingFraction: nil, resetsAt: nil, isDisabled: false, alertLevel: .none)
+            ]),
+            service("opencode-go", name: "OpenCode Go API", windows: [
+                window("5h", 0.67, hours: 3, kind: .fiveHour), window("week", 0.54, hours: 48, kind: .weekly),
+                window("month", 0.38, hours: 12 * 24, kind: .monthly)
+            ]),
+            service("kiro", name: "k***9", windows: [
+                window("month", 0.54, hours: 16 * 24, kind: .monthly),
+                CompanionWindow(label: "Plan credits", value: .credits(245.5), remainingFraction: nil, resetsAt: nil, isDisabled: false, alertLevel: .none)
+            ]),
+            service("zai", name: "a***e", windows: [window("week", 0.77, hours: 3 * 24, kind: .weekly)])
+        ])] : []
         return CompanionSnapshot(
             generatedAt: now,
             timeZoneIdentifier: TimeZone.current.identifier,

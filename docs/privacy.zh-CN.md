@@ -11,7 +11,7 @@ Quota 没有服务器，也没有统计分析。开发者收不到你的任何�
 - Quota 从你 Mac 上安装的工具读取用量和额度信息，例如 opencodex、Antigravity、Codex、Claude Code 和 Grok Build。它以只读方式打开这些工具的文件和数据库，自己的缓存也只存在你的 Mac 上。
 - 邮箱、API key 和本地路径在显示或缓存之前就会被脱敏或去掉。
 - 内置更新器向 GitHub Releases 上的 `yuhanwang14/Quota` 发送只读 HTTPS 请求来检查新版本。这些请求不带 cookie，也不带任何用量数据。你可以在设置里关闭自动检查。
-- 打开 iPhone 同步后，Quota 会在 Mac 所登录 Apple 账号的 CloudKit 私有数据库里写入一条摘要记录。摘要的基本字段见 [ADR 0022](adr/0022-iphone-companion-cloudkit.md)（英文），包括脱敏的账号名、套餐名、额度百分比和重置时间，以及按天和按模型统计的 token 数和 API 等价费用估算。摘要还包含提供方分类和[按模型系列汇总的 Token 数](adr/0031-model-family-usage.md)（英文）。图标随应用安装。CloudKit 在上传前就在 Mac 上用你 iCloud 钥匙串里的密钥加密摘要。在「设置 → 同步到 iPhone」里可以关闭同步或删除这条记录。
+- 打开 iPhone 同步后，Quota 会在 Mac 所登录 Apple 账号的 CloudKit 私有数据库里写入一条摘要记录。摘要的基本字段见 [ADR 0022](adr/0022-iphone-companion-cloudkit.md)（英文），包括脱敏的账号名、套餐名、额度百分比和重置时间，以及按天和按模型统计的 token 数和 API 等价费用估算。有相应数据时，摘要还包含服务标识、账户余额和币种、剩余点数、到期时间，以及[按模型系列汇总的 Token 数](adr/0031-model-family-usage.md)（英文）。图标随应用安装。各类数据详见[按服务查看额度](quota-services.md)（英文）。CloudKit 在上传前就在 Mac 上用你 iCloud 钥匙串里的密钥加密摘要。在「设置 → 同步到 iPhone」里可以关闭同步或删除这条记录。
 
 ## 本地千问用量
 

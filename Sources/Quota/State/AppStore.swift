@@ -1136,7 +1136,7 @@ final class AppStore {
     }
 
     func accounts(for group: VisualProviderGroup) -> [QuotaAccount] {
-        snapshot.allQuotaAccounts.filter { $0.provider.visualGroup == group }
+        FocusAggregator.visibleQuotaAccounts(snapshot.allQuotaAccounts).filter { $0.provider.visualGroup == group }
     }
 
     func capacityMultiplier(for account: QuotaAccount) -> Double {

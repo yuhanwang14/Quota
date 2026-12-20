@@ -89,10 +89,9 @@ public enum CompanionSnapshotProjector {
     }
 
     static func activeQuotaAccounts(in snapshot: CoordinatorSnapshot, preferences: UserPreferences) -> [QuotaAccount] {
-        var seenIDs: Set<String> = []
-        return snapshot.allQuotaAccounts.filter { account in
-            !preferences.disabledSources.contains(account.source) && seenIDs.insert(account.id).inserted
-        }
+        FocusAggregator.visibleQuotaAccounts(snapshot.allQuotaAccounts.filter {
+            !preferences.disabledSources.contains($0.source)
+        })
     }
 
     private static func isUsageSourceActive(
@@ -206,7 +205,7 @@ public enum CompanionSnapshotProjector {
         return CompanionAccount(
             id: opaqueAccountID(account.id),
             name: resolvedName,
-            providerBrand: account.provider.quotaBrand,
+            quotaService: account.provider.quotaService,
             isUnclassifiedName: isUnclassifiedName,
             poolLabel: resolvedPoolLabel,
             isUnclassifiedPoolLabel: isUnclassifiedPoolLabel,
@@ -266,6 +265,7 @@ public enum CompanionSnapshotProjector {
 
     private static func accountName(_ account: QuotaAccount, label: String, suffix: String, legacyLocale: Locale) -> String {
         let name = account.localizedDisplayName(locale: legacyLocale)
+        if account.provider.isUnlistedService { return label }
         if isIdentifierFreeName(name, for: account), let allowed = allowedText(name) {
             return allowed
         }
@@ -299,8 +299,11 @@ public enum CompanionSnapshotProjector {
 
     private static func companionLabel(for account: QuotaAccount, planTitle: String?, suffix: String) -> String {
         let legacyLocale = Locale(identifier: "zh-Hans")
+        if account.provider.isUnlistedService {
+            return account.provider.visualGroup.displayTitle(locale: Locale(identifier: "en")) + nameSeparator + suffix
+        }
         let vendor = account.provider.vendorDisplayName(locale: legacyLocale)
-        let providerName = account.accountKind == .apiKey ? "\(vendor) API" : vendor
+        let providerName = account.accountKind == .apiKey ? account.provider.apiAccountTitle(locale: legacyLocale) : vendor
         let base = planTitle ?? providerName
         return allowedText(base + nameSeparator + suffix)
             ?? account.provider.visualGroup.displayTitle(locale: legacyLocale) + nameSeparator + suffix
@@ -313,7 +316,7 @@ public enum CompanionSnapshotProjector {
         if account.isPaused {
             return .paused
         }
-        if account.health.isAbnormal {
+        if account.health.isAbnormal || (account.quotaUnavailable && (!account.primaryWindows.isEmpty || !account.secondaryWindows.isEmpty)) {
             return .abnormal
         }
         return .normal
@@ -322,7 +325,9 @@ public enum CompanionSnapshotProjector {
     private static func windows(_ account: QuotaAccount) -> [CompanionWindow] {
         let legacyLocale = Locale(identifier: "zh-Hans")
         let windows = (account.primaryWindows + account.secondaryWindows).compactMap { window -> CompanionWindow? in
-            guard let label = allowedText(window.localizedLabel(locale: legacyLocale)) else { return nil }
+            let projectedLabel = account.provider.visualGroup == .other && window.fallbackKind == nil
+                ? window.label : window.localizedLabel(locale: legacyLocale)
+            guard let label = allowedText(projectedLabel) else { return nil }
             let remaining = finite(window.metric.remainingFraction)
             let kind = CompanionWindowKind(window)
             let generatedKind: CompanionWindowGeneratedKind? = kind == .other ? window.fallbackKind.map(CompanionWindowGeneratedKind.init) : nil
@@ -332,10 +337,14 @@ public enum CompanionSnapshotProjector {
                 kind: kind,
                 generatedKind: generatedKind,
                 generatedIndex: generatedIndex,
+                value: window.metric.standaloneValue,
+                isDisplayOnly: window.isDisplayOnly ? true : nil,
+                isExpiry: window.isExpiry ? true : nil,
                 remainingFraction: remaining,
                 resetsAt: window.resetAt.map(wholeMinutes),
                 isDisabled: isDisabled(window.metric),
-                alertLevel: CompanionAlertLevel(MenuBarAlertLevel(remainingFraction: remaining))
+                alertLevel: window.isDisplayOnly || account.quotaUnavailable
+                    ? .none : CompanionAlertLevel(MenuBarAlertLevel(remainingFraction: remaining))
             )
         }
         return Array(windows.prefix(CompanionSnapshotCodec.maximumWindowsPerAccount))

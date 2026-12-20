@@ -62,7 +62,7 @@ public struct FocusBackupHint: Equatable, Codable, Sendable {
             case .vendor:
                 resolvedName = accountProvider.vendorDisplayName(locale: locale)
             case .vendorAPIKey:
-                let base = "\(accountProvider.vendorDisplayName(locale: locale)) API"
+                let base = accountProvider.apiAccountTitle(locale: locale)
                 if let hashRange = accountName.range(of: " #", options: .backwards) {
                     resolvedName = "\(base)\(accountName[hashRange.lowerBound...])"
                 } else {
@@ -269,7 +269,7 @@ public enum FocusAggregator {
     ) -> FocusStatus {
         let ocxActive = !preferences.disabledSources.contains(.ocx) && sourceAvailability.isQuotaActive(.ocx)
         let agyActive = !preferences.disabledSources.contains(.agy) && sourceAvailability.isQuotaActive(.agy)
-        let ocxAccounts = ocxActive ? deduplicateByID(ocxState.value ?? []) : []
+        let ocxAccounts = ocxActive ? visibleQuotaAccounts(ocxState.value ?? []) : []
         let agyAccounts = agyActive ? deduplicateByID(agyState.value ?? []) : []
         let allAccounts = deduplicateByID(ocxAccounts + agyAccounts)
 
@@ -370,16 +370,25 @@ public enum FocusAggregator {
         }
     }
 
+    public static func visibleQuotaAccounts(_ accounts: [QuotaAccount]) -> [QuotaAccount] {
+        deduplicateByID(accounts.filter(\.showsQuotaCard))
+    }
+
     public static func capacityWeightedReadingsByGroup(
         accounts: [QuotaAccount],
         focusedIDs: Set<String>,
         capacityMultiplier: (QuotaAccount) -> Double
     ) -> [VisualProviderGroup: GroupQuotaReading] {
         var poolsByGroup: [VisualProviderGroup: [String: WindowPoolAccumulator]] = [:]
-        for account in accounts where focusedIDs.contains(account.id) && !account.isBalanceOrUnlimitedOrDisabledOnly {
+        for account in visibleQuotaAccounts(accounts) where focusedIDs.contains(account.id) && !account.isBalanceOrUnlimitedOrDisabledOnly {
+            guard !account.quotaUnavailable else { continue }
+            if account.source == .agy && account.provider.visualGroup == .antigravity
+                && account.poolKind != .gemini && !AgyQuotaMapper.isGeminiPool(account) {
+                continue
+            }
             let capacity = capacityMultiplier(account)
             guard capacity.isFinite, capacity > 0 else { continue }
-            for window in account.primaryWindows {
+            for window in account.primaryWindows where !window.isDisplayOnly {
                 guard let remaining = window.metric.remainingFraction else { continue }
                 let windowKey: String
                 switch window.kind {

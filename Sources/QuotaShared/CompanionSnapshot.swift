@@ -194,6 +194,9 @@ public struct CompanionWindow: Codable, Sendable, Equatable {
     public let kind: CompanionWindowKind?
     public let generatedKind: CompanionWindowGeneratedKind?
     public let generatedIndex: Int?
+    public let value: CompanionWindowValue?
+    public let isDisplayOnly: Bool?
+    public let isExpiry: Bool?
     public let remainingFraction: Double?
     public let resetsAt: Date?
     public let isDisabled: Bool
@@ -204,6 +207,9 @@ public struct CompanionWindow: Codable, Sendable, Equatable {
         kind: CompanionWindowKind? = nil,
         generatedKind: CompanionWindowGeneratedKind? = nil,
         generatedIndex: Int? = nil,
+        value: CompanionWindowValue? = nil,
+        isDisplayOnly: Bool? = nil,
+        isExpiry: Bool? = nil,
         remainingFraction: Double?,
         resetsAt: Date?,
         isDisabled: Bool,
@@ -213,6 +219,9 @@ public struct CompanionWindow: Codable, Sendable, Equatable {
         self.kind = kind
         self.generatedKind = generatedKind
         self.generatedIndex = generatedIndex
+        self.value = value
+        self.isDisplayOnly = isDisplayOnly
+        self.isExpiry = isExpiry
         self.remainingFraction = remainingFraction
         self.resetsAt = resetsAt
         self.isDisabled = isDisabled
@@ -253,7 +262,7 @@ public struct CompanionWindow: Codable, Sendable, Equatable {
             if let poolKind = CompanionPoolKind.matchingLegacyLabel(rawLabel) {
                 return poolKind.localizedLabel(locale: locale)
             }
-            return rawLabel
+            return CompanionWindowValue.localizeLabel(rawLabel, locale: locale)
         }
     }
 
@@ -269,6 +278,12 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
     public let providerBrand: CompanionModelFamily?
+    public let quotaService: QuotaService?
+
+    public var displayedService: QuotaService? {
+        quotaService ?? QuotaService.legacy(brand: providerBrand, name: name)
+    }
+
     public let isUnclassifiedName: Bool?
     public let poolLabel: String?
     public let isUnclassifiedPoolLabel: Bool?
@@ -285,6 +300,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
         id: String,
         name: String,
         providerBrand: CompanionModelFamily? = nil,
+        quotaService: QuotaService? = nil,
         isUnclassifiedName: Bool? = nil,
         poolLabel: String?,
         isUnclassifiedPoolLabel: Bool? = nil,
@@ -299,7 +315,9 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     ) {
         self.id = id
         self.name = name
-        self.providerBrand = providerBrand.flatMap { CompanionModelFamily.additionalFamilies.contains($0) ? $0 : nil }
+        self.quotaService = quotaService
+        let legacy = quotaService == nil ? providerBrand : quotaService?.legacyBrand
+        self.providerBrand = legacy.flatMap { CompanionModelFamily.additionalFamilies.contains($0) ? $0 : nil }
         self.isUnclassifiedName = isUnclassifiedName
         self.poolLabel = poolLabel
         self.isUnclassifiedPoolLabel = isUnclassifiedPoolLabel

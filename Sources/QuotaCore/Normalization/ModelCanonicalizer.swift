@@ -20,6 +20,46 @@ public enum ModelCanonicalizer {
     private static let openaiPoolProviders: Set<String> = ["openai", "codex-native"]
     private static let anthropicPoolProviders: Set<String> = ["anthropic", "anthropic2", "anthropic-native", "claude-code"]
 
+    private static let kimiServices: Set<String> = ["kimi", "kimi-code", "kimi-responses"]
+    private static let kimiShortNames: Set<String> = ["k3", "k3[1m]", "k3-256k", "k3.1-pro", "k3.1-pro-highspeed"]
+    private static let umansNames: Set<String> = [
+        "umans-kimi-k2.7", "umans-glm-5.1", "umans-glm-5.2", "umans-glm-5.3", "umans-glm-5.3-flash",
+        "umans-qwen3.6-35b-a3b"
+    ]
+
+    private static func usageName(_ model: String, service: String?) -> String {
+        if let service, kimiServices.contains(service), kimiShortNames.contains(model) {
+            return "kimi-" + model
+        }
+        if umansNames.contains(model) {
+            return String(model.dropFirst("umans-".count))
+        }
+        return model
+    }
+
+    private static func knownNamespace(_ name: String) -> Bool {
+        QuotaService.resolve(name) != nil || openaiPoolProviders.contains(name)
+            || anthropicPoolProviders.contains(name) || name == "antigravity" || name == "agy"
+    }
+
+    private static func modelComponent(_ name: String, provider: ProviderID?) -> String {
+        let leaf = name.lastIndex(of: "/").map { String(name[name.index(after: $0)...]) } ?? name
+        guard let colon = name.firstIndex(of: ":") else { return leaf }
+        let prefix = name[..<colon]
+        let start = prefix.lastIndex(of: "/").map { name.index(after: $0) } ?? name.startIndex
+        let namespace = String(prefix[start...])
+        guard knownNamespace(namespace) else { return String(name[start...]) }
+        let suffix = name[name.index(after: colon)...]
+        if suffix.contains("/") { return leaf }
+        if provider == nil {
+            guard let family = additionalFamily(for: suffix),
+                  ProviderID(rawValue: namespace).modelNamespace == family else { return leaf }
+            return String(suffix)
+        }
+        let model = usageName(String(suffix), service: namespace)
+        return directFamily(model) == .other ? leaf : model
+    }
+
     public static func canonicalID(_ rawModel: String, provider: ProviderID? = nil) -> String {
         let isManagedLocal = provider.map { ModelPriceCatalog.isManagedLocalModel(provider: $0, model: rawModel) }
             ?? false
@@ -30,17 +70,7 @@ public enum ModelCanonicalizer {
         if name == TextSanitizer.pathRedactedPlaceholder.lowercased() {
             return TextSanitizer.pathRedactedPlaceholder
         }
-        if let slash = name.lastIndex(of: "/") {
-            name = String(name[name.index(after: slash)...])
-        }
-
-        if let colon = name.firstIndex(of: ":") {
-            let model = name[name.index(after: colon)...]
-            if let family = additionalFamily(for: model),
-               ProviderID(rawValue: String(name[..<colon])).quotaBrand == family {
-                name = String(model)
-            }
-        }
+        name = modelComponent(name, provider: provider)
 
         var parts = name.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         while parts.count > 1, let last = parts.last, isDateSuffix(last) || effortSuffixes.contains(last) {
@@ -51,6 +81,7 @@ public enum ModelCanonicalizer {
         }
         name = parts.joined(separator: "-")
         name = servingAliases[name] ?? name
+        if let provider { name = usageName(name, service: provider.rawValue) }
 
         return unclassifiedNames.contains(name) ? unclassifiedID : name
     }
@@ -58,7 +89,7 @@ public enum ModelCanonicalizer {
     static func usageID(for row: UsageModelRow) -> String {
         let id = canonicalID(row.model, provider: row.provider)
         guard let resolved = row.resolvedModel, family(ofCanonicalID: id) == .other else { return id }
-        let actual = canonicalID(resolved)
+        let actual = canonicalID(resolved, provider: row.provider)
         guard actual != managedLocalID, family(ofCanonicalID: actual) != .other else { return id }
         return actual
     }
@@ -69,6 +100,17 @@ public enum ModelCanonicalizer {
 
     public static func family(ofCanonicalID id: String) -> ModelFamily {
         if id == managedLocalID { return .qwen }
+        if let colon = id.firstIndex(of: ":") {
+            let namespace = String(id[..<colon])
+            let suffix = String(id[id.index(after: colon)...])
+            if knownNamespace(namespace), suffix.wholeMatch(of: #/[0-9]+(?:\.[0-9]+)?[bm](?:-[a-z0-9_.-]+)?/#) == nil {
+                return directFamily(usageName(suffix, service: namespace))
+            }
+        }
+        return directFamily(usageName(id, service: nil))
+    }
+
+    private static func directFamily(_ id: String) -> ModelFamily {
         if let additional = additionalFamily(for: id[...]) { return additional }
         if id.hasPrefix("claude-") {
             return .claude
@@ -242,7 +284,7 @@ public enum ModelCanonicalizer {
         case "claude-code": return "Claude Code"
         case "google-antigravity", "antigravity": return "Antigravity"
         case "agy": return "agy"
-        case "cursor": return "Grok Build (Cursor)"
+        case "cursor": return "Cursor"
         case "deepseek": return "DeepSeek"
         case "splash-local": return "Splash"
         case "zai": return "Z.ai"
@@ -250,7 +292,7 @@ public enum ModelCanonicalizer {
         case "opencode-go": return "OpenCode Go"
         case "opencode-free": return "OpenCode Free"
         case "unknown", "": return CoreL10n.string("common.unclassified", locale: locale)
-        default: return ProviderID(rawValue: normalized).quotaBrand?.displayName(locale: locale) ?? normalized
+        default: return ProviderID(rawValue: normalized).quotaService?.displayName(locale: locale) ?? normalized
         }
     }
 }

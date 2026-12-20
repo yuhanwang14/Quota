@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-20
+
+### Added
+
+- **Quota by service on Mac and iPhone.** Cursor, OpenCode Go, DeepSeek and other services get their own sections when OpenCodex reports allowances, money or credits. The service mark, account and plan stay together. See [supported readings](https://github.com/yuhanwang14/Quota/blob/v1.7.0/docs/quota-services.md).
+- **More precise allowances.** Read multiple time windows, first-party and API sublimits, currency balances, credits and expiration dates in their original units.
+
+### Changed
+
+- **Usage stays with the model.** A Claude request through Cursor counts once toward Claude. A DeepSeek request through OpenCode Go counts toward DeepSeek. The Mac provider breakdown still shows traffic by service.
+
+### Fixed
+
+- Accounts without readings no longer crowd actual limits out of iPhone sync. Reference-only rows and failed reads stay out of active quota calculations. Starring Antigravity's shared Claude and GPT pool no longer changes the Gemini ring.
+- Recognise additional provider-qualified model IDs, Kimi short names and Umans aliases while retaining the original route for pricing.
+
 ## [1.6.1] - 2026-12-20
 
 ### Added
@@ -236,6 +252,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.7.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.7.0
 [1.6.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.6.1
 [1.6.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.6.0
 [1.5.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.5.1

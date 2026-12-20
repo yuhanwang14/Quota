@@ -95,17 +95,4 @@ public enum CompanionModelFamily: String, Codable, Sendable, CaseIterable {
 
     var legacyFamily: Self { Self.ringFamilies.contains(self) ? self : .other }
     var usageBrand: Self? { self != .qwen && Self.additionalFamilies.contains(self) ? self : nil }
-
-    public static func sections<Account>(
-        for accounts: [Account],
-        brand: (Account) -> Self?
-    ) -> [(family: Self, accounts: [Account])] {
-        let grouped = Dictionary(grouping: accounts) { account in
-            guard let key = brand(account), additionalFamilies.contains(key) else { return Self.other }
-            return key
-        }
-        return (additionalFamilies + [.other]).compactMap { family in
-            grouped[family].map { (family, $0) }
-        }
-    }
 }

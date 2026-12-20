@@ -295,7 +295,7 @@ struct PlanTierTests {
         #expect(claudeSlot2.displayName == "Claude")
         #expect(claudeSlot2.disambiguator == nil)
         let cursor = try #require(accounts.first { $0.provider == .cursor })
-        #expect(cursor.displayName == "Grok Build (Cursor)")
+        #expect(cursor.displayName == "Cursor")
         let deepseek = try #require(accounts.first { $0.provider == .deepseek })
         #expect(deepseek.displayName == "DeepSeek API")
         #expect(deepseek.disambiguator == nil)
