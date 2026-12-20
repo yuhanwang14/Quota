@@ -10,15 +10,17 @@ Run builds and tests one at a time. On a shared machine, you can serialise these
 
 | Check | Command |
 | --- | --- |
-| Compile with zero warnings | `swift build --build-system swiftbuild` |
+| Compile with zero warnings | `swift build --build-system swiftbuild -Xswiftc -warnings-as-errors` |
 | Unit tests, all passing | `swift test --build-system swiftbuild --no-parallel` |
 | Read-only red line audit | `./scripts/audit-readonly.sh` |
 | Comment ratchet check | `python3 scripts/lint-comments.py` |
 | String localization check | `python3 scripts/lint-strings.py` |
-| Snapshot of real data on this machine | `.build/debug/Quota --dump-snapshot` |
-| Packaging | `./scripts/build-app.sh --debug` or `--release`, add `--install` to install into /Applications. Set `QUOTA_PROVISIONING_PROFILE` to a Developer ID provisioning profile and pass `--sign` with a Developer ID identity to sign with the CloudKit entitlements |
+| Companion field inventory | `python3 scripts/check-companion-fields.py` |
+| Marketing version and IPA checks | `python3 scripts/check-ios-sdk.py --self-test` |
+| Snapshot of real data on this machine (optional, local only) | `.build/debug/Quota --dump-snapshot` |
+| Packaging | `./scripts/build-app.sh --debug` or `--release`, add `--install` for a first install. Replacing an existing copy requires explicit `--install --replace`. Test the installer only with `python3 scripts/install-app.py --self-test build/Quota.app`. Set `QUOTA_PROVISIONING_PROFILE` to a Developer ID provisioning profile and pass `--sign` with a Developer ID identity to sign with the CloudKit entitlements |
 
-The first five checks must all pass before you commit. The snapshot output must not contain `@`, `sk-`, `****` or `/Users/`. Tests run serially because several of them check process-wide state such as open file descriptors and child processes. CI publishes a release on any push to `main` whose `VERSION` has no tag yet, and local manual releases use `./scripts/release.sh` as described in docs/releasing.md.
+Pass the checks through the IPA self-test before committing. For cross-platform changes, follow the simulator and synthetic data steps in [CONTRIBUTING.md](CONTRIBUTING.md). The snapshot output must not contain `@`, `sk-`, `****` or `/Users/`. Tests run serially because several of them check process-wide state such as open file descriptors and child processes. Changes to the protected main branch use pull requests. A new `VERSION` triggers a Mac release on merge. TestFlight requires a separate dispatch. Follow [the release guide](docs/releasing.md).
 
 When a change affects counts or costs, verify the results with synthetic fixtures. Maintainers can also compare snapshots from before and after the change on their own machine with the same data. Snapshots contain personal usage. Do not commit them to the repository.
 
@@ -52,7 +54,7 @@ Violating any of these rules is a severe defect. `scripts/audit-readonly.sh` che
 ## Code style
 
 - Swift 6 language mode with strict concurrency and zero warnings. The deployment target is macOS 26.0. Avoid APIs that are only available in later versions.
-- Zero third-party dependencies. Do not install Homebrew packages. Builds and tests run without network access. Release packaging runs the pinned dmgbuild through `uvx`, as described in [ADR 0017](docs/adr/0017-release-dmg-layout.md).
+- Zero third-party dependencies. Do not install Homebrew packages. Builds and tests run without network access. Release packaging alone uses a temporary Python environment with hash-checked wheels. See [ADR 0037](docs/adr/0037-verified-releases.md).
 - Decode JSON leniently. Fields are optional. Unknown providers and unknown fields do not cause errors. A parse failure in a single account or a single row does not affect other data.
 - Accumulate tokens and amounts with `SaturatingMath`. Before converting a Double to an integer, check that it is finite and in range.
 - Tests use synthetic data only. Fixtures go in `Tests/QuotaCoreTests/SyntheticFixtures/`. Do not change existing synthetic fixtures. Create a new fixture when you need one.
@@ -70,6 +72,7 @@ Do not write comments in code. Express intent through naming, types and structur
 
 ### Documentation
 
+- When a shared model, codec or projection changes, review the destination and redaction rules in [the companion data inventory](docs/companion-data.md). Check backward compatibility before changing the table.
 - Documentation is written in English. This covers README.md, docs/, ADRs, CONTRIBUTING.md, SECURITY.md, AGENTS.md, skill files and GitHub templates.
 - Use English UI names in English documentation and Simplified Chinese UI names in README.zh-CN.md and docs/privacy.zh-CN.md. Follow the terminology in [docs/glossary.md](docs/glossary.md), which is the only bilingual document. Do not add bilingual parentheticals.
 - README.zh-CN.md is the Simplified Chinese README. Whenever README.md changes, update README.zh-CN.md in the same change.

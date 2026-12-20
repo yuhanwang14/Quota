@@ -8,6 +8,7 @@
 - [Privacy policy](privacy.md) — what Quota for Mac and the iPhone app read, store and send. [简体中文](privacy.zh-CN.md)
 - [UI glossary](glossary.md) — bilingual Simplified Chinese and English UI terminology across all targets.
 - [Changelog](../CHANGELOG.md) — release history and notable changes.
+- [Companion data inventory](companion-data.md) — synced fields, local surfaces and what happens when you stop syncing.
 
 ## Architecture
 
@@ -16,7 +17,7 @@
 
 ## Contribute
 
-- [Contributing](../CONTRIBUTING.md) — local build, tests, the five pre-commit checks and pull request conventions.
+- [Contributing](../CONTRIBUTING.md) — local build, tests, cross-platform verification and pull request conventions.
 - [Releasing](releasing.md) — signing, notarizing and packaging the release DMG for maintainers.
 - [Agent instructions](../AGENTS.md) — read-only rules, code style and verification steps for Codex, agy and Claude Code.
 - [Security](../SECURITY.md) — how to report a vulnerability privately.

@@ -63,6 +63,8 @@
 
 ## iPhone
 
+**目前仅通过 TestFlight 邀请安装。** 在 iOS 26 或更高版本的 iPhone 上安装 [TestFlight](https://apps.apple.com/app/testflight/id899247664)，打开邀请并安装 Quota。暂时没有公开测试链接。手机与 Mac 需登录同一个 iCloud 账号。Mac 版可以单独使用。
+
 打开「设置」，可以查看 Mac 上次更新的时间，或轻点「立即同步」。「设备 → 连接指南」里有 Mac、iPhone 和 Apple Watch 的连接步骤。同步后，在「额度」页轻点提供方标题，即可展开或收起相应的账号。
 
 Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括菜单栏的 Claude、GPT、Gemini 圆环和预警级别，每个账号的额度窗口与重置时间、套餐徽章和星标，以及今日、7 天、30 天、全部四个范围的用量，含按模型家族拆分的每日总量和用量最多的模型。
@@ -75,11 +77,11 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 
 账号使用面板里显示的脱敏邮箱名称，例如 o***e。面板用账号 ID 片段或本地账号文件夹名区分账号时，iPhone 改为显示套餐或提供方加一段由哈希生成的短代码。邮箱、API key、本地路径和对话内容不会离开 Mac，设置里关闭的数据源也不会进入摘要。
 
-要停止同步，打开设置（⌘,），在「同步到 iPhone」里关闭「自动同步」。「删除云端数据」会关闭同步，并从 iCloud 删除这台 Mac 的记录。从源码构建的版本显示「本地构建，无法同步」，不会同步。离开 Mac 的全部字段见 [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md)（英文）。
+在 Mac 的「设置 → 同步到 iPhone」里关闭「自动同步」即可停止上传。「删除云端数据」还会删除这台 Mac 的云端记录。本地临时签名版本无法使用 CloudKit。各设备能读取的字段见[同步数据清单](docs/companion-data.md)（英文）。
 
 ## Apple Watch
 
-在配对的 Apple Watch 上安装 Quota（watchOS 26 或更新版本），再打开 iPhone 上的 Quota。上下滑动或转动数码表冠，即可切换三个页面。
+手表版随 iPhone 的 TestFlight 版本提供。配对的手表需要 watchOS 26 或更高版本。如果没有自动安装，在 iPhone 的 Watch App「可用 App」中安装 Quota。打开一次手机上的 Quota 即可发送首份摘要。上下滑动或转动数码表冠，即可切换三个页面。
 
 - **额度**显示 Claude、GPT 和 Gemini 的剩余额度。轻点带箭头的行，对比 5 小时和每周额度。
 - **用量**显示今日 Token、请求数、缓存命中率和费用估算。轻点 Token 总量查看输入和输出。
@@ -114,7 +116,7 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 
 - **只读。**不写任何数据源。子进程只能运行固定白名单里的命令，SQLite 一律只读打开。
 - **隐私与网络。**不读取凭据文件。只有两个模块联网。内置更新器只向 GitHub Releases（`yuhanwang14/Quota`）发起只读 HTTPS GET 请求，不带 cookie、不用缓存、不发送任何用户数据，关闭自动检查后，除非手动点检查更新，不会发起任何网络请求。iPhone 同步把白名单内的加密摘要写入你自己的 iCloud 私有数据库，关闭后立即停止。
-- **脱敏。**账号邮箱、API key、掩码片段和本地路径不会进入界面、缓存、快照输出和 iPhone 摘要。
+- **脱敏。**完整邮箱、API 密钥及其掩码片段、本地路径不会进入界面、缓存、快照输出和 iPhone 摘要。
 
 ## 文档
 
@@ -128,7 +130,7 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 | 更新日志 | [CHANGELOG.md](CHANGELOG.md) |
 | 参与开发、agent 规则和安全 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) |
 
-除界面术语表为中英对照外，以上文档都是英文。问题和功能建议提交到 [Issues](../../issues)。安全问题请按 [SECURITY.md](SECURITY.md) 私下反馈。
+除界面术语表为中英对照外，以上文档都是英文。问题和功能建议提交到 [Issues](https://github.com/yuhanwang14/Quota/issues)。安全问题请按 [SECURITY.md](SECURITY.md) 私下反馈。
 
 ## 从源码构建
 
@@ -137,11 +139,11 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 ```sh
 git clone https://github.com/yuhanwang14/Quota.git
 cd Quota
-./scripts/build-app.sh --release --install
-open /Applications/Quota.app
+./scripts/build-app.sh --release
+open build/Quota.app
 ```
 
-`build-app.sh` 在系统临时目录里组装和签名应用包，再复制到 `build/Quota.app` 和 /Applications。仓库放在 iCloud 同步的目录里时，同步会给目录里的应用包挂上 Finder 扩展属性，`codesign` 遇到这些属性会拒绝签名。
+构建产物保存在 `build/Quota.app`。试用前先退出正在运行的 Quota。首次安装到「应用程序」可加 `--install`，替换已安装的版本需明确加上 `--install --replace`。安装程序会先验证新应用，再进行替换。需要自动安装更新和 iCloud 同步时，请保留正式版。
 
 ## 许可证
 

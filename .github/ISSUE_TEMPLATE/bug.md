@@ -1,18 +1,21 @@
 ---
 name: Bug report
-about: Report a reproducible problem
+about: Report a reproducible problem on Mac, iPhone, Watch or a widget
 ---
+
+For security or privacy incidents, use [private reporting](https://github.com/yuhanwang14/Quota/security/advisories/new). Keep account details, paths, conversations, credentials and real usage out of this public report.
 
 ## Environment
 
-macOS version, Quota version or commit, and the affected data sources.
+- Platform and OS version
+- Quota version and build or commit
+- Install channel (DMG, TestFlight or source)
+- Affected data sources or surfaces
 
 ## Steps to reproduce
 
-Describe the steps with synthetic data.
+Describe the smallest example using synthetic data. For sync issues, include the version on each affected device and the order of events.
 
 ## Expected and actual results
 
-Describe the expected result and the actual result.
-
-If the problem involves a credential leak or another security issue, report it privately as described in SECURITY.md.
+Include only anonymized text or synthetic screenshots. Describe any workaround.

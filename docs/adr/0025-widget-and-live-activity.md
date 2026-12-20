@@ -1,5 +1,9 @@
 # ADR 0025 — Desktop widgets, controls and Live Activities
 
+## Status
+
+Accepted. The [companion data inventory](../companion-data.md) lists the current fields.
+
 ## Decision
 
 The iOS and macOS WidgetKit targets share the same SwiftUI views and navigation routes. Each platform reads a local snapshot. Widget extensions have no access to provider tools, credentials, or CloudKit. The original iPhone quota widget keeps its kind and accessory families, so existing placements survive an update.

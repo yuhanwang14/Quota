@@ -12,7 +12,7 @@ All the data Quota reads belongs to other tools. This includes ocx accounts and 
 
 - Subprocesses may run only a few allowlisted commands, with hard-coded arguments. The list is in AGENTS.md.
 - SQLite databases are opened only with `SQLITE_OPEN_READONLY`, through the `ReadOnlySQLite` wrapper. Database files are never copied.
-- Quota does not read credentials, tokens, or auth files. The app makes no network calls.
+- Quota does not read credentials, tokens, or auth files. Source readers contact no remote endpoints directly. Later decisions allow the [updater](0020-in-app-updates.md) to read GitHub Releases and the [companion publisher](0022-iphone-companion-cloudkit.md) to access private CloudKit records. External tools may use the network during quota checks.
 - Only `CodexRolloutReader` reads Codex rollout logs, and it parses only token metadata.
 - `scripts/audit-readonly.sh` enforces these rules with static checks. It must pass before every commit.
 
