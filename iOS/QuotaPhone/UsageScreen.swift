@@ -16,7 +16,6 @@ struct UsageScreen: View {
             }
             .pickerStyle(.segmented)
             .sensoryFeedback(.selection, trigger: range)
-            let localUsage = snapshot.localModelUsage(for: range, at: now)
             let summary = snapshot.usage(for: range, at: now)
             if let summary {
                 UsageSummaryCard(
@@ -29,17 +28,12 @@ struct UsageScreen: View {
                         timeZone: TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
                     )
                 )
-            }
-            if let localUsage {
-                LocalModelUsageCard(metrics: localUsage)
-            }
-            if let summary {
                 let rank = CompanionModelRanking(models: summary.allModels)
                 if !rank.top.isEmpty || !rank.unclassified.isEmpty {
-                    ModelUsageSection(rank: rank, hasLocalUsage: localUsage != nil)
+                    ModelUsageSection(rank: rank)
                         .id(range)
                 }
-            } else if localUsage == nil {
+            } else {
                 ContentUnavailableView("phone.usage.empty", systemImage: "chart.bar")
             }
         }
@@ -62,7 +56,7 @@ private enum UsageText {
         guard let amount else {
             return "—"
         }
-        if amount == 0 { return String(localized: "phone.local_model.fee_value") }
+        if amount == 0 { return MetricFormatters.formatCostUsd(amount) }
         return "~\(MetricFormatters.formatCostUsd(amount))"
     }
 }
@@ -355,13 +349,14 @@ private struct FamilyShareBar: View {
 private struct FamilyLegend: View {
     let totals: [FamilyTotal]
     @Environment(\.locale) private var locale
+    @ScaledMetric(relativeTo: .subheadline) private var minimumWidth: CGFloat = 84
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 items
             }
-            VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: minimumWidth), spacing: 8)], alignment: .leading, spacing: 10) {
                 items
             }
         }
@@ -390,7 +385,6 @@ private struct FamilyLegend: View {
 
 private struct ModelUsageSection: View {
     let rank: CompanionModelRanking
-    let hasLocalUsage: Bool
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -430,8 +424,7 @@ private struct ModelUsageSection: View {
                     title: Text(verbatim: model.localizedDisplayName(locale: locale)),
                     requests: model.requests,
                     tokens: model.totalTokens,
-                    estimatedCostUsd: model.estimatedCostUsd,
-                    isLocal: hasLocalUsage && model.displayName == LocalModelSummary.displayName && model.estimatedCostUsd == 0
+                    estimatedCostUsd: model.estimatedCostUsd
                 )
                 if let maximum, maximum > 0 {
                     QuotaBar(fraction: Double(model.totalTokens) / Double(maximum), tint: model.family.color, height: 4)
@@ -478,7 +471,6 @@ private struct ModelUsageMetrics: View {
     let requests: Int
     let tokens: Int64
     let estimatedCostUsd: Double?
-    var isLocal = false
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -495,12 +487,7 @@ private struct ModelUsageMetrics: View {
                 Text(MetricFormatters.formatTokens(tokens))
                     .font(QuotaStyle.number(.body))
                     .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.tokens", defaultValue: "\(tokens) tokens")))
-                if isLocal {
-                    Text("phone.local_model.fee_value")
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                        .accessibilityLabel(Text("phone.local_model.api_fee"))
-                        .accessibilityValue(Text("phone.local_model.fee_value"))
-                } else {
+                if estimatedCostUsd != 0 {
                     let cost = UsageText.estimatedCost(estimatedCostUsd)
                     Text(cost)
                         .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)

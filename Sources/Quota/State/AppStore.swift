@@ -294,11 +294,7 @@ final class AppStore {
             },
             disableSync: { [weak self] in
                 self?.setCompanionSyncEnabled(false)
-            },
-            handleCommand: { [weak self] command in
-                self?.localController.change(to: command.enabled, command: command)
-            },
-            resetControl: { [weak self] in self?.localController.resetControl() }
+            }
         )
         localController.onChange = { [weak self] in
             guard let self else { return }
@@ -310,29 +306,6 @@ final class AppStore {
     var updateEligibility: UpdateInstallEligibility { updateController.eligibility }
     var currentAppVersion: String { updateController.currentVersionDisplay }
     var isUpdateBusy: Bool { updateController.isBusy }
-    var localModel: LocalModelSummary? { snapshot.localModel?.summary }
-    var isChangingLocalModel: Bool { localController.isChanging }
-    var localModelResult: LocalModelResult? { localController.result }
-    var localModelRemoteControlEnabled: Bool {
-        get { preferences.localModelRemoteControlEnabled }
-        set {
-            commitPreferences { $0.localModelRemoteControlEnabled = newValue }
-            localController.setRemoteAllowed(canControlRemotely)
-        }
-    }
-
-    private var canControlRemotely: Bool {
-        preferences.companionSyncEnabled && preferences.localModelRemoteControlEnabled && companionSync.isEligible
-    }
-
-    func refreshLocalModel() {
-        localController.refresh(timeZone: currentTimeZone())
-    }
-
-    func setLocalModelEnabled(_ enabled: Bool) {
-        localController.change(to: enabled)
-    }
-
     var companionSyncStatus: CompanionSyncStatus { companionSync.status }
     var canDeleteCompanionCloudData: Bool { companionSync.isEligible && companionSync.status != .deleting }
 
@@ -352,7 +325,6 @@ final class AppStore {
         commitPreferences { prefs in
             prefs.companionSyncEnabled = enabled
         }
-        localController.setRemoteAllowed(canControlRemotely)
         companionSync.reconcile()
     }
 
@@ -378,7 +350,7 @@ final class AppStore {
         guard snapshotTask == nil else { return }
         updatePowerCondition()
         updateController.start()
-        localController.start(remoteAllowed: canControlRemotely, timeZone: currentTimeZone())
+        localController.start(timeZone: currentTimeZone())
         companionSync.start()
         desktopWidgets.syncLanguageCode(resolvedLanguageCode, forceReload: false)
         desktopWidgets.start { [weak self] in
@@ -481,6 +453,10 @@ final class AppStore {
         Task { [coordinator] in
             await coordinator.refreshSource(key)
         }
+    }
+
+    func refreshLocalModel() {
+        localController.refresh(timeZone: currentTimeZone())
     }
 
     func refreshAllHistorySources() {
@@ -778,7 +754,7 @@ final class AppStore {
 
     func visibleOverviewSourceFilters() -> [OverviewSourceFilter] {
         OverviewSourceFilter.allCases.filter { filter in
-            if filter == .splash { return localModel != nil }
+            if filter == .splash { return snapshot.localModel != nil }
             guard let kind = filter.sourceKind else { return true }
             return isSourceVisible(kind)
         }
@@ -1265,7 +1241,7 @@ final class AppStore {
            !resolved.sourceAvailability.isActive(selectedSource) {
             selectedDetailSidebar = .overview
         }
-        if detailOverviewSourceFilter == .splash, localModel == nil {
+        if detailOverviewSourceFilter == .splash, resolved.localModel == nil {
             detailOverviewSourceFilter = .all
         }
         if let filterSource = detailOverviewSourceFilter.sourceKind,

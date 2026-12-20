@@ -50,7 +50,7 @@ struct QuotaActivity: ActivityAttributes, Sendable {
             case .claude: claude
             case .gpt: gpt
             case .gemini: gemini
-            case .other: nil
+            case .other, .qwen: nil
             }
         }
 
@@ -65,7 +65,7 @@ struct QuotaActivity: ActivityAttributes, Sendable {
             case .gemini:
                 guard let geminiFiveHour, let geminiWeekly else { return nil }
                 return (geminiFiveHour, geminiWeekly)
-            case .other:
+            case .other, .qwen:
                 return nil
             }
         }

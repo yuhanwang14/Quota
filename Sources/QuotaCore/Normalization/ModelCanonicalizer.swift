@@ -5,6 +5,7 @@ public enum ModelFamily: String, Codable, Sendable, CaseIterable {
     case claude
     case gpt
     case gemini
+    case qwen
     case other
 
     public var localizedDisplayName: LocalizedStringResource {
@@ -12,6 +13,7 @@ public enum ModelFamily: String, Codable, Sendable, CaseIterable {
         case .claude: return LocalizedStringResource(stringLiteral: "Claude")
         case .gpt: return LocalizedStringResource(stringLiteral: "GPT")
         case .gemini: return LocalizedStringResource(stringLiteral: "Gemini")
+        case .qwen: return LocalizedStringResource(stringLiteral: "Qwen")
         case .other: return CoreL10n.resource("provider.group.other", defaultValue: "Other")
         }
     }
@@ -21,6 +23,7 @@ public enum ModelFamily: String, Codable, Sendable, CaseIterable {
         case .claude: return "Claude"
         case .gpt: return "GPT"
         case .gemini: return "Gemini"
+        case .qwen: return "Qwen"
         case .other: return CoreL10n.string("provider.group.other", locale: locale)
         }
     }
@@ -79,6 +82,7 @@ public enum ModelCanonicalizer {
     }
 
     public static func family(ofCanonicalID id: String) -> ModelFamily {
+        if id == managedLocalID { return .qwen }
         if id.hasPrefix("claude-") {
             return .claude
         }

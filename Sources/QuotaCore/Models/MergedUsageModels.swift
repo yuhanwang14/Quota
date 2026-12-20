@@ -529,7 +529,7 @@ public enum UsageMerger {
 
     public static func tokensByFamily(_ rows: [UsageModelRow]) -> [ModelFamily: Int64] {
         rows.reduce(into: [:]) { totals, row in
-            let family = ModelCanonicalizer.family(ofCanonicalID: ModelCanonicalizer.canonicalID(row.model))
+            let family = ModelCanonicalizer.family(ofCanonicalID: ModelCanonicalizer.canonicalID(row.model, provider: row.provider))
             totals[family] = SaturatingMath.add(totals[family, default: 0], max(0, row.totalTokens))
         }
     }
@@ -1582,7 +1582,7 @@ public enum UsageMerger {
         for row in day.models {
             let req = Double(max(0, row.requests))
             guard req > 0 else { continue }
-            let family = ModelCanonicalizer.family(ofCanonicalID: ModelCanonicalizer.canonicalID(row.model))
+            let family = ModelCanonicalizer.family(ofCanonicalID: ModelCanonicalizer.canonicalID(row.model, provider: row.provider))
             familySums[family, default: 0] += req
             modelTotal += req
         }

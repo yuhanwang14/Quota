@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-20)
+Accepted for 1.5.0 (2026-12-20). [ADR 0030](0030-unified-splash-usage.md) supersedes discovery and control in 1.5.1.
 
 ## Context
 

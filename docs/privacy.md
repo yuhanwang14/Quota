@@ -13,11 +13,9 @@ Quota has no server and no analytics. The developer receives none of your data.
 - The built-in updater sends read-only HTTPS requests to GitHub Releases for `yuhanwang14/Quota` to check for new versions. These requests carry no cookies and no usage data. You can turn automatic checks off in settings.
 - When iPhone sync is on, Quota writes one summary record to the CloudKit private database of the Apple Account signed in on the Mac. The summary is listed in [ADR 0022](adr/0022-iphone-companion-cloudkit.md) and contains masked account names, plan names, quota percentages and reset times, and token counts and API-equivalent cost estimates by day and by model. CloudKit encrypts the summary on the Mac with keys from your iCloud Keychain before upload. Turn sync off or delete the record under Settings → Sync to iPhone.
 
-## Optional local Qwen service
+## Local Qwen usage
 
-On Macs with a supported installation, Quota reads the service state and counts completed requests in the native Splash log. It caches numeric usage and file metadata. Prompts, responses, tools and model paths stay out of the summary. With sync on, your summary also includes the model state, local usage, control permission, revision and last acknowledgement. Your paired watch gets today's local figures and the switch state through your phone.
-
-When you use the switch on iPhone or Apple Watch, the iPhone writes a request to a separate zone in your private iCloud database. The encrypted request contains a random ID, revision, time and desired state. The time and schema version also appear outside the encrypted field. Requests expire after one minute. The last one can remain until replaced or deleted. In Settings → Sync to iPhone on the Mac, you can disable remote control while keeping usage sync, or delete both records for that Mac. See [ADR 0029](adr/0029-local-splash.md).
+On a Mac with a supported Splash installation, Quota checks model configuration and file metadata, reads completion counts and caches numeric aggregates and file offsets locally. With sync enabled, Qwen appears in the standard model and usage summaries. These exclude prompts, replies, tool content and file paths. Quota does not control the service. Deleting this Mac's iCloud data also removes any control record left by version 1.5.0.
 
 ## Quota iPhone app and widgets
 

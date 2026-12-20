@@ -1,6 +1,6 @@
 # Data sources
 
-Quota reads five coding tools and, when installed, the managed Splash service. Collection uses allow-listed commands and read-only file access. A deep refresh may ask ocx to query upstream. The Mac app uses GitHub for updates and the user's private iCloud database for summaries and optional switch requests. See [AGENTS.md](../AGENTS.md), [updates](adr/0020-in-app-updates.md), [companion sync](adr/0022-iphone-companion-cloudkit.md) and [local controls](adr/0029-local-splash.md).
+Quota gathers data from five coding tools and an optional local Splash installation. All data collection is read-only and makes no network requests unless the user explicitly runs a deep refresh via `ocx`. Subprocess arguments and readable files follow an allow-list. Network code in Quota is limited to the built-in updater (`UpdateNetworkClient`), which performs HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no user data, and the iPhone companion publisher (`CompanionCloudSync`), which writes a summary projected from the data below to the user's CloudKit private database. See the read-only red lines in [AGENTS.md](../AGENTS.md), [ADR 0020](adr/0020-in-app-updates.md) and [ADR 0022](adr/0022-iphone-companion-cloudkit.md).
 
 ## ocx proxy
 
@@ -117,19 +117,19 @@ Cursor has been renamed Grok Build. Only counts exist locally, with no token rec
 
 ## Splash
 
-Quota recognizes the Qwen4 35B service installed under `~/Library/Application Support/Qwen4-Local`. It checks the pinned service script, wrapper at `~/.local/bin/qwen4-service`, model and draft weights, and launch agent at `~/Library/LaunchAgents/local.qwen4.api.plist`. An absent or unrecognized installation has no controls or local usage section. Neither discovery nor a usage refresh starts the model.
-
-The wrapper reports status as JSON. Idle means the service is listening with weights unloaded. An explicit switch action starts or stops the service and changes launch at login. A busy refusal leaves the service running. Remote commands require the signed Mac app, iCloud sync and permission on that Mac.
+Quota automatically discovers Qwen4 35B under `~/Library/Application Support/Qwen4-Local`. It checks the model ID in `bin/selected.json`, the `bin/splash` executable and both Q5_K_M weight shards in `models/unbound`. Only file metadata is needed for the weights. Discovery does not contact the inference endpoint, start a process or change launch settings.
 
 The only usage source is `logs/api-service.log` under the installation directory. Each complete Splash request contributes its input and output once, regardless of client, including Pi Agent. Cached input is already included in input. The API price is $0. The exact proxy route `qwen-local` with model `local/Qwen4-35B-A3B-Unbound` is excluded even if the native log is missing. Other cloud routes keep their existing prices.
 
 The reader tracks file identity, offset and numeric aggregates in `~/Library/Caches/com.yuhanwang.quota/local-model-history-v1.json`. It re-reads the available log after replacement or truncation. Splash supplies clock times. File modification time, the previous timestamp and midnight rollovers anchor completion dates. Requests with ambiguous dates count only toward all time. Incomplete lines wait for the next read.
 
+The model appears in the same charts and rankings as hosted models when usage exists. To inspect those requests alone, choose **Splash** in the Mac overview's source filter. On a Mac without that installation, the filter and model stay hidden. See [ADR 0030](adr/0030-unified-splash-usage.md).
+
 ## Optional sources and toggles
 
 Every data source is optional. A source counts as not installed when its CLI tool (`ocx`, `agy`) cannot be found or its local data root (`~/.codex`, `~/.claude`, Cursor's `~/Library/Application Support/Cursor` and `~/.cursor`, or `~/.gemini/antigravity*` for Antigravity history when `agy` is also missing) does not exist. Not-installed sources produce no error banners or offline badges and are hidden from panels, averages, sidebars, and overview totals. Detection runs again on later refreshes so newly installed tools appear without a restart, while installed sources that fail still show their errors.
 
-Users can disable individual coding tools from the `Data Sources` section in Settings (`UserPreferences.disabledSources`). A disabled source runs no subprocess and reads no files, drops its cached values from the live snapshot, and stays hidden like a not-installed source while showing `Off` in Settings and Source Diagnostics.
+Users can disable each of the five coding tools from the `Data Sources` section in Settings (`UserPreferences.disabledSources`). A disabled source runs no subprocess and reads no files, drops its cached values from the live snapshot, and stays hidden like a not-installed source while showing `Off` in Settings and Source Diagnostics.
 
 Disabled and not-installed sources are also left out of the iPhone summary. While iPhone sync is on, Quota asks the coordinator for the four usage ranges every 5 minutes through the same entry point the panel uses, so each source keeps its own refresh limits and file stamp checks.
 

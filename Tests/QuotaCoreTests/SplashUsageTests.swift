@@ -23,6 +23,85 @@ struct SplashUsageTests {
         )
     }
 
+    @Test("All ranges, charts and devices rank native and paid requests together exactly once")
+    func unifiedUsage() throws {
+        let rows = """
+        [{"provider":"openai","model":"gpt-6.3-astra","requests":1,"measuredRequests":1,
+          "inputTokens":48,"outputTokens":2,"totalTokens":50,"estimatedCostUsd":0.25}]
+        """
+        let json = """
+        {"summary":{"requests":1,"measuredRequests":1,"totalTokens":50,
+         "inputTokens":48,"outputTokens":2,"estimatedCostUsd":0.25},
+         "models":\(rows),
+         "days":[{"date":"2024-01-01","requests":1,"measuredRequests":1,"totalTokens":50,"models":\(rows)}]}
+        """
+        let proxy = try OcxUsageMapper.map(jsonData: Data(json.utf8), expectedRange: .all, timeZone: .gmt)
+        let state = SourceFetchState(value: proxy, fetchedAt: now)
+        var snapshot = CoordinatorSnapshot(ocxUsageToday: state, ocxUsage7d: state, ocxUsage30d: state, ocxUsageAll: state)
+        let preferences = UserPreferences()
+        func fingerprint() -> CompanionStateFingerprint {
+            CompanionStateFingerprint(snapshot: snapshot, preferences: preferences, now: now, timeZone: .gmt)
+        }
+        let before = fingerprint()
+        snapshot.localModel = LocalModelSnapshot(history: history, updatedAt: now)
+        #expect(fingerprint() != before)
+        let reports = CompanionSnapshotProjector.overviewReports(for: snapshot, preferences: preferences, now: now, timeZone: .gmt)
+        for range in UsageRange.allCases {
+            let usage = try #require(reports[range])
+            #expect(usage.summary.totalTokens == 150)
+            #expect(usage.summary.requests == 3)
+            #expect(usage.summary.estimatedCostUsd == 0.25)
+            #expect(usage.models.count == 2)
+            #expect(usage.days.first?.tokensByFamily[.qwen] == 100)
+            #expect(usage.days.first?.tokensByFamily[.gpt] == 50)
+            #expect(usage.days.first?.totalTokens == 150)
+        }
+        let projected = CompanionSnapshotProjector.project(
+            snapshot: snapshot, preferences: preferences, usageReports: reports, now: now, timeZone: .gmt
+        )
+        let data = try CompanionSnapshotCodec.encode(projected)
+        let phone = try CompanionSnapshotCodec.decode(data)
+        #expect(!String(decoding: data, as: UTF8.self).contains("\"localModel\""))
+        #expect(!phone.rings.contains { $0.family == .qwen })
+        for range in CompanionUsageRange.allCases {
+            let usage = try #require(phone.usage(for: range))
+            let ranking = CompanionModelRanking(models: usage.allModels)
+            #expect(ranking.top.first?.displayName == "Qwen4 35B")
+            #expect(ranking.top.first?.family == .qwen)
+            #expect(ranking.top.first?.totalTokens == 100)
+            #expect(usage.totalTokens == 150 && usage.inputTokens == 138 && usage.outputTokens == 12)
+            #expect(usage.estimatedCostUsd == 0.25 && usage.requests == 3)
+            let activity = CompanionActivity(points: usage.daily, range: range, asOf: now, timeZone: .gmt)
+            #expect(activity.days.last?.total == 150)
+            #expect(activity.weeks.last?.families[.qwen] == 100)
+            #expect(activity.weeks.last?.total == 150)
+        }
+        let watch = try #require(WatchSummary.read(try WatchSummary.context(snapshot: phone, isExample: false)))
+        #expect(watch.topModels?.first?.family == .qwen)
+        #expect(watch.todayTokens == 150 && watch.requests == 3)
+        #expect(watch.estimatedCostUsd == 0.25)
+        #expect(!watch.rings.contains { $0.family == .qwen })
+    }
+
+    @Test("Discovery puts Qwen in the normal ranking, including the collapsed rows")
+    func collapsedQwen() throws {
+        let today = try #require(CompanionSnapshot.demo(now: now, includesQwen: true).usage(for: .today))
+        let qwen = try #require(today.allModels.first { $0.family == .qwen })
+        let others = (1...6).map {
+            CompanionModelRow(displayName: "Model \($0)", isUnclassified: false, family: .gpt,
+                              requests: 1, totalTokens: qwen.totalTokens + Int64($0), estimatedCostUsd: 1)
+        }
+        let ranking = CompanionModelRanking(models: [qwen] + others)
+        #expect(ranking.top.count == 5)
+        #expect(ranking.remaining.last == qwen)
+        #expect(today.totalTokens == today.allModels.reduce(0) { $0 + $1.totalTokens })
+        #expect(today.requests == today.allModels.reduce(0) { $0 + $1.requests })
+        let plain = try #require(CompanionSnapshot.demo(now: now).usage(for: .today))
+        #expect(plain.estimatedCostUsd == today.estimatedCostUsd)
+        #expect(plain.totalTokens + qwen.totalTokens == today.totalTokens)
+        #expect(!plain.allModels.contains { $0.family == .qwen })
+    }
+
     @Test("Direct clients have zero cost without any proxy CLI, database or account")
     func directUsage() throws {
         for filter in [OverviewSourceFilter.all, .splash] {
@@ -46,7 +125,7 @@ struct SplashUsageTests {
         #expect(try !report(installed: false).hasUsage)
     }
 
-    @Test("A proxy-only copy never supplies a local card or stale usage after uninstall")
+    @Test("A proxy-only copy cannot reintroduce stale usage after uninstall")
     func noBackfill() throws {
         let json = """
         {"summary":{"requests":1,"measuredRequests":1,"totalTokens":100,"inputTokens":80,"outputTokens":20},

@@ -601,7 +601,6 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
     }
 
     private func overviewCostTooltip(summary: OverviewSummary, sourceFilter: OverviewSourceFilter) -> String {
-        if sourceFilter == .splash { return QuotaL10n.string("local_model.fee", locale: locale) }
         var lines: [String] = [QuotaL10n.string("usage.cost_tooltip.api_estimate_header", locale: locale)]
         if sourceFilter.includesOcx {
             lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_native", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
@@ -854,7 +853,7 @@ private struct OverviewDailyActivityCard: View {
                 if activityMode == .bar {
                     HStack {
                         Spacer(minLength: 0)
-                        trendLegend(avgLabel: avgLegendLabel)
+                        trendLegend(for: chartData.trendData, avgLabel: avgLegendLabel)
                     }
                 }
 
@@ -890,9 +889,9 @@ private struct OverviewDailyActivityCard: View {
         }
     }
 
-    private func trendLegend(avgLabel: LocalizedStringResource?) -> some View {
+    private func trendLegend(for trend: PanelUsageVisualData, avgLabel: LocalizedStringResource?) -> some View {
         HStack(spacing: 8) {
-            ForEach(ModelFamily.allCases, id: \.self) { family in
+            ForEach(trend.displayedFamilies, id: \.self) { family in
                 HStack(spacing: 4) {
                     Circle()
                         .fill(ModelFamilyStyle.color(for: family))
@@ -1002,12 +1001,10 @@ private struct OverviewDailyActivityCard: View {
                     }
                 }
             }
-            .chartForegroundStyleScale([
-                ModelFamily.claude.displayName(locale: locale): ModelFamilyStyle.color(for: .claude),
-                ModelFamily.gpt.displayName(locale: locale): ModelFamilyStyle.color(for: .gpt),
-                ModelFamily.gemini.displayName(locale: locale): ModelFamilyStyle.color(for: .gemini),
-                ModelFamily.other.displayName(locale: locale): ModelFamilyStyle.color(for: .other)
-            ])
+            .chartForegroundStyleScale(
+                domain: ModelFamily.allCases.map { $0.displayName(locale: locale) },
+                range: ModelFamily.allCases.map(ModelFamilyStyle.color(for:))
+            )
             .chartLegend(.hidden)
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
@@ -1174,12 +1171,10 @@ private struct OverviewDailyActivityCard: View {
                     }
                 }
             }
-            .chartForegroundStyleScale([
-                ModelFamily.claude.displayName(locale: locale): ModelFamilyStyle.color(for: .claude),
-                ModelFamily.gpt.displayName(locale: locale): ModelFamilyStyle.color(for: .gpt),
-                ModelFamily.gemini.displayName(locale: locale): ModelFamilyStyle.color(for: .gemini),
-                ModelFamily.other.displayName(locale: locale): ModelFamilyStyle.color(for: .other)
-            ])
+            .chartForegroundStyleScale(
+                domain: ModelFamily.allCases.map { $0.displayName(locale: locale) },
+                range: ModelFamily.allCases.map(ModelFamilyStyle.color(for:))
+            )
             .chartLegend(.hidden)
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in

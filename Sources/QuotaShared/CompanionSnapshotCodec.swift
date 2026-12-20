@@ -55,9 +55,6 @@ public enum CompanionSnapshotCodec {
     }
 
     public static func validate(_ snapshot: CompanionSnapshot) throws {
-        guard snapshot.localModel?.isValid != false else {
-            throw CompanionSnapshotError.invalidContent(field: "localModel")
-        }
         for ring in snapshot.rings {
             try checkOptionalUnitFraction(ring.fiveHourRemaining, field: "ring.fiveHourRemaining")
             try checkOptionalUnitFraction(ring.weeklyRemaining, field: "ring.weeklyRemaining")

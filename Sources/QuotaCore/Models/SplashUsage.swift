@@ -34,7 +34,7 @@ struct SplashUsage {
         for (date, row) in nativeDays where row.requests > 0 || row.totalTokens > 0 {
             result.days.append(UsageDayPoint(
                 date: date, requests: row.requests, measuredRequests: row.requests, reportedRequests: row.requests,
-                totalTokens: row.totalTokens, estimatedCostUsd: 0
+                totalTokens: row.totalTokens, estimatedCostUsd: 0, models: [Self.modelRow(row)]
             ))
         }
         days = result.days
@@ -121,19 +121,23 @@ struct SplashUsage {
         )
     }
 
+    private static func modelRow(_ metrics: LocalModelMetrics) -> UsageModelRow {
+        UsageModelRow(
+            provider: Self.provider, model: ModelPriceCatalog.managedLocalModel,
+            requests: metrics.requests, measuredRequests: metrics.requests,
+            inputTokens: metrics.inputTokens, outputTokens: metrics.outputTokens,
+            cacheReadInputTokens: metrics.cacheReadTokens, cacheCreationInputTokens: 0,
+            cacheObservedInputTokens: metrics.inputTokens, totalTokens: metrics.totalTokens,
+            throughputTokensPerSec: metrics.throughputTokensPerSec,
+            timedOutputTokens: metrics.timedOutputTokens, timedDurationMs: metrics.timedDurationMs,
+            estimatedCostUsd: 0
+        )
+    }
+
     func models(_ proxy: [UsageModelRow]) -> [UsageModelRow] {
         var rows = copies.isEmpty ? proxy : proxy.filter { !Self.isProxyCopy($0) }
         if hasNative {
-            rows.append(UsageModelRow(
-                provider: Self.provider, model: ModelPriceCatalog.managedLocalModel,
-                requests: metrics.requests, measuredRequests: metrics.requests,
-                inputTokens: metrics.inputTokens, outputTokens: metrics.outputTokens,
-                cacheReadInputTokens: metrics.cacheReadTokens, cacheCreationInputTokens: 0,
-                cacheObservedInputTokens: metrics.inputTokens, totalTokens: metrics.totalTokens,
-                throughputTokensPerSec: metrics.throughputTokensPerSec,
-                timedOutputTokens: metrics.timedOutputTokens, timedDurationMs: metrics.timedDurationMs,
-                estimatedCostUsd: 0
-            ))
+            rows.append(Self.modelRow(metrics))
         }
         return rows
     }

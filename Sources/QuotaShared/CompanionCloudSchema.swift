@@ -3,13 +3,7 @@ import Foundation
 public enum CompanionCloudSchema {
     public static let containerIdentifier = "iCloud.com.yuhanwang.quota"
     public static let zoneName = "QuotaCompanion"
-    public static let controlZoneName = "QuotaModelControl"
-    public static let controlVersion = 1
-
-    public static func acceptsMacRecordName(_ name: String) -> Bool {
-        name.hasPrefix("mac-") && name.utf8.count == 40 && UUID(uuidString: String(name.dropFirst(4))) != nil
-    }
-
+    public static let legacyControlZoneName = "QuotaModelControl"
     public static let recordType = "MacSnapshot"
     public static let payloadKey = "payload"
     public static let generatedAtKey = "generatedAt"

@@ -95,7 +95,7 @@ struct AppStoreStartupAndUpdaterTests {
             cacheStore: cacheStore,
             defaults: defaults,
             coordinator: coordinator,
-            localController: LocalModelController(probe: { nil }, readLog: { _ in nil }, setEnabled: { _, _ in .off })
+            localController: LocalModelController(readLog: { _ in nil })
         )
 
         #expect(store.snapshot.ocxAccounts.value == nil)
@@ -156,7 +156,7 @@ struct AppStoreStartupAndUpdaterTests {
             cacheStore: cacheStore,
             defaults: defaults,
             coordinator: coordinator,
-            localController: LocalModelController(probe: { nil }, readLog: { _ in nil }, setEnabled: { _, _ in .off })
+            localController: LocalModelController(readLog: { _ in nil })
         )
 
         #expect(store.snapshot.ocxAccounts.isRefreshing == true)

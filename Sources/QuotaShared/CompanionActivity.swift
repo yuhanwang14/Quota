@@ -45,12 +45,13 @@ public struct CompanionActivity: Sendable {
             let claude = max(0, point.claudeTokens)
             let gpt = max(0, point.gptTokens)
             let gemini = max(0, point.geminiTokens)
-            let known = SaturatingMath.add(claude, gpt, gemini)
+            let qwen = max(0, point.qwenTokens ?? 0)
+            let known = SaturatingMath.add(SaturatingMath.add(claude, gpt, gemini), qwen)
             let other = max(point.otherTokens, SaturatingMath.clampedSub(point.totalTokens, known))
             let bucket = Bucket(
                 date: date,
                 total: SaturatingMath.add(known, other),
-                families: [.claude: claude, .gpt: gpt, .gemini: gemini, .other: other]
+                families: [.claude: claude, .gpt: gpt, .gemini: gemini, .qwen: qwen, .other: other]
             )
             byDay[date, default: Bucket(date: date)].include(bucket)
         }

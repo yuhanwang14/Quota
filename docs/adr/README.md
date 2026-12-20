@@ -31,3 +31,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0027](0027-companion-model-ranking.md) | Compatible model lists and a bounded Apple Watch summary |
 | [0028](0028-iphone-provider-art-and-previews.md) | Offline iPhone provider icons and isolated previews |
 | [0029](0029-local-splash.md) | Native Splash accounting and local Qwen controls |
+| [0030](0030-unified-splash-usage.md) | Read-only Splash discovery and unified model usage |

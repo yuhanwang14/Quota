@@ -20,7 +20,11 @@ public struct LocalModelLog: Equatable, Sendable {
 
 public actor LocalModelUsageReader {
     private static let logName = "api-service.log"
-    private static let logDirectories = ["Library", "Application Support", "Qwen4-Local", "logs"]
+    private static let root = ["Library", "Application Support", "Qwen4-Local"]
+    static let shards = [
+        "Qwen4-35B-A3B-Unbound-Q5_K_M-00001-of-00002.gguf",
+        "Qwen4-35B-A3B-Unbound-Q5_K_M-00002-of-00002.gguf"
+    ]
     private static let scanLimit: Int64 = 64 * 1024 * 1024
     private let queue = DispatchSerialQueue(label: "com.yuhanwang.quota.local-model-usage", qos: .utility)
     private let home: URL
@@ -41,10 +45,45 @@ public actor LocalModelUsageReader {
         self.cacheDirectory = cacheDirectory
     }
 
+    private struct Selection: Decodable {
+        let apiModel: String
+
+        enum CodingKeys: String, CodingKey {
+            case apiModel = "api_model"
+        }
+    }
+
+    private var isInstalled: Bool {
+        guard let bin = try? LocalFileGuard.openVerifiedDirectory(
+            basePath: home.path, relativeComponents: Self.root + ["bin"]
+        ).get() else { return false }
+        defer { Darwin.close(bin.fd) }
+        guard Self.trustedDirectory(bin.fd),
+              Self.hasFile("splash", in: bin.fd, executable: true),
+              Self.hasFile("selected.json", in: bin.fd),
+              let contents = try? LocalFileGuard.readVerifiedRegularFile(
+                inDirectoryFD: bin.fd, canonicalDirectory: bin.canonicalPath,
+                fileName: "selected.json", maxBytes: 64 * 1024
+              ).get(),
+              let selection = try? JSONDecoder().decode(Selection.self, from: contents),
+              selection.apiModel == ModelPriceCatalog.managedLocalModel,
+              let models = try? LocalFileGuard.openVerifiedDirectory(
+                basePath: home.path, relativeComponents: Self.root + ["models", "unbound"]
+              ).get() else { return false }
+        defer { Darwin.close(models.fd) }
+        return Self.trustedDirectory(models.fd) && Self.shards.allSatisfy { Self.hasFile($0, in: models.fd) }
+    }
+
+    private static func hasFile(_ name: String, in directory: Int32, executable: Bool = false) -> Bool {
+        var info = stat()
+        return Darwin.fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0
+            && trusted(info) && info.st_size > 0 && (!executable || info.st_mode & 0o100 != 0)
+    }
+
     public func read(timeZone: TimeZone) async -> LocalModelLog? {
-        guard !Task.isCancelled, getuid() == geteuid(),
+        guard !Task.isCancelled, getuid() == geteuid(), isInstalled,
               let directory = try? LocalFileGuard.openVerifiedDirectory(
-                basePath: home.path, relativeComponents: Self.logDirectories
+                basePath: home.path, relativeComponents: Self.root + ["logs"]
               ).get() else { return nil }
         defer { Darwin.close(directory.fd) }
 

@@ -9,6 +9,7 @@ public extension CompanionModelFamily {
         case .claude: LocalizedStringResource(stringLiteral: "Claude")
         case .gpt: LocalizedStringResource(stringLiteral: "GPT")
         case .gemini: LocalizedStringResource(stringLiteral: "Gemini")
+        case .qwen: LocalizedStringResource(stringLiteral: "Qwen")
         case .other:
             LocalizedStringResource(
                 "design.family.other",
@@ -23,6 +24,7 @@ public extension CompanionModelFamily {
         case .claude: "Claude"
         case .gpt: "GPT"
         case .gemini: "Gemini"
+        case .qwen: "Qwen"
         case .other: AppLocalization.string("design.family.other", bundle: .module, locale: locale)
         }
     }
@@ -36,6 +38,7 @@ public extension CompanionModelFamily {
         case .claude: .orange
         case .gpt: .blue
         case .gemini: .purple
+        case .qwen: .mint
         case .other: .secondary
         }
     }

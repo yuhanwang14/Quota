@@ -4,18 +4,11 @@ public extension CompanionSnapshot {
     #if DEBUG && targetEnvironment(simulator)
     static func simulatedDashboard() -> CompanionSnapshot {
         guard ProcessInfo.processInfo.arguments.contains("--preview-splash") else { return .demo() }
-        let usage = LocalModelMetrics(
-            requests: 23, inputTokens: 39_251, outputTokens: 1_821, cacheReadTokens: 13_278,
-            timedOutputTokens: 1_821, timedDurationMs: 57_230
-        )
-        let periods = Dictionary(uniqueKeysWithValues: CompanionUsageRange.allCases.map { ($0, usage) })
-        return .demo(localModel: LocalModelSummary(
-            state: .idle, revision: UUID(), remoteControlEnabled: true, usage: periods
-        ))
+        return .demo(includesQwen: true)
     }
     #endif
 
-    static func demo(now: Date = Date(), localModel: LocalModelSummary? = nil) -> CompanionSnapshot {
+    static func demo(now: Date = Date(), includesQwen: Bool = false) -> CompanionSnapshot {
         let hour: TimeInterval = 3_600
         let day: TimeInterval = 86_400
         let calendar = Calendar(identifier: .gregorian)
@@ -30,14 +23,16 @@ public extension CompanionSnapshot {
             let claude = wave
             let gpt = wave / 2 + Int64(offset) * 1_500_000
             let gemini = Int64(offset % 5) * 9_000_000
-            let total = claude + gpt + gemini
+            let qwen = includesQwen ? Int64(24 - (offset % 4) * 4) * 1_000_000 : 0
+            let total = claude + gpt + gemini + qwen
             return CompanionDailyPoint(
                 date: formatter.string(from: date),
                 totalTokens: total,
-                estimatedCostUsd: Double(total) / 1_000_000 * 0.45,
+                estimatedCostUsd: Double(total - qwen) / 1_000_000 * 0.45,
                 claudeTokens: claude,
                 gptTokens: gpt,
                 geminiTokens: gemini,
+                qwenTokens: qwen > 0 ? qwen : nil,
                 otherTokens: 0
             )
         }
@@ -66,12 +61,19 @@ public extension CompanionSnapshot {
             if gemini > 0 {
                 models.append(model("Gemini 4 Neon", .gemini, gemini, 50))
             }
+            let qwen = points.reduce(Int64(0)) { $0 + ($1.qwenTokens ?? 0) }
+            if qwen > 0 {
+                models.append(CompanionModelRow(
+                    displayName: "Qwen4 35B", isUnclassified: false, family: .qwen,
+                    requests: days * 23, totalTokens: qwen, estimatedCostUsd: 0
+                ))
+            }
             return CompanionUsageSummary(
                 range: range,
-                requests: days * 410,
+                requests: models.reduce(0) { $0 + $1.requests },
                 totalTokens: total,
                 inputTokens: total * 97 / 100,
-                outputTokens: total * 3 / 100,
+                outputTokens: total - total * 97 / 100,
                 cacheReadTokens: total * 88 / 100,
                 cacheHitRate: 0.91,
                 estimatedCostUsd: cost,
@@ -124,8 +126,7 @@ public extension CompanionSnapshot {
                 summary(.sevenDays, days: 7),
                 summary(.thirtyDays, days: 30),
                 summary(.all, days: 30)
-            ],
-            localModel: localModel
+            ]
         )
     }
 }

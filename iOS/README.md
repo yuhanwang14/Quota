@@ -1,6 +1,6 @@
 # Quota for iPhone and Apple Watch
 
-The iPhone app and its widgets show the snapshot that Quota for Mac publishes to the user's CloudKit private database. The phone saves a subscription for silent pushes and can send encrypted on/off requests to a Mac advertising local control. The widget extension only reads its shared cache.
+The iPhone app and its widgets show the snapshot that Quota for Mac publishes to the user's CloudKit private database. They never read local data sources, and they never write CloudKit records. The only CloudKit write is the database subscription for silent pushes.
 
 ## Layout
 
@@ -34,9 +34,9 @@ All three targets link the QuotaShared and [QuotaDesign](../docs/design-system.m
 | Network, service or record-level errors | A previously verified, same-account snapshot stays available. A cold start hides the cache until the app verifies its owner. |
 | Snapshot older than 30 minutes | The freshness banner and the Home Screen widgets switch to an orange warning. Lock Screen widgets dim their values and show a small clock. |
 
-## Local Qwen
+## Local Qwen usage
 
-The Mac publishes an optional local service summary. Quota shows the service switch and today's readings. Usage shows a period breakdown. The paired watch adds a Local Model page and relays taps with an interactive WatchConnectivity message. Only the phone writes to the separate private control zone. It checks the iCloud identity, selected Mac and current revision before a conditional write. The switch reflects the authoritative Mac state. See [ADR 0029](../docs/adr/0029-local-splash.md).
+When the Mac detects Splash, Qwen4 35B participates in the standard usage totals, chart and ranked models. Both companions remain read-only. [ADR 0030](../docs/adr/0030-unified-splash-usage.md) covers compatibility with earlier builds.
 
 ## Usage charts
 
@@ -61,7 +61,7 @@ xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Quota
 xcrun simctl launch booted com.yuhanwang.quota.ios --demo-data --tab usage
 ```
 
-Only Debug builds on simulators accept `--demo-data`. Add `--preview-splash` to show the optional card and start on the watch's Local Model page. The preview stays in memory and never reaches the cache, CloudKit, widgets, Live Activities or a paired watch. `--tab` accepts `quota`, `usage` or `settings`. Launch without the preview flag to check the signed-out state on a simulator with no iCloud account. See [ADR 0028](../docs/adr/0028-iphone-provider-art-and-previews.md).
+Only Debug builds on simulators accept `--demo-data`. Add `--preview-splash` to include Qwen in the same demo dataset. The preview stays in memory and never reaches the cache, CloudKit, widgets, Live Activities or a paired watch. `--tab` accepts `quota`, `usage` or `settings` on iPhone. Watch previews accept `quota`, `usage` or `models`. Launch without the preview flag to check the signed-out state on a simulator with no iCloud account. See [ADR 0028](../docs/adr/0028-iphone-provider-art-and-previews.md).
 
 In Xcode, open `iOS/QuotaPhone.xcodeproj` and run the `QuotaPhone` scheme. The project uses automatic signing with team `H757XFW8A9`. Use the `QuotaWidgets` scheme to debug the widget extension.
 

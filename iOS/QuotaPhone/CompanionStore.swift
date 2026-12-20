@@ -12,11 +12,6 @@ final class CompanionStore {
     private(set) var cachedSnapshot: CompanionSnapshot?
     private(set) var status: CompanionSyncStatus = .idle
     private(set) var isSyncing = false
-    private(set) var isChangingLocalModel = false
-    private(set) var localModelResult: LocalModelResult?
-    private var localRequestID: UUID?
-    private var localMonitor: Task<Void, Never>?
-    private var verifiedMac: String?
     private var refreshTask: Task<UIBackgroundFetchResult, Never>?
     @ObservationIgnored private var accountObserver: (any NSObjectProtocol)?
 
@@ -31,10 +26,6 @@ final class CompanionStore {
         guard previewSnapshot == nil else {
             status = .synced
             return
-        }
-        watch.onLocalModelRequest = { [weak self] command in
-            guard let self else { return .unavailable }
-            return await self.requestLocalModel(command)
         }
         if CompanionPreferences.legacyDemoEnabled {
             WidgetCenter.shared.reloadAllTimelines()
@@ -57,70 +48,6 @@ final class CompanionStore {
         }
     }
 
-    func setLocalModelEnabled(_ enabled: Bool) async {
-        guard let model = cachedSnapshot?.localModel, model.remoteControlEnabled else { return }
-        _ = await requestLocalModel(LocalModelCommand(revision: model.revision, enabled: enabled))
-    }
-
-    private func requestLocalModel(_ command: LocalModelCommand) async -> LocalModelResult {
-        guard previewSnapshot == nil, command.isFresh(at: Date()) else { return .expired }
-        guard !isChangingLocalModel else { return .busy }
-        isChangingLocalModel = true
-        localRequestID = command.id
-        localModelResult = nil
-        await refresh()
-        guard localRequestID == command.id else { return .offline }
-        guard status == .synced, let mac = verifiedMac, let user = CompanionPreferences.cachedUserHash,
-              let snapshot = cachedSnapshot, Date().timeIntervalSince(snapshot.generatedAt) < CompanionSnapshot.staleAge else {
-            return finishLocalRequest(.offline)
-        }
-        guard command.matches(snapshot.localModel, at: Date()) else { return finishLocalRequest(.expired) }
-        let result = await CompanionCloudSync.send(command, to: mac, userHash: user)
-        guard localRequestID == command.id else { return .offline }
-        guard result == .accepted else { return finishLocalRequest(result) }
-        localMonitor = Task { [weak self] in
-            for interval in [3, 4, 5, 5, 6, 7, 9, 10, 11] {
-                guard let self, self.localRequestID == command.id, !Task.isCancelled else { return }
-                if self.resolveLocalRequest(command, mac: mac) { return }
-                try? await Task.sleep(for: .seconds(interval))
-                guard self.localRequestID == command.id, !Task.isCancelled else { return }
-                if self.resolveLocalRequest(command, mac: mac) { return }
-                await self.refresh()
-                if !command.isFresh(at: Date()) { break }
-            }
-            guard let self, self.localRequestID == command.id, !self.resolveLocalRequest(command, mac: mac) else { return }
-            self.finishLocalRequest(.expired)
-        }
-        return .accepted
-    }
-
-    private func resolveLocalRequest(_ command: LocalModelCommand, mac: String) -> Bool {
-        guard status == .synced else { return false }
-        guard mac == verifiedMac, let model = cachedSnapshot?.localModel, model.remoteControlEnabled else {
-            finishLocalRequest(.unavailable)
-            return true
-        }
-        if model.acknowledgedID == command.id, let result = model.result {
-            finishLocalRequest(result)
-            return true
-        }
-        if model.revision != command.revision {
-            finishLocalRequest(.expired)
-            return true
-        }
-        return false
-    }
-
-    @discardableResult
-    private func finishLocalRequest(_ result: LocalModelResult?) -> LocalModelResult {
-        localRequestID = nil
-        localMonitor?.cancel()
-        localMonitor = nil
-        isChangingLocalModel = false
-        localModelResult = result
-        return result ?? .unavailable
-    }
-
     func syncLanguage() {
         guard previewSnapshot == nil else { return }
         let languageCode = Self.currentLanguageCode
@@ -128,7 +55,7 @@ final class CompanionStore {
             CompanionPreferences.appLanguage = languageCode
             WidgetCenter.shared.reloadAllTimelines()
         }
-        if let cachedSnapshot { watch.update(snapshot: cachedSnapshot, languageCode: languageCode) }
+        watch.update(snapshot: cachedSnapshot, languageCode: languageCode)
     }
 
     @discardableResult
@@ -161,8 +88,6 @@ final class CompanionStore {
     }
 
     private func clearSnapshot() {
-        verifiedMac = nil
-        finishLocalRequest(nil)
         live.finish()
         cachedSnapshot = nil
         CompanionSnapshotCache.remove()
@@ -188,7 +113,6 @@ final class CompanionStore {
         }
         guard !Task.isCancelled else { return .noData }
         status = result.status
-        verifiedMac = status == .synced ? result.selection.recordName : nil
         if result.subscribed {
             CompanionPreferences.subscribedUserHash = result.userHash
         }
@@ -209,9 +133,7 @@ final class CompanionStore {
                 }
             }
         }
-        if cachedSnapshot != nil || !status.isFailure || status == .noAccount || status == .restricted {
-            updateSurfaces()
-        }
+        updateSurfaces()
         if status.isFailure { return .failed }
         return previous != cachedSnapshot ? .newData : .noData
     }

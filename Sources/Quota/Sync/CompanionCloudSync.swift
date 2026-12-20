@@ -22,7 +22,7 @@ actor CompanionCloudSync {
     private let container: CKContainer
     private let database: CKDatabase
     private let zoneID = CKRecordZone.ID(zoneName: CompanionCloudSchema.zoneName, ownerName: CKCurrentUserDefaultName)
-    private let controlZoneID = CKRecordZone.ID(zoneName: CompanionCloudSchema.controlZoneName, ownerName: CKCurrentUserDefaultName)
+    private let legacyControlZoneID = CKRecordZone.ID(zoneName: CompanionCloudSchema.legacyControlZoneName, ownerName: CKCurrentUserDefaultName)
     private var isZoneReady = false
 
     init?(eligibility: CompanionSyncEligibility) {
@@ -59,29 +59,7 @@ actor CompanionCloudSync {
 
     func deleteRecord(named recordName: String) async throws(CompanionSyncError) {
         try await deleteRecord(named: recordName, in: zoneID)
-        try await deleteRecord(named: recordName, in: controlZoneID)
-    }
-
-    func localModelCommand(named name: String) async throws(CompanionSyncError) -> LocalModelCommand? {
-        guard CompanionCloudSchema.acceptsMacRecordName(name) else { return nil }
-        do {
-            let id = CKRecord.ID(recordName: name, zoneID: controlZoneID)
-            let record = try await database.record(for: id)
-            let now = Date()
-            guard record.recordType == CompanionCloudSchema.recordType,
-                  record[CompanionCloudSchema.schemaVersionKey] as? Int == CompanionCloudSchema.controlVersion,
-                  let modified = record.modificationDate,
-                  now.timeIntervalSince(modified) >= -5,
-                  now.timeIntervalSince(modified) < LocalModelCommand.lifetime,
-                  let bytes = record.encryptedValues[CompanionCloudSchema.payloadKey] as? Data,
-                  let command = try? LocalModelCommand.decode(bytes),
-                  command.isFresh(at: now) else { return nil }
-            return command
-        } catch let error as CKError where Self.hasCode(error, in: [.unknownItem, .zoneNotFound, .userDeletedZone]) {
-            return nil
-        } catch {
-            throw Self.syncError(from: error)
-        }
+        try await deleteRecord(named: recordName, in: legacyControlZoneID)
     }
 
     private func deleteRecord(named recordName: String, in zone: CKRecordZone.ID) async throws(CompanionSyncError) {

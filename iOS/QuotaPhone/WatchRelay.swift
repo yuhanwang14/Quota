@@ -19,7 +19,6 @@ final class WatchRelay: NSObject, WCSessionDelegate {
     }
 
     private(set) var state: State = .absent
-    @ObservationIgnored var onLocalModelRequest: (@MainActor @Sendable (LocalModelCommand) async -> LocalModelResult)?
     @ObservationIgnored private var context: [String: Data]?
 
     override init() {
@@ -55,23 +54,6 @@ final class WatchRelay: NSObject, WCSessionDelegate {
             state = context[WatchSummary.contextKey]?.isEmpty == true ? .ready : .queued
         } catch {
             state = .failed
-        }
-    }
-
-    nonisolated func session(
-        _ session: WCSession,
-        didReceiveMessageData messageData: Data,
-        replyHandler: @escaping (Data) -> Void
-    ) {
-        nonisolated(unsafe) let reply = replyHandler
-        Task { @MainActor in
-            let result: LocalModelResult
-            if let command = try? LocalModelCommand.decode(messageData), let handle = self.onLocalModelRequest {
-                result = await handle(command)
-            } else {
-                result = .unavailable
-            }
-            reply(Data(result.rawValue.utf8))
         }
     }
 

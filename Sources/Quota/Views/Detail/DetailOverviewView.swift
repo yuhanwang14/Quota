@@ -40,9 +40,6 @@ struct DetailOverviewView: View {
                 claudeState: claudeState,
                 agyState: agyState
             )
-            if sourceFilter.includesSplash, let model = store.localModel {
-                LocalModelCard(store: store, model: model, overviewRange: range)
-            }
         } belowTemplate: { _ in
             if sourceFilter != .splash { DetailOverviewDataSourcesSection(store: store) }
         }

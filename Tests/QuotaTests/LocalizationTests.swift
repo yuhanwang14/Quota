@@ -249,15 +249,12 @@ struct QuotaAppLocalizationTests {
         #expect(AppLocalization.string(srcMany, locale: en) == "3 sources")
         #expect(AppLocalization.string(srcMany, locale: zh) == "3 源")
 
-        #expect(QuotaL10n.format("quota.today.tokens.one", locale: en, "1") == "1 Token")
-        #expect(QuotaL10n.format("quota.today.tokens.other", locale: en, "2.5K") == "2.5K Tokens")
         #expect(QuotaL10n.string("usage.summary.tokens_unit.one", locale: en) == "Token")
         #expect(QuotaL10n.string("usage.summary.tokens_unit", locale: en) == "Tokens")
 
         #expect(QuotaL10n.format("usage.agy_banner.cached_age", locale: en, "5m ago") == "Using cached data from 5m ago")
         #expect(QuotaL10n.format("detail.common.refresh_failed_cached", table: "Detail", locale: en, "Timeout") == "Refresh failed (Timeout), showing cached data")
         #expect(QuotaL10n.format("detail.overview.notice.loading_ocx_range", table: "Detail", locale: en, "Last 7 Days") == "Loading ocx data (Last 7 Days)…")
-        #expect(QuotaL10n.format("quota.today.tooltip.ocx_cached_other_day", locale: en, "Dec 14") == "Using ocx cache from Dec 14, not counted today")
     }
 
     @Test("Round 5 M3: Widget and iOS views localize CompanionAccount names instead of reading raw account.name")

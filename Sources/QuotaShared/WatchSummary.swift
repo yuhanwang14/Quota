@@ -3,13 +3,21 @@ import Foundation
 public struct WatchModelUsage: Codable, Equatable, Sendable {
     private static let maximumNameBytes = 256
     public let displayName: String
-    public let family: CompanionModelFamily
+    private let legacyFamily: CompanionModelFamily
+    private let usageFamily: CompanionModelFamily?
+    public var family: CompanionModelFamily { usageFamily ?? legacyFamily }
     public let totalTokens: Int64
     public let requests: Int
 
+    private enum CodingKeys: String, CodingKey {
+        case displayName, usageFamily, requests, totalTokens
+        case legacyFamily = "family"
+    }
+
     init(_ row: CompanionModelRow) {
         displayName = Self.compactName(row.displayName)
-        family = row.family
+        legacyFamily = row.family == .qwen ? .other : row.family
+        usageFamily = row.family == .qwen ? row.family : nil
         totalTokens = row.totalTokens
         requests = row.requests
     }
@@ -60,7 +68,6 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     public let remainingModelTokens: Int64?
     public let isExample: Bool
     public let languageCode: String?
-    public let localModel: LocalModelSummary?
 
     public init(snapshot: CompanionSnapshot, isExample: Bool, languageCode: String? = nil) {
         let today = snapshot.usage(for: .today)
@@ -68,7 +75,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         quotaUpdatedAt = snapshot.quotaUpdatedAt
         usageUpdatedAt = snapshot.usageUpdatedAt
         timeZoneIdentifier = snapshot.timeZoneIdentifier
-        rings = snapshot.rings.filter { $0.family != .other }
+        rings = snapshot.rings.filter { $0.family != .other && $0.family != .qwen }
         todayTokens = today?.totalTokens
         requests = today?.requests
         cacheHitRate = today?.cacheHitRate
@@ -80,7 +87,6 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         remainingModelCount = ranking?.remaining.count
         remainingModelTokens = ranking?.remainingTokens
         self.isExample = isExample
-        localModel = snapshot.localModel?.watchProjection
         self.languageCode = languageCode
     }
 
@@ -100,7 +106,6 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         guard let data = context[contextKey] as? Data, !data.isEmpty, data.count <= maximumPayloadBytes,
               let summary = try? JSONDecoder().decode(Self.self, from: data),
               !summary.isExample,
-              summary.localModel?.isValid != false,
               (summary.topModels?.count ?? 0) <= CompanionModelRanking.visibleCount,
               summary.topModels?.allSatisfy(\.isValid) != false else { return nil }
         return summary

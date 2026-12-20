@@ -47,8 +47,7 @@ public enum CompanionSnapshotProjector {
             groups: accountGroups(accounts: accounts, starredIDs: focus.resolvedPinnedIDs),
             usage: UsageRange.allCases.compactMap { range in
                 usageReports[range].flatMap { usageSummary(from: $0, range: range) }
-            },
-            localModel: snapshot.localModel?.summary
+            }
         )
     }
 
@@ -376,6 +375,7 @@ public enum CompanionSnapshotProjector {
                 claudeTokens: max(0, day.tokensByFamily[.claude] ?? 0),
                 gptTokens: max(0, day.tokensByFamily[.gpt] ?? 0),
                 geminiTokens: max(0, day.tokensByFamily[.gemini] ?? 0),
+                qwenTokens: day.tokensByFamily[.qwen],
                 otherTokens: max(0, day.tokensByFamily[.other] ?? 0)
             )
         }
@@ -485,6 +485,7 @@ extension CompanionModelFamily {
         case .claude: self = .claude
         case .gpt: self = .gpt
         case .gemini: self = .gemini
+        case .qwen: self = .qwen
         case .other: self = .other
         }
     }

@@ -12,6 +12,9 @@ struct LocalModelUsageReaderTests {
         let home: URL
         let file: URL
         let cache: URL
+        var root: URL { file.deletingLastPathComponent().deletingLastPathComponent() }
+        var selection: URL { root.appendingPathComponent("bin/selected.json") }
+        var weights: URL { root.appendingPathComponent("models/unbound", isDirectory: true) }
 
         init() throws {
             home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
@@ -20,6 +23,15 @@ struct LocalModelUsageReaderTests {
             file = logs.appendingPathComponent("api-service.log")
             cache = home.appendingPathComponent("cache", isDirectory: true)
             try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: selection.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: weights, withIntermediateDirectories: true)
+            try Data(#"{"api_model":"local/Qwen4-35B-A3B-Unbound","port":18435}"#.utf8).write(to: selection)
+            let binary = root.appendingPathComponent("bin/splash")
+            try Data([0]).write(to: binary)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
+            for name in LocalModelUsageReader.shards {
+                try Data([1]).write(to: weights.appendingPathComponent(name))
+            }
         }
 
         func remove() {
@@ -47,6 +59,25 @@ struct LocalModelUsageReaderTests {
             try writer.write(contentsOf: Data(text.utf8))
             try setModified(modified)
         }
+    }
+
+    @Test("A cached log alone cannot activate usage for another model or an uninstalled runtime")
+    func installation() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write(done + "\n", created: january, modified: january.addingTimeInterval(43_200))
+        let reader = fixture.reader()
+        let log = await reader.read(timeZone: .gmt)
+        #expect(log?.days["2024-01-01"] == one)
+        let original = try Data(contentsOf: fixture.selection)
+        try Data(#"{"api_model":"a-different-model"}"#.utf8).write(to: fixture.selection)
+        #expect(await reader.read(timeZone: .gmt) == nil)
+        try original.write(to: fixture.selection)
+        let shard = fixture.weights.appendingPathComponent(LocalModelUsageReader.shards[0])
+        try FileManager.default.removeItem(at: shard)
+        #expect(await reader.read(timeZone: .gmt) == nil)
+        try FileManager.default.createSymbolicLink(at: shard, withDestinationURL: fixture.file)
+        #expect(await reader.read(timeZone: .gmt) == nil)
     }
 
     @Test("Completed requests keep cache reads within input and weight speed by timed output")
@@ -164,10 +195,12 @@ struct LocalModelUsageReaderTests {
                            modified: next.addingTimeInterval(3_200))
         let log = try #require(await fixture.reader().read(timeZone: .gmt))
         let history = LocalModelHistory(days: log.days, timeZone: .gmt, unassigned: log.unassigned)
-        let totals = history.metrics(at: log.updatedAt)
-        #expect(totals[.all]?.requests == 3)
-        #expect(totals[.today]?.requests == 1)
-        #expect(totals[.sevenDays]?.requests == 1)
+        for (range, expected) in [(UsageRange.all, 3), (.today, 1), (.sevenDays, 1)] {
+            let report = OverviewReport.build(
+                ocx: nil, agy: nil, range: range, now: log.updatedAt, timeZone: .gmt, localHistory: history
+            )
+            #expect(report.summary.requests == expected)
+        }
     }
 
     @Test("A checkpoint preserves sparse days through noise, restarts and unfinished lines")

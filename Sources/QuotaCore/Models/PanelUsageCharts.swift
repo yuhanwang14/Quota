@@ -145,6 +145,11 @@ public struct PanelUsageVisualData: Equatable, Sendable {
         self.dayByYMD = dayByYMD
     }
 
+    public var displayedFamilies: [ModelFamily] {
+        let available = Set(dailyBarPoints.map(\.family)).union(weeklyBarPoints.map(\.family))
+        return ModelFamily.allCases.filter(available.contains)
+    }
+
     public static func build(
         from report: OverviewReport,
         anchorEndToLatestData: Bool = false,

@@ -6,14 +6,14 @@
 </p>
 
 <p align="center">
-  Track AI quotas, tokens and API-equivalent costs from the macOS menu bar. Manage a local Qwen service from your Mac, iPhone or Apple Watch.
+  Read-only macOS menu bar app that shows the quota, token usage and API-equivalent cost of every AI coding tool you use in one place.
 </p>
 
 <p align="center">
   <img alt="macOS 26" src="https://img.shields.io/badge/macOS-26-17191C?style=flat-square">
   <img alt="Swift 6.2" src="https://img.shields.io/badge/Swift-6.2-F05138?style=flat-square">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-1768E5?style=flat-square"></a>
-  <img alt="Read-only usage logs" src="https://img.shields.io/badge/usage%20logs-read--only-2F7D4C?style=flat-square">
+  <img alt="Read-only data access" src="https://img.shields.io/badge/data%20access-read--only-2F7D4C?style=flat-square">
 </p>
 
 <p align="center">
@@ -34,14 +34,14 @@ Quota collects data from every account behind the opencodex (ocx) proxy, Antigra
 ## Features
 
 - **Menu bar.** Remaining quota for Claude, GPT and Gemini across your starred accounts, weighted by plan capacity (a Claude Max account counts as five Pro accounts, and an Antigravity Google AI Ultra account counts as 20 Pro accounts for Gemini while Pro counts as one). Four styles: provider rings with the average, rings with each provider's percentage inside, dual rings showing five-hour and weekly windows with the bottleneck percentage inside, or the segmented logo gauge with today's token total. A coloured dot appears when an account is close to its limit.
-- **Panel.** Drops down from the menu bar in Liquid Glass. The quota tab lists every account's 5-hour, weekly and monthly windows with reset times, grouped by Codex, Claude, Antigravity and others, under a one-line summary of today's requests, tokens and cost. Signed-in accounts show masked email names and plan tier badges, and extra `agy` accounts under `~/.agy-accounts` appear alongside the primary account. The usage tab covers today, 7 days, 30 days and all time, with a 7-day average on the 30-day chart and a GitHub-style activity calendar for all time that switches to weekly bars with a 4-week average. Each bar is labelled with its total, and the `…` menu includes `Check for Updates…`.
+- **Panel.** Drops down from the menu bar in Liquid Glass. The quota tab lists every account's 5-hour, weekly and monthly windows with reset times, grouped by Codex, Claude, Antigravity and others. Signed-in accounts show masked email names and plan tier badges, and extra `agy` accounts under `~/.agy-accounts` appear alongside the primary account. The usage tab covers today, 7 days, 30 days and all time, with a 7-day average on the 30-day chart and a GitHub-style activity calendar for all time that switches to weekly bars with a 4-week average. Each bar is labelled with its total, and the `…` menu includes `Check for Updates…`.
 - **Detail window.** An overview across all sources with metric cards (requests, tokens, API estimate, cache hit rate), a stats strip, daily activity and sortable, searchable breakdowns by model, provider, account pool and app. Each source has its own page on the same template, plus source diagnostics and settings.
 - **Merged models.** The same model is merged across account pools and providers, for example Claude Opus 5.5 used through two Anthropic pools. Tokens use K, M and B.
 - **Hover cards.** Every tooltip is a Liquid Glass card that follows the cursor. Model rows open a card with a per-source breakdown of requests, tokens and cost.
 - **Languages.** English and Simplified Chinese. Switch in Settings on Mac, or use the system per-app language setting on iPhone.
 - **Automatic updates.** Official notarized releases check GitHub Releases automatically, verify SHA-256 checksums and Developer ID signatures, and install updates in the background once the panel and detail window are closed.
 - **iPhone companion.** The Mac publishes an encrypted summary to your own iCloud so the Quota iPhone app and its widgets can show the same rings, accounts and usage. See [iPhone](#iphone).
-- **Local Qwen.** See [Splash usage and controls](#local-qwen-with-splash) when a supported installation is present. All three devices show the service state and local usage.
+- **Local Qwen.** On a Mac with the supported [Splash installation](docs/data-sources.md#splash), Qwen4 35B joins the same usage totals, charts and model rankings. Direct requests from Pi Agent count too.
 
 ## Install
 
@@ -50,14 +50,6 @@ Requirements: macOS 26 on Apple silicon (the build is arm64 only), and Homebrew 
 Download `Quota-<version>.dmg` from the [latest release](https://github.com/yuhanwang14/Quota/releases/latest). Open the DMG, drag Quota into Applications, then open Quota. Later versions download, verify and install themselves automatically when enabled in settings.
 
 Launch at login requires the app to be in /Applications and is turned on in settings. ⌘, opens the settings page of the detail window.
-
-## Local Qwen with Splash
-
-Quota detects the managed **Qwen4 35B** installation described in [Data sources](docs/data-sources.md#splash). A Mac without this setup has no local card, filter or remote control setting. Quota does not install models or start them during discovery.
-
-- **Mac** — Open Quota in the menu bar and use the switch beside Qwen4 35B. **Idle** means Splash can accept requests and has released its model weights. **Off** disables the service, including at login. Switching it on restores launch at login. If a request is running, wait for it to finish before stopping the service.
-- **iPhone and Apple Watch** — Use the switch in Quota on iPhone or on the Local Model watch page. Keep the Mac awake with Quota running and iPhone sync on. The watch needs a reachable paired phone. Wait for the Mac to confirm. Commands expire after one minute. To keep the readings and disable remote changes, turn off **Allow iPhone and Apple Watch to Control Qwen** under **Settings → Sync to iPhone** on the Mac.
-- **Usage** — Filter Overview by **Splash** on Mac or open Usage on iPhone. Counts come from completed requests in the local Splash log, including direct clients such as Pi Agent. Local API fees are **$0**. The model endpoint stays on the Mac.
 
 ## Widgets and controls
 
@@ -81,16 +73,15 @@ Official releases with the iCloud profile sync to iPhone by default. Each Mac wr
 
 Accounts appear under the masked email names the panel shows, such as o***e. Where the panel tells accounts apart by part of an account id or a local account folder name, the iPhone shows the plan or provider with a short code derived from a hash instead. Emails, API keys, local paths and conversation content never leave the Mac, and sources you turned off in settings are left out.
 
-To stop syncing, open Settings (⌘,) and turn off Automatic Sync under Sync to iPhone. Delete iCloud Data turns sync off and deletes this Mac's record from iCloud. Builds from source show Local build, sync unavailable and never sync. [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md) describes the usage summary. [ADR 0029](docs/adr/0029-local-splash.md) lists the optional local readings and control message.
+To stop syncing, open Settings (⌘,) and turn off Automatic Sync under Sync to iPhone. Delete iCloud Data turns sync off and deletes this Mac's record from iCloud. Builds from source show Local build, sync unavailable and never sync. [ADR 0022](docs/adr/0022-iphone-companion-cloudkit.md) lists every field that leaves the Mac.
 
 ## Apple Watch
 
-Install Quota on a paired Apple Watch running watchOS 26 or later, then open Quota on the iPhone. Swipe vertically or turn the Digital Crown to switch pages.
+Install Quota on a paired Apple Watch running watchOS 26 or later, then open Quota on the iPhone. Swipe vertically or turn the Digital Crown to move between three pages.
 
 - **Quota** shows remaining Claude, GPT and Gemini quotas. Tap a row with a chevron to compare its five-hour and weekly windows.
 - **Usage** shows today's tokens, requests, cache hit rate and estimated cost. Tap the token total for input and output counts.
 - **Models** previews today's three busiest models. Tap the list for the top five, their request counts and the remaining token total.
-- **Local Model** appears when the Mac has the supported service. Check its state, today's token and request totals, API fee and output speed.
 
 The phone sends a compact summary without account names or history. Watch updates can arrive later than phone updates. See [watch sync](docs/adr/0024-apple-watch-summary.md).
 
@@ -103,7 +94,7 @@ The phone sends a compact summary without account names or history. Watch update
 | Native Codex | Shown through ocx | Thread database and rollout logs in `~/.codex`, counted only before ocx history begins |
 | Claude Code | Shown through ocx | `~/.claude/stats-cache.json` |
 | Grok Build (Cursor) | Shown through ocx | Composer record counts in Cursor's local database, no token data |
-| Splash | Local service state | Completed requests in the managed service log, including Pi Agent |
+| [Splash](docs/data-sources.md#splash) | — | Native Qwen completion logs. Splash manages idle release and reload. |
 
 Extra agy accounts that a separate launcher keeps signed in under `~/.agy-accounts` appear as their own Antigravity accounts, and their history merges into Antigravity.
 
@@ -111,7 +102,7 @@ Signed-in accounts are named by the masked local part of their email, and each p
 
 [docs/data-sources.md](docs/data-sources.md) describes which fields each source reads, how records are deduplicated and how double counting across sources is avoided.
 
-Missing sources stay hidden. You can disable individual coding tools in Settings. The Qwen switch controls the local service.
+Missing sources stay hidden. The five coding tools have individual switches in Settings. Quota reads Splash usage without starting or stopping the model.
 
 ## Cost estimates
 
@@ -119,8 +110,8 @@ Amounts are API-equivalent costs that show the scale of usage. Subscriptions are
 
 ## Boundaries
 
-- **Local access.** Logs and SQLite databases open read-only. Only an explicit Qwen switch action can start or stop the validated service. Subprocess arguments come from a fixed allow-list.
-- **Privacy and network.** Quota never reads credential files. Two components use the network. The built-in updater performs read-only HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no cookies, no URL cache and no user data, and makes no automatic requests when automatic update checks are turned off. Sync uses your private iCloud database for the encrypted summary and optional Qwen control requests. Turning sync off stops both.
+- **Read-only.** Quota never writes to a data source. Subprocesses are limited to a fixed allow-list of commands, and SQLite databases open read-only.
+- **Privacy and network.** Quota never reads credential files. Two components use the network. The built-in updater performs read-only HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no cookies, no URL cache and no user data, and makes no automatic requests when automatic update checks are turned off. The iPhone sync writes an allow-listed, encrypted summary to your own iCloud private database and stops when you turn it off.
 - **Redacted.** Account emails, API keys, masked key fragments and local paths never reach the UI, caches, snapshot output or the iPhone summary.
 
 ## Documentation

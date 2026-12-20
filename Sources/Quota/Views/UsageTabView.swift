@@ -394,13 +394,13 @@ struct UsageTabView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .fixedSize()
                         Spacer(minLength: 4)
-                        trendLegend(avgLabel: avgResource)
+                        trendLegend(for: visual, avgLabel: avgResource)
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("usage.trend.daily_title", bundle: .module)
                             .font(.system(size: 13, weight: .semibold))
-                        trendLegend(avgLabel: avgResource)
+                        trendLegend(for: visual, avgLabel: avgResource)
                     }
                 }
 
@@ -500,12 +500,10 @@ struct UsageTabView: View {
                 }
             }
         }
-        .chartForegroundStyleScale([
-            ModelFamily.claude.displayName(locale: locale): ModelFamilyStyle.color(for: .claude),
-            ModelFamily.gpt.displayName(locale: locale): ModelFamilyStyle.color(for: .gpt),
-            ModelFamily.gemini.displayName(locale: locale): ModelFamilyStyle.color(for: .gemini),
-            ModelFamily.other.displayName(locale: locale): ModelFamilyStyle.color(for: .other)
-        ])
+        .chartForegroundStyleScale(
+            domain: ModelFamily.allCases.map { $0.displayName(locale: locale) },
+            range: ModelFamily.allCases.map(ModelFamilyStyle.color(for:))
+        )
         .chartLegend(.hidden)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
@@ -594,7 +592,7 @@ struct UsageTabView: View {
                 case .bar:
                     HStack {
                         Spacer(minLength: 0)
-                        trendLegend(avgLabel: QuotaL10n.resource("usage.trend.four_week_avg"))
+                        trendLegend(for: visual, avgLabel: QuotaL10n.resource("usage.trend.four_week_avg"))
                     }
 
                     if visual.weeklyBarPoints.isEmpty {
@@ -685,12 +683,10 @@ struct UsageTabView: View {
                 }
             }
         }
-        .chartForegroundStyleScale([
-            ModelFamily.claude.displayName(locale: locale): ModelFamilyStyle.color(for: .claude),
-            ModelFamily.gpt.displayName(locale: locale): ModelFamilyStyle.color(for: .gpt),
-            ModelFamily.gemini.displayName(locale: locale): ModelFamilyStyle.color(for: .gemini),
-            ModelFamily.other.displayName(locale: locale): ModelFamilyStyle.color(for: .other)
-        ])
+        .chartForegroundStyleScale(
+            domain: ModelFamily.allCases.map { $0.displayName(locale: locale) },
+            range: ModelFamily.allCases.map(ModelFamilyStyle.color(for:))
+        )
         .chartLegend(.hidden)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
@@ -739,9 +735,9 @@ struct UsageTabView: View {
         }
     }
 
-    private func trendLegend(avgLabel: LocalizedStringResource?) -> some View {
+    private func trendLegend(for trend: PanelUsageVisualData, avgLabel: LocalizedStringResource?) -> some View {
         HStack(spacing: 6) {
-            ForEach(ModelFamily.allCases, id: \.self) { family in
+            ForEach(trend.displayedFamilies, id: \.self) { family in
                 HStack(spacing: 3) {
                     Circle()
                         .fill(ModelFamilyStyle.color(for: family))
@@ -949,10 +945,12 @@ struct UsageTabView: View {
 
                 Spacer(minLength: 4)
 
-                Text(verbatim: costLabel)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(costColor)
-                    .monospacedDigit()
+                if model.estimatedCostUsd != 0 {
+                    Text(verbatim: costLabel)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(costColor)
+                        .monospacedDigit()
+                }
             }
 
             HStack(spacing: 6) {

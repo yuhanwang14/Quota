@@ -11,6 +11,7 @@ public enum CompanionModelFamily: String, Codable, Sendable, CaseIterable {
     case claude
     case gpt
     case gemini
+    case qwen
     case other
 }
 
@@ -425,6 +426,7 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
     public let claudeTokens: Int64
     public let gptTokens: Int64
     public let geminiTokens: Int64
+    public let qwenTokens: Int64?
     public let otherTokens: Int64
 
     public init(
@@ -434,6 +436,7 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
         claudeTokens: Int64,
         gptTokens: Int64,
         geminiTokens: Int64,
+        qwenTokens: Int64? = nil,
         otherTokens: Int64
     ) {
         self.date = date
@@ -442,6 +445,7 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
         self.claudeTokens = claudeTokens
         self.gptTokens = gptTokens
         self.geminiTokens = geminiTokens
+        self.qwenTokens = qwenTokens
         self.otherTokens = otherTokens
     }
 }
@@ -449,10 +453,17 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
 public struct CompanionModelRow: Codable, Sendable, Equatable {
     public let displayName: String
     public let isUnclassified: Bool?
-    public let family: CompanionModelFamily
+    private let legacyFamily: CompanionModelFamily
+    private let usageFamily: CompanionModelFamily?
+    public var family: CompanionModelFamily { usageFamily ?? legacyFamily }
     public let requests: Int
     public let totalTokens: Int64
     public let estimatedCostUsd: Double?
+
+    private enum CodingKeys: String, CodingKey {
+        case displayName, isUnclassified, usageFamily, requests, totalTokens, estimatedCostUsd
+        case legacyFamily = "family"
+    }
 
     public init(
         displayName: String,
@@ -464,7 +475,8 @@ public struct CompanionModelRow: Codable, Sendable, Equatable {
     ) {
         self.displayName = displayName
         self.isUnclassified = isUnclassified
-        self.family = family
+        self.legacyFamily = family == .qwen ? .other : family
+        self.usageFamily = family == .qwen ? family : nil
         self.requests = requests
         self.totalTokens = totalTokens
         self.estimatedCostUsd = estimatedCostUsd
@@ -544,7 +556,6 @@ public struct CompanionSnapshot: Codable, Sendable, Equatable {
     public let overallAlertLevel: CompanionAlertLevel
     public let groups: [CompanionAccountGroup]
     public let usage: [CompanionUsageSummary]
-    public let localModel: LocalModelSummary?
 
     public init(
         schemaVersion: Int = CompanionSnapshot.currentSchemaVersion,
@@ -555,8 +566,7 @@ public struct CompanionSnapshot: Codable, Sendable, Equatable {
         rings: [CompanionRing],
         overallAlertLevel: CompanionAlertLevel,
         groups: [CompanionAccountGroup],
-        usage: [CompanionUsageSummary],
-        localModel: LocalModelSummary? = nil
+        usage: [CompanionUsageSummary]
     ) {
         self.schemaVersion = schemaVersion
         self.generatedAt = generatedAt
@@ -567,7 +577,6 @@ public struct CompanionSnapshot: Codable, Sendable, Equatable {
         self.overallAlertLevel = overallAlertLevel
         self.groups = groups
         self.usage = usage
-        self.localModel = localModel
     }
 
     public func usage(for range: CompanionUsageRange) -> CompanionUsageSummary? {

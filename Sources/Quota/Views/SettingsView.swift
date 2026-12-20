@@ -464,16 +464,6 @@ struct SettingsView: View {
                 Text("settings.sync.auto_sync", bundle: .module)
             }
 
-            if store.localModel != nil {
-                Toggle(isOn: Binding(
-                    get: { store.localModelRemoteControlEnabled },
-                    set: { store.localModelRemoteControlEnabled = $0 }
-                )) {
-                    Text("settings.sync.local_model_control", bundle: .module)
-                }
-                .disabled(!store.preferences.companionSyncEnabled)
-            }
-
             HStack(spacing: 10) {
                 Button {
                     store.deleteCompanionCloudData()
