@@ -653,13 +653,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI Code Tracking"
+            "value": "AI Code Tracking Records (All Time)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI 代码追踪"
+            "value": "AI 代码追踪记录（累计）"
           }
         }
       }
@@ -670,13 +670,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Composer Records"
+            "value": "Composer Records (All Time)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Composer 记录"
+            "value": "Composer 记录（累计）"
           }
         }
       }

@@ -281,10 +281,11 @@ struct FocusAggregatorTests {
         let makeWindowedAccount: (String, ProviderID, [QuotaWindow]) -> QuotaAccount = { id, provider, windows in
             QuotaAccount(
                 id: id,
-                source: .ocx,
+                source: provider == .antigravity ? .agy : .ocx,
                 provider: provider,
-                accountKind: .oauth,
+                accountKind: provider == .antigravity ? .modelGroup : .oauth,
                 displayName: id,
+                poolKind: provider == .antigravity ? .gemini : nil,
                 isActive: true,
                 primaryWindows: windows
             )
@@ -297,12 +298,12 @@ struct FocusAggregatorTests {
         let weeklyOnly = makeWindowedAccount("weekly-only", .openai, [
             QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.40))
         ])
-        let fiveHourOnly = makeWindowedAccount("5h-only", .antigravity, [
+        let fiveHourOnly = makeWindowedAccount("agy:Gemini Models", .antigravity, [
             QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 0.25))
         ])
         let readings1 = FocusAggregator.capacityWeightedReadingsByGroup(
             accounts: [bothWindows, weeklyOnly, fiveHourOnly],
-            focusedIDs: ["both", "weekly-only", "5h-only"],
+            focusedIDs: [bothWindows.id, weeklyOnly.id, fiveHourOnly.id],
             capacityMultiplier: { _ in 1 }
         )
         let claude1 = try #require(readings1[.claude])
@@ -335,14 +336,14 @@ struct FocusAggregatorTests {
             QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.40)),
             QuotaWindow(id: "mo", label: "月", kind: .monthly, metric: .utilization(usedFraction: 0.80))
         ])
-        let looserMonthly = makeWindowedAccount("loose-monthly", .antigravity, [
+        let looserMonthly = makeWindowedAccount("agy:Gemini Models", .antigravity, [
             QuotaWindow(id: "5h", label: "5h", kind: .fiveHour, metric: .utilization(usedFraction: 0.70)),
             QuotaWindow(id: "wk", label: "周", kind: .weekly, metric: .utilization(usedFraction: 0.50)),
             QuotaWindow(id: "mo", label: "月", kind: .monthly, metric: .utilization(usedFraction: 0.10))
         ])
         let readings2 = FocusAggregator.capacityWeightedReadingsByGroup(
             accounts: [disabledFiveHour, tighterMonthly, looserMonthly],
-            focusedIDs: ["disabled-5h", "tight-monthly", "loose-monthly"],
+            focusedIDs: [disabledFiveHour.id, tighterMonthly.id, looserMonthly.id],
             capacityMultiplier: { _ in 1 }
         )
         let disabledReading = try #require(readings2[.claude])

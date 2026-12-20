@@ -194,9 +194,9 @@ public enum AgyQuotaMapper {
     }
 
     public static func isGeminiPool(_ account: QuotaAccount) -> Bool {
-        guard account.source == .agy, let separator = account.id.firstIndex(of: ":") else {
-            return false
-        }
+        guard account.source == .agy, account.provider == .antigravity else { return false }
+        if let kind = account.poolKind { return kind == .gemini }
+        guard let separator = account.id.firstIndex(of: ":") else { return false }
         return geminiGroupNames.contains(account.id[account.id.index(after: separator)...].lowercased())
     }
 

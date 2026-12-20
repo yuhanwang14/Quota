@@ -29,7 +29,7 @@ A separate personal launcher (agy-accounts) keeps extra Google accounts signed i
 5. History (`AgyHistoryReader`, `AgyTokenHistoryReader`)
    - Readers built from a home directory append each extra account's `conversation_summaries.db` and `conversations` directory after the primary paths, in name order. Readers built with explicit paths do not discover accounts.
    - Each summary database and `conversations/*.db` opens only through the `ReadOnlySQLite` containment guard, with its `.gemini` folder (`antigravity-cli` for extra accounts) as the containment directory, so a symlinked database or sidecar is rejected before SQLite opens it.
-   - Summary rows are deduplicated by `conversation_id` and the first copy wins. Token databases already count each file name once, and the primary directories come first.
+   - Summary rows are deduplicated by `conversation_id` and the first copy wins. Token databases count each file name once, with primary directories first. Nonempty response IDs are unique only inside one conversation for counting purposes. Distinct database names stay separate, even when their bytes match. This avoids dropping unrelated usage across accounts. A renamed copy can count twice. AgyTokenHistoryTests exercises both boundaries.
    - A missing summary database is skipped. Any other summary read failure fails the whole read, so the previous summary stays on screen with the error.
    - The history stamp of the summary databases lists the extra account names. Adding or removing an account reloads the summary even when no database changed.
 

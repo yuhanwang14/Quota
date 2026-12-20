@@ -660,9 +660,17 @@ public struct QuotaAccount: Identifiable, Equatable, Codable, Sendable, VersionC
         return TextSanitizer.safeAccountIDComponent(rawID)
     }
 
+    public func activeRemainingFraction(for window: QuotaWindow) -> Double? {
+        guard !quotaUnavailable, !window.isDisplayOnly else { return nil }
+        return window.metric.remainingFraction
+    }
+
+    public func alertLevel(for window: QuotaWindow) -> MenuBarAlertLevel {
+        MenuBarAlertLevel(remainingFraction: activeRemainingFraction(for: window))
+    }
+
     public var bottleneckRemainingFraction: Double? {
-        guard !quotaUnavailable else { return nil }
-        return primaryWindows.compactMap { $0.isDisplayOnly ? nil : $0.metric.remainingFraction }.min()
+        primaryWindows.compactMap(activeRemainingFraction(for:)).min()
     }
 
     public var isNonUtilizationOnly: Bool {

@@ -1002,10 +1002,10 @@ public actor RefreshCoordinator {
         codexRolloutRescanTask?.cancel()
         codexRolloutRescanTask = nil
         broadcast()
-        if !preferences.disabledSources.contains(.codex),
-           snapshot.codexTokenHistory.value?.events != nil,
-           (codexRolloutTimeZoneIdentifier != previousCodexTimeZoneIdentifier
-               || snapshot.codexTokenHistory.value != previousCodexSummary) {
+        let codexChanged = snapshot.codexTokenHistory.value?.events != nil
+            && (codexRolloutTimeZoneIdentifier != previousCodexTimeZoneIdentifier
+                || snapshot.codexTokenHistory.value != previousCodexSummary)
+        if codexChanged || !preferences.disabledSources.isEmpty {
             persistSnapshot()
         }
     }

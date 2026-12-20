@@ -531,6 +531,31 @@ struct AgyTokenHistoryTests {
         #expect(result.summary.models.first?.model == "gemini-4-neon")
     }
 
+    @Test("Identical response IDs in distinct conversations stay separate on a cached scan")
+    func responseIdentityIsScopedToTheConversation() async throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let step = encodeStepMetadata(
+            timestampSeconds: 1_796_522_400, modelEnum: 1535,
+            nonCachedInput: 100, output: 10, cacheRead: 20, thinking: 0, responseID: "same"
+        )
+        let first = root.appendingPathComponent("conv-one.db")
+        try writeConversationDB(
+            at: first.path, genBlobs: [encodeGenMetadata(enumID: 1535, modelID: "gemini-4-neon")],
+            stepBlobs: [step, step], cleanCloseWAL: true
+        )
+        try FileManager.default.copyItem(at: first, to: root.appendingPathComponent("conv-two.db"))
+        let reader = AgyTokenHistoryReader(directories: [root.path], timeZone: .gmt)
+        let fresh = try await reader.scan()
+        let cached = try await reader.scan(cachedEntries: fresh.updatedCache)
+        for result in [fresh, cached] {
+            #expect(result.summary.scannedDatabaseCount == 2)
+            #expect(result.summary.totals.steps == 2)
+            #expect(result.summary.totals.nonCachedInputTokens == 200)
+            #expect(result.summary.totals.outputTokens == 20)
+        }
+    }
+
     @Test("P1-1: Saturating arithmetic clamps huge token sums to Int64.max across rows, databases, and UsageMerger")
     func saturatingTokenAdditionPreventsOverflow() async throws {
         let tempDir = try createTempDir()

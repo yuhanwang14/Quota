@@ -163,7 +163,6 @@ public struct PanelUsageVisualData: Equatable, Sendable {
         )
 
         let dailyResult = buildDailyTrend(
-            days: report.days,
             dayByYMD: dayByYMD,
             range: report.range,
             now: now,
@@ -316,7 +315,6 @@ public struct PanelUsageVisualData: Equatable, Sendable {
     }
 
     private static func buildDailyTrend(
-        days: [OverviewDayPoint],
         dayByYMD: [String: OverviewDayPoint],
         range: UsageRange,
         now: Date,
@@ -378,33 +376,6 @@ public struct PanelUsageVisualData: Equatable, Sendable {
 
             guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
             cursor = next
-        }
-
-        if barPoints.isEmpty, !days.isEmpty {
-            buckets.removeAll()
-            for day in days where day.totalTokens > 0 {
-                if Task.isCancelled { return ([], [], nil, nil, []) }
-                guard let date = TimestampNormalizer.startOfDay(dateString: day.date, timeZone: timeZone) else { continue }
-                buckets.append(PanelDailyBucket(
-                    id: day.date,
-                    date: date,
-                    totalTokens: max(0, day.totalTokens),
-                    requests: max(0, day.requests),
-                    estimatedCostUsd: day.estimatedCostUsd
-                ))
-                let familyMap = normalizedFamilyTokens(for: day)
-                for family in ModelFamily.allCases {
-                    let tok = familyMap[family] ?? 0
-                    if tok > 0 {
-                        barPoints.append(PanelDailyBarPoint(
-                            id: "\(day.date)-\(family.rawValue)",
-                            date: date,
-                            family: family,
-                            tokens: tok
-                        ))
-                    }
-                }
-            }
         }
 
         guard !barPoints.isEmpty else {

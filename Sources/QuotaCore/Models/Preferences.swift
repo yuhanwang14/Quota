@@ -544,6 +544,24 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         }
     }
 
+    public func editablePinnedIDs(focus: FocusStatus) -> Set<String> {
+        hasCustomizedPins ? pinnedAccountIDs : focus.resolvedPinnedIDs
+    }
+
+    public func visiblePinnedIDs(focus: FocusStatus) -> Set<String> {
+        focus.resolvedPinnedIDs.intersection(editablePinnedIDs(focus: focus))
+    }
+
+    public mutating func setPinned(_ accountID: String, pinned: Bool, focus: FocusStatus) {
+        pinnedAccountIDs = editablePinnedIDs(focus: focus)
+        hasCustomizedPins = true
+        if pinned {
+            pinnedAccountIDs.insert(accountID)
+        } else {
+            pinnedAccountIDs.remove(accountID)
+        }
+    }
+
     public var companionRecordName: String? {
         companionDeviceID.map { "mac-\($0)" }
     }

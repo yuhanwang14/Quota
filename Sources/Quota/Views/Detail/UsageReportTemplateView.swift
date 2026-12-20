@@ -42,22 +42,42 @@ enum UsageTemplateEmptyBehavior {
     case missingTokensLayout
 }
 
+struct UsageReportRangePicker: View {
+    @Binding private var selection: UsageRange
+    private let selectableRanges: [UsageRange] = [.all, .thirtyDays, .sevenDays]
+
+    init?(selection: Binding<UsageRange>?) {
+        guard let selection else { return nil }
+        self._selection = selection
+    }
+
+    var body: some View {
+        Picker(selection: $selection) {
+            ForEach(selectableRanges, id: \.self) { item in
+                Text(item.localizedTitle).tag(item)
+            }
+        } label: {
+            Text("detail.report.picker.range", tableName: "Detail", bundle: .module)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+}
+
 struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
     let store: AppStore
     let title: LocalizedStringResource
     let sourceFilter: OverviewSourceFilter
     let allowsSourceSelection: Bool
-    @Binding var range: UsageRange
+    let range: Binding<UsageRange>?
     var ocxSurface: Binding<UsageSurface>? = nil
     let showAllBreakdownTabs: Bool
-    let isNoTokenSource: Bool
     let emptyBehavior: UsageTemplateEmptyBehavior?
     let refreshHelp: String?
     let onRefresh: () -> Void
     @ViewBuilder let noticeBanners: NoticeBanners
     @ViewBuilder let belowTemplate: (OverviewReport?) -> BelowContent
-
-    private let selectableRanges: [UsageRange] = [.all, .thirtyDays, .sevenDays]
 
     @State private var activityMode: OverviewActivityMode = .calendar
     @State private var breakdownTab: OverviewBreakdownTab = .models
@@ -69,10 +89,9 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         title: LocalizedStringResource,
         sourceFilter: OverviewSourceFilter,
         allowsSourceSelection: Bool = false,
-        range: Binding<UsageRange>,
+        range: Binding<UsageRange>?,
         ocxSurface: Binding<UsageSurface>? = nil,
         showAllBreakdownTabs: Bool = false,
-        isNoTokenSource: Bool = false,
         emptyBehavior: UsageTemplateEmptyBehavior? = nil,
         refreshHelp: String? = nil,
         onRefresh: @escaping () -> Void,
@@ -83,10 +102,9 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         self.title = title
         self.sourceFilter = sourceFilter
         self.allowsSourceSelection = allowsSourceSelection
-        self._range = range
+        self.range = range
         self.ocxSurface = ocxSurface
         self.showAllBreakdownTabs = showAllBreakdownTabs
-        self.isNoTokenSource = isNoTokenSource
         self.emptyBehavior = emptyBehavior
         self.refreshHelp = refreshHelp
         self.onRefresh = onRefresh
@@ -96,28 +114,15 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
 
     var body: some View {
         let currentSurface = ocxSurface?.wrappedValue ?? .all
-        let targetKey = store.overviewCacheKey(
-            range: range,
-            sourceFilter: sourceFilter,
-            ocxSurface: currentSurface
-        )
-        let bundle = (!isNoTokenSource && emptyBehavior == nil)
-            ? store.detailReportBundle(for: targetKey)
-            : nil
+        let targetKey = range.map {
+            store.overviewCacheKey(range: $0.wrappedValue, sourceFilter: sourceFilter, ocxSurface: currentSurface)
+        }
+        let bundle = emptyBehavior == nil ? targetKey.flatMap { store.detailReportBundle(for: $0) } : nil
         let resolvedRefreshHelp = refreshHelp ?? QuotaL10n.string("detail.common.refresh_data", table: "Detail", locale: locale)
 
         DetailPageScaffold(title: title) {
             HStack(spacing: 8) {
-                Picker(selection: $range) {
-                    ForEach(selectableRanges, id: \.self) { item in
-                        Text(item.localizedTitle).tag(item)
-                    }
-                } label: {
-                    Text("detail.report.picker.range", tableName: "Detail", bundle: .module)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                UsageReportRangePicker(selection: range)
 
                 if allowsSourceSelection {
                     Picker(selection: Binding(
@@ -161,9 +166,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         } content: {
             noticeBanners
 
-            if isNoTokenSource {
-                emptyMetricCardsRow
-                collapsedNoTokenCard
+            if range == nil {
                 belowTemplate(nil)
             } else if let emptyBehavior {
                 switch emptyBehavior {
@@ -220,18 +223,18 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
             }
         }
         .onAppear {
-            if !isNoTokenSource && emptyBehavior == nil {
+            if let range, emptyBehavior == nil {
                 store.ensureDetailReportCurrent(
-                    range: range,
+                    range: range.wrappedValue,
                     sourceFilter: sourceFilter,
                     ocxSurface: currentSurface
                 )
             }
         }
         .onChange(of: targetKey) { _, _ in
-            if !isNoTokenSource && emptyBehavior == nil {
+            if let range, emptyBehavior == nil {
                 store.ensureDetailReportCurrent(
-                    range: range,
+                    range: range.wrappedValue,
                     sourceFilter: sourceFilter,
                     ocxSurface: currentSurface
                 )
