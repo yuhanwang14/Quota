@@ -9,11 +9,33 @@ struct OcxQuotaWindows: Decodable {
     }
 
     private struct USDCredits: Decodable {
+        private enum CodingKeys: String, CodingKey {
+            case remaining, limit, percent, unlimited, expiresAt
+        }
+
         let remaining: Double?
         let limit: Double?
         let percent: Double?
         let unlimited: Bool?
         let expiresAt: FlexibleTimestamp?
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            remaining = try? values.decode(Double.self, forKey: .remaining)
+            limit = try? values.decode(Double.self, forKey: .limit)
+            percent = try? values.decode(Double.self, forKey: .percent)
+            unlimited = try? values.decode(Bool.self, forKey: .unlimited)
+            expiresAt = try? values.decode(FlexibleTimestamp.self, forKey: .expiresAt)
+        }
+    }
+
+    private enum USDCreditMetric {
+        case utilization, balance, unlimited
+    }
+
+    private enum WindowGroup {
+        case usdCredits([QuotaWindow])
+        case other([QuotaWindow])
     }
 
     private struct WorkBuddyCredits: Decodable {
@@ -122,10 +144,19 @@ struct OcxQuotaWindows: Decodable {
             }
         }
 
-        let creditWindows = usdWindows()
-        for window in creditWindows {
-            add(window, detail: provider.rawValue == "ollama-cloud" && window.kind != .balance)
+        var creditMetrics = Set<USDCreditMetric>()
+        func addCredit(_ window: QuotaWindow, detail: Bool = false) {
+            let metric: USDCreditMetric
+            switch window.metric {
+            case .utilization: metric = .utilization
+            case .balance: metric = .balance
+            case .unlimited: metric = .unlimited
+            case .disabled, .unavailable: return
+            }
+            guard creditMetrics.insert(metric).inserted else { return }
+            add(window, detail: detail || (provider.rawValue == "ollama-cloud" && window.kind != .balance))
         }
+        for window in usdWindows() { addCredit(window) }
         if let remaining = kiroRemaining {
             add(Self.credits("kiro", "Plan credits", remaining))
         }
@@ -138,22 +169,27 @@ struct OcxQuotaWindows: Decodable {
         }
 
         var customLabels = Set<String>()
-        for (index, item) in custom.enumerated() {
-            let label = item.clean(item.label)
-            let isPool = provider == .cursor || provider == .googleAntigravity || provider.rawValue == "mistral"
-                || (provider.rawValue == "kiro" && (label == "Free trial" || label == "Bonus credits"))
-                || (provider.rawValue == "synthetic" && label == "Search hourly")
-            for window in Self.convert(item, label: label, index: index, display: false, hasUSD: !creditWindows.isEmpty) {
-                if let label { customLabels.insert(label) }
-                let isDiemUsage = provider.rawValue == "venice" && window.label == "DIEM"
-                add(window, detail: isPool || isDiemUsage || window.kind == .modelScoped)
+        func append(_ items: [Window], displayOnly: Bool) {
+            for (index, item) in items.enumerated() {
+                let label = item.clean(item.label)
+                if displayOnly, let label, customLabels.contains(label) { continue }
+                let isPool = provider == .cursor || provider == .googleAntigravity || provider.rawValue == "mistral"
+                    || (provider.rawValue == "kiro" && (label == "Free trial" || label == "Bonus credits"))
+                    || (provider.rawValue == "synthetic" && label == "Search hourly")
+                switch Self.convert(item, label: label, index: index, display: displayOnly) {
+                case .usdCredits(let windows):
+                    for window in windows { addCredit(window, detail: displayOnly || isPool) }
+                case .other(let windows):
+                    if !displayOnly, !windows.isEmpty, let label { customLabels.insert(label) }
+                    for window in windows {
+                        let isDiemUsage = provider.rawValue == "venice" && window.label == "DIEM"
+                        add(window, detail: displayOnly || isPool || isDiemUsage || window.kind == .modelScoped)
+                    }
+                }
             }
         }
-        for (index, item) in display.enumerated() {
-            let label = item.clean(item.label)
-            if let label, customLabels.contains(label) { continue }
-            secondary += Self.convert(item, label: label, index: index, display: true, hasUSD: false)
-        }
+        append(custom, displayOnly: false)
+        append(display, displayOnly: true)
         return (primary, secondary)
     }
 
@@ -183,8 +219,8 @@ struct OcxQuotaWindows: Decodable {
     }
 
     private static func convert(
-        _ item: Window, label: String?, index: Int, display: Bool, hasUSD: Bool
-    ) -> [QuotaWindow] {
+        _ item: Window, label: String?, index: Int, display: Bool
+    ) -> WindowGroup {
         let id = display ? "display-\(index)" : "custom-\(index)"
         let fallback = display ? "subwindow-\(index + 1)" : "custom-\(index + 1)"
         let scoped = item.scope == "model" || item.modelId != nil
@@ -207,33 +243,32 @@ struct OcxQuotaWindows: Decodable {
 
         let metric = utilization(item.percent)
         if item.rejected == true && (metric == nil || item.percent == 100) {
-            return [window(label ?? fallback, .disabled(reason: nil))]
+            return .other([window(label ?? fallback, .disabled(reason: nil))])
         }
         if !scoped, let label {
             if label.caseInsensitiveCompare("Unlimited API credits") == .orderedSame {
-                return hasUSD ? [] : [window(label, .unlimited(label: label))]
+                return .usdCredits([window(label, .unlimited(label: label))])
             }
             if let cap = label.wholeMatch(of: #/(?i)API credits \((\$[0-9]+\.[0-9]+) of \$[0-9]+\.[0-9]+ remaining\)/#),
                let amount = Double(cap.1.dropFirst()), amount.isFinite {
-                guard !hasUSD else { return [] }
                 let balance = QuotaMetric.balance(displayAmount: String(cap.1), isZero: amount == 0, currency: "USD", amount: amount, grantedAmount: nil)
                 var result = metric.map { [window("API credits", $0)] } ?? []
                 result.append(window("API credits", balance, balance: true))
-                return result
+                return .usdCredits(result)
             }
             if let wallet = wallet(label) {
                 var result = [window(wallet.title, wallet.metric, balance: true)]
                 if wallet.title == "DIEM balance", let metric, item.percent != 0 {
                     result.append(window("DIEM", metric))
                 }
-                return result
+                return .other(result)
             }
             if label.contains(#/(?i)\bbalance\b/#) {
-                return [window(label, .unavailable)]
+                return .other([window(label, .unavailable)])
             }
         }
-        guard let metric else { return [] }
-        return [window(label ?? fallback, metric)]
+        guard let metric else { return .other([]) }
+        return .other([window(label ?? fallback, metric)])
     }
 
     private static func wallet(_ label: String) -> (title: String, metric: QuotaMetric)? {

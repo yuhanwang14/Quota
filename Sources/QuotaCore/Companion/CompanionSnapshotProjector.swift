@@ -40,7 +40,7 @@ public enum CompanionSnapshotProjector {
         return CompanionSnapshot(
             generatedAt: wholeSeconds(now),
             timeZoneIdentifier: allowedText(timeZone.identifier) ?? fallbackTimeZoneIdentifier,
-            quotaUpdatedAt: snapshot.lastQuotaUpdatedAt.map(wholeSeconds),
+            quotaUpdatedAt: snapshot.quotaUpdatedAt(for: accounts).map(wholeSeconds),
             usageUpdatedAt: usageUpdatedAt(in: snapshot, preferences: preferences, usageReports: usageReports).map(wholeSeconds),
             rings: rings(accounts: accounts, focusedIDs: focus.resolvedPinnedIDs, preferences: preferences),
             overallAlertLevel: CompanionAlertLevel(focus.alertLevel),

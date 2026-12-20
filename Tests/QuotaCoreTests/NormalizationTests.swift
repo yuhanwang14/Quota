@@ -872,8 +872,20 @@ struct NormalizationTests {
         """
         let price = try #require(ModelPriceCatalog.price(for: "gpt-6-astra", provider: "openai", onDay: "2026-12-06"))
         let wideReport = try OcxUsageMapper.map(jsonData: Data(wideJSON.utf8), expectedRange: .sevenDays)
-        _ = price
-        #expect(wideReport.models[0].supplementedCostUsd.isFinite)
+        let readRate = try #require(price.cachedInputPerMTok)
+        let writeRate = try #require(price.cacheWritePerMTok)
+        let perCacheKind = halfMax / 2
+        let uncached = halfMax - 2 * perCacheKind
+        let expectedWide = (
+            Double(uncached) * price.inputPerMTok
+            + Double(perCacheKind) * readRate
+            + Double(perCacheKind) * writeRate
+            + Double(halfMax) * price.outputPerMTok
+        ) / 1_000_000
+        let wideModel = try #require(wideReport.models.first)
+        #expect(wideModel.supplementedCostUsd > 0)
+        #expect(abs(wideModel.supplementedCostUsd - expectedWide) <= 8 * expectedWide.ulp)
+        #expect(wideModel.unpricedTokens == 1)
 
         let fourDiffJSON = """
         {
@@ -898,11 +910,7 @@ struct NormalizationTests {
         }
         """
         let glmPrice = try #require(ModelPriceCatalog.price(for: "glm-5.4", provider: "zai", onDay: "2026-12-06"))
-        let maxBoundCost = ModelPriceCatalog.cost(
-            of: PricedTokenCounts(uncachedInput: 0, cacheRead: 0, cacheWrite: 0, output: Int64.max),
-            at: glmPrice,
-            longContextAware: false
-        )
+        let maxBoundCost = Double(Int64.max) * glmPrice.outputPerMTok / 1_000_000
         let fourDiffReport = try OcxUsageMapper.map(jsonData: Data(fourDiffJSON.utf8), expectedRange: .sevenDays)
         let supp = fourDiffReport.models[0].supplementedCostUsd
         #expect(supp > 0)
@@ -913,16 +921,16 @@ struct NormalizationTests {
         let rawO = UInt128(halfMax)
         let trueDenom128 = rawU + rawR + rawW + rawO
         let budget128 = UInt128(Int64.max)
-        let expectedRatioCost = ModelPriceCatalog.cost(
-            of: PricedTokenCounts(
-                uncachedInput: Int64((rawU * budget128) / trueDenom128),
-                cacheRead: Int64((rawR * budget128) / trueDenom128),
-                cacheWrite: Int64((rawW * budget128) / trueDenom128),
-                output: Int64((rawO * budget128) / trueDenom128)
-            ),
-            at: glmPrice,
-            longContextAware: false
-        )
-        #expect(abs(supp - expectedRatioCost) / expectedRatioCost < 1e-6)
+        func scaled(_ tokens: UInt128) -> Double {
+            Double((tokens * budget128) / trueDenom128)
+        }
+        let glmReadRate = try #require(glmPrice.cachedInputPerMTok)
+        let expectedRatioCost = (
+            scaled(rawU) * glmPrice.inputPerMTok
+            + scaled(rawR) * glmReadRate
+            + scaled(rawW) * (glmPrice.cacheWritePerMTok ?? glmPrice.inputPerMTok)
+            + scaled(rawO) * glmPrice.outputPerMTok
+        ) / 1_000_000
+        #expect(abs(supp - expectedRatioCost) <= 8 * expectedRatioCost.ulp)
     }
 }

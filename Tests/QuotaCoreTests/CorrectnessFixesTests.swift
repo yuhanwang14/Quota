@@ -277,7 +277,7 @@ struct CorrectnessFixesTests {
         #expect(abs((mixedDs.summary.actualSpendUsd ?? 0) - 0.40) < 1e-9)
         #expect(OcxUsageMapper.applyingPricing(to: mixedDs) == mixedDs)
 
-        #expect(OcxUsageMapper.derivedCostAlgorithmVersion == 4)
+        #expect(OcxUsageMapper.derivedCostAlgorithmVersion == 5)
         let dir = try createTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = SnapshotCacheStore(fileURL: dir.appendingPathComponent("ocx-v2-upgrade.json"))

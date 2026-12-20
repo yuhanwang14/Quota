@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-20
+
+### Fixed
+
+- **Usage on first open.** Short ranges include Claude Code and eligible native Codex history. Re-enabling OpenCodex refreshes the selected detail filter.
+- **Quota age.** The oldest visible source determines freshness across devices. Partial credit responses keep both valid balances and percentages.
+- **Model attribution.** Preserve verified route resolutions when the date changes. Keep ambiguous routes separate and count local Splash requests once, even when daily proxy rows are missing.
+- **Cost estimates.** Equivalent model spellings share daily coverage. Cached estimates are recalculated and ambiguous pool totals no longer receive duplicate charges.
+
 ## [1.7.1] - 2026-12-20
 
 ### Fixed
@@ -260,6 +269,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.7.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.7.2
 [1.7.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.7.1
 [1.7.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.7.0
 [1.6.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.6.1

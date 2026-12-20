@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-07)
+Accepted (2026-12-07). [0035](0035-usage-evidence.md) updates the matching rules for route names, model aliases and range supplements.
 
 ## Context
 

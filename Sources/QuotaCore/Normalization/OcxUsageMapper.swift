@@ -1,7 +1,7 @@
 import Foundation
 
 public enum OcxUsageMapper {
-    public static let derivedCostAlgorithmVersion: Int = 4
+    public static let derivedCostAlgorithmVersion: Int = 5
 
     private struct RawReport: Decodable {
         let range: String?
@@ -360,8 +360,88 @@ public enum OcxUsageMapper {
     }
 
     private struct ModelKey: Hashable {
-        let provider: String
+        let provider: ProviderID
         let model: String
+
+        init(_ row: UsageModelRow) {
+            provider = row.provider
+            model = row.model
+        }
+
+        var route: String {
+            guard let separator = model.lastIndex(where: { $0 == "/" || $0 == ":" }) else { return "" }
+            return String(model[...separator]).lowercased()
+        }
+
+        var isPoolRoute: Bool {
+            route.wholeMatch(of: #/(?:main|p[0-9a-f]{6})[/]/#) != nil
+        }
+    }
+
+    private struct PricingScope: Hashable {
+        let provider: ProviderID
+        let modelID: String
+
+        init?(_ key: ModelKey) {
+            guard !ModelPriceCatalog.isFreeOcxUsage(provider: key.provider, model: key.model) else { return nil }
+            let id = ModelCanonicalizer.canonicalID(key.model)
+            guard ModelPriceCatalog.entries.contains(where: {
+                $0.modelID == id && $0.applies(toProvider: key.provider.rawValue)
+            }) else { return nil }
+            provider = key.provider
+            modelID = id
+        }
+    }
+
+    private struct CoverageAliases {
+        var matched: [ModelKey: ModelKey] = [:]
+        var ambiguous: Set<ModelKey> = []
+        var ambiguousDays: Set<ModelKey> = []
+
+        func unpricedRows(range: [UsageModelRow], days: [UsageModelRow]) -> [UsageModelRow] {
+            guard !ambiguous.isEmpty else { return range }
+            let candidates = range.filter { ambiguous.contains(ModelKey($0)) }
+            let covered = days.filter {
+                let key = ModelKey($0)
+                return ambiguousDays.contains(key) || ambiguous.contains(matched[key] ?? key)
+            }
+            let byRange = Dictionary(grouping: candidates, by: { PricingScope(ModelKey($0)) })
+            let byDay = Dictionary(grouping: covered, by: { PricingScope(ModelKey($0)) })
+            var rows = range.filter { !ambiguous.contains(ModelKey($0)) }
+            for (scope, totals) in byRange {
+                let daily = byDay[scope] ?? []
+                let complete = totals.allSatisfy { !$0.hasInvalidCost && $0.ocxNativeCostUsd == nil }
+                    && totals.reduce(0, { SaturatingMath.add($0, $1.totalTokens) }) == daily.reduce(0, { SaturatingMath.add($0, $1.totalTokens) })
+                    && totals.reduce(0, { SaturatingMath.addInt($0, $1.requests) }) == daily.reduce(0, { SaturatingMath.addInt($0, $1.requests) })
+                rows.append(contentsOf: complete ? daily : totals)
+            }
+            return rows
+        }
+    }
+
+    private static func coverageAliases(rangeKeys: Set<ModelKey>, dayKeys: Set<ModelKey>) -> CoverageAliases {
+        let unmatched = dayKeys.subtracting(rangeKeys)
+        var aliases = CoverageAliases()
+        guard !unmatched.isEmpty else { return aliases }
+        var byScope: [PricingScope: [ModelKey]] = [:]
+        for key in rangeKeys {
+            guard let scope = PricingScope(key) else { continue }
+            byScope[scope, default: []].append(key)
+        }
+        for day in unmatched {
+            guard let scope = PricingScope(day), let candidates = byScope[scope] else { continue }
+            let sameRoute = candidates.filter { $0.route == day.route }
+            let possible = sameRoute.isEmpty ? candidates.filter {
+                (day.route.isEmpty && $0.isPoolRoute) || (day.isPoolRoute && $0.route.isEmpty)
+            } : sameRoute
+            if possible.count == 1 {
+                aliases.matched[day] = possible.first
+            } else if !possible.isEmpty {
+                aliases.ambiguous.formUnion(possible)
+                aliases.ambiguousDays.insert(day)
+            }
+        }
+        return aliases
     }
 
     public static func applyingPricing(to report: UsageReport, timeZone: TimeZone = .current) -> UsageReport {
@@ -377,18 +457,27 @@ public enum OcxUsageMapper {
         var orderedModelKeys: [ModelKey] = []
         var modelIndicesByKey: [ModelKey: [Int]] = [:]
         for (index, row) in report.models.enumerated() {
-            let key = ModelKey(provider: row.provider.rawValue, model: row.model)
+            let key = ModelKey(row)
             if modelIndicesByKey[key] == nil {
                 orderedModelKeys.append(key)
             }
             modelIndicesByKey[key, default: []].append(index)
         }
 
+        let aliases = coverageAliases(
+            rangeKeys: Set(orderedModelKeys),
+            dayKeys: Set(dayModelsMatrix.joined().lazy.map(ModelKey.init))
+        )
+        func coverageKey(_ row: UsageModelRow) -> ModelKey {
+            let key = ModelKey(row)
+            return aliases.matched[key] ?? key
+        }
+        let dayRowsByKey = Dictionary(grouping: dayModelsMatrix.joined(), by: coverageKey)
         var pricedExtraByKey: [ModelKey: Int64] = [:]
         var diffSuppByKey: [ModelKey: Double] = [:]
         if let lastDayIndex, let lastDayDate {
             for key in orderedModelKeys {
-                guard let indices = modelIndicesByKey[key] else { continue }
+                guard !aliases.ambiguous.contains(key), let indices = modelIndicesByKey[key] else { continue }
                 let rows = indices.map { report.models[$0] }
                 guard let firstRow = rows.first else { continue }
                 let eligibleRows = rows.filter { row in
@@ -403,9 +492,7 @@ public enum OcxUsageMapper {
                     continue
                 }
 
-                let matchingDayRows = dayModelsMatrix.flatMap { $0 }.filter {
-                    $0.provider == firstRow.provider && $0.model == firstRow.model
-                }
+                let matchingDayRows = dayRowsByKey[key] ?? []
                 let diffCounts: PricedTokenCounts?
                 if eligibleRows.count == rows.count {
                     diffCounts = uncoveredRangeTokenCounts(for: eligibleRows, minus: matchingDayRows)
@@ -454,9 +541,7 @@ public enum OcxUsageMapper {
                 pricedExtraByKey[key] = pricedExtraTokens
                 diffSuppByKey[key] = diffSupp
 
-                if let existingIdx = dayModelsMatrix[lastDayIndex].firstIndex(where: {
-                    $0.provider == firstRow.provider && $0.model == firstRow.model
-                }) {
+                if let existingIdx = dayModelsMatrix[lastDayIndex].firstIndex(where: { coverageKey($0) == key }) {
                     let existing = dayModelsMatrix[lastDayIndex][existingIdx]
                     let newSupp = existing.supplementedCostUsd + diffSupp
                     let native = validNativeCost(existing.ocxNativeCostUsd, hasInvalid: existing.hasInvalidCost)
@@ -506,14 +591,10 @@ public enum OcxUsageMapper {
             finalizeDayPoint(day, pricedDayModels: dayModelsMatrix[dayIndex])
         }
 
-        let dayRowsByKey = Dictionary(grouping: pricedDays.flatMap(\.models)) {
-            ModelKey(provider: $0.provider.rawValue, model: $0.model)
-        }
-
         var rangeNativeByKey: [ModelKey: Double] = [:]
         var rangeInvalidByKey: Set<ModelKey> = []
         for row in report.models {
-            let key = ModelKey(provider: row.provider.rawValue, model: row.model)
+            let key = ModelKey(row)
             if row.hasInvalidCost {
                 rangeInvalidByKey.insert(key)
             } else if let n = validNativeCost(row.ocxNativeCostUsd, hasInvalid: false) {
@@ -535,21 +616,19 @@ public enum OcxUsageMapper {
             }
         }
         var resolvedDeepseekActualByKey: [ModelKey: Double] = [:]
-        let allDeepseekKeys = Set(report.models.map { ModelKey(provider: $0.provider.rawValue, model: $0.model) })
+        let allDeepseekKeys = Set(orderedModelKeys)
             .union(dayRowsByKey.keys)
-            .filter { $0.provider == ProviderID.deepseek.rawValue }
+            .filter { $0.provider == .deepseek }
         for key in allDeepseekKeys {
+            if aliases.ambiguousDays.contains(key),
+               aliases.ambiguous.contains(where: { PricingScope($0) == PricingScope(key) && rangeNativeByKey[$0] != nil }) {
+                continue
+            }
             if let rangeVal = rangeNativeByKey[key] {
                 resolvedDeepseekActualByKey[key] = rangeVal
             } else if !rangeInvalidByKey.contains(key), let dayVal = dayNativeByKey[key] {
                 resolvedDeepseekActualByKey[key] = dayVal
             }
-        }
-
-        var indicesByKey: [ModelKey: [Int]] = [:]
-        for (index, row) in report.models.enumerated() {
-            let key = ModelKey(provider: row.provider.rawValue, model: row.model)
-            indicesByKey[key, default: []].append(index)
         }
 
         var supplementByRow = Array(repeating: 0.0, count: report.models.count)
@@ -625,31 +704,27 @@ public enum OcxUsageMapper {
         for key in orderedModelKeys {
             guard let indices = modelIndicesByKey[key] else { continue }
             let matchingDays = dayRowsByKey[key] ?? []
-            let totalSupp = matchingDays.reduce(0.0) { $0 + max(0, $1.supplementedCostUsd) }
-            if totalSupp > 0 {
-                let diffSupp = min(totalSupp, diffSuppByKey[key] ?? 0)
-                let dayBaseSupp = max(0.0, totalSupp - diffSupp)
-                if dayBaseSupp > 0 {
-                    let weights = indices.map { Double(max(Int64(0), tokenWeight(for: report.models[$0]))) }
-                    let allocatedBase = distributeAmount(dayBaseSupp, across: indices, weights: weights)
-                    for (offset, rowIndex) in indices.enumerated() {
-                        supplementByRow[rowIndex] += allocatedBase[offset]
-                    }
+            let dayBaseSupp = matchingDays.reduce(0.0) { $0 + max(0, $1.supplementedCostUsd) }
+            if dayBaseSupp > 0 {
+                let weights = indices.map { Double(max(Int64(0), tokenWeight(for: report.models[$0]))) }
+                let allocatedBase = distributeAmount(dayBaseSupp, across: indices, weights: weights)
+                for (offset, rowIndex) in indices.enumerated() {
+                    supplementByRow[rowIndex] += allocatedBase[offset]
                 }
-                if diffSupp > 0 {
-                    let eligibleIndices = indices.filter { rowIndex in
-                        let row = report.models[rowIndex]
-                        return row.ocxNativeCostUsd == nil
-                            && !row.hasInvalidCost
-                            && hasTokens(row)
-                            && hasUsableTokenBreakdown(row)
-                    }
-                    let targetIndices = eligibleIndices.isEmpty ? indices : eligibleIndices
-                    let weights = targetIndices.map { Double(max(Int64(0), tokenWeight(for: report.models[$0]))) }
-                    let allocatedDiff = distributeAmount(diffSupp, across: targetIndices, weights: weights)
-                    for (offset, rowIndex) in targetIndices.enumerated() {
-                        supplementByRow[rowIndex] += allocatedDiff[offset]
-                    }
+            }
+            if let diffSupp = diffSuppByKey[key] {
+                let eligibleIndices = indices.filter { rowIndex in
+                    let row = report.models[rowIndex]
+                    return row.ocxNativeCostUsd == nil
+                        && !row.hasInvalidCost
+                        && hasTokens(row)
+                        && hasUsableTokenBreakdown(row)
+                }
+                let targetIndices = eligibleIndices.isEmpty ? indices : eligibleIndices
+                let weights = targetIndices.map { Double(max(Int64(0), tokenWeight(for: report.models[$0]))) }
+                let allocatedDiff = distributeAmount(diffSupp, across: targetIndices, weights: weights)
+                for (offset, rowIndex) in targetIndices.enumerated() {
+                    supplementByRow[rowIndex] += allocatedDiff[offset]
                 }
             }
 
@@ -754,13 +829,13 @@ public enum OcxUsageMapper {
             )
         }
 
-        let coveredModelKeys = Set(pricedModels.map { ModelKey(provider: $0.provider.rawValue, model: $0.model) })
-        let uncoveredDayModelRows = pricedDays.flatMap(\.models).filter { dayModel in
-            !coveredModelKeys.contains(ModelKey(provider: dayModel.provider.rawValue, model: dayModel.model))
+        let allDayModels = pricedDays.flatMap(\.models)
+        let uncoveredDayModelRows = allDayModels.filter { dayModel in
+            modelIndicesByKey[coverageKey(dayModel)] == nil && !aliases.ambiguousDays.contains(ModelKey(dayModel))
         }
-        let effectiveModelRows = pricedModels + uncoveredDayModelRows
+        let effectiveModelRows = aliases.unpricedRows(range: pricedModels, days: allDayModels) + uncoveredDayModelRows
 
-        let dayRowsByProvider = Dictionary(grouping: pricedDays.flatMap(\.models), by: \.provider)
+        let dayRowsByProvider = Dictionary(grouping: allDayModels, by: \.provider)
         let unpricedByProvider = Dictionary(grouping: effectiveModelRows, by: \.provider)
 
         let deepseekModelActualSum: Double? = resolvedDeepseekActualByKey.isEmpty
@@ -850,7 +925,7 @@ public enum OcxUsageMapper {
             )
         }
 
-        let summarySupp = pricedDays.flatMap(\.models).reduce(0.0) { $0 + max(0, $1.supplementedCostUsd) }
+        let summarySupp = allDayModels.reduce(0.0) { $0 + max(0, $1.supplementedCostUsd) }
         let summaryNative = validNativeCost(report.summary.ocxNativeCostUsd, hasInvalid: report.summary.hasInvalidCost)
         let summaryTotal: Double? = (summaryNative == nil && summarySupp == 0) ? nil : ((summaryNative ?? 0) + summarySupp)
 

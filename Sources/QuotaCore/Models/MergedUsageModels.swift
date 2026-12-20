@@ -1011,7 +1011,7 @@ public enum UsageMerger {
     }
 
     private static func withResidualOtherDays(_ ocx: UsageReport) -> UsageReport {
-        let normalizedDays = ocx.days.map(normalizeDayWithResidual)
+        let normalizedDays = OcxRouteResolution.resolving(ocx.days, in: ocx).map(normalizeDayWithResidual)
         return UsageReport(
             range: ocx.range,
             surface: ocx.surface,
@@ -1025,7 +1025,7 @@ public enum UsageMerger {
             summary: ocx.summary,
             truncation: ocx.truncation,
             days: normalizedDays,
-            models: ocx.models,
+            models: OcxRouteResolution.ranking(in: ocx),
             providers: ocx.providers,
             apps: ocx.apps,
             accounts: ocx.accounts,
@@ -1123,22 +1123,7 @@ public enum UsageMerger {
 
         guard recomputeDayDerivedCosts else {
             guard shouldAppendResidual else { return day }
-            return UsageDayPoint(
-                date: day.date,
-                requests: day.requests,
-                measuredRequests: day.measuredRequests,
-                reportedRequests: day.reportedRequests,
-                hasReportedRequests: day.hasReportedRequests,
-                totalTokens: day.totalTokens,
-                nonCachedTokens: day.nonCachedTokens,
-                estimatedCostUsd: day.estimatedCostUsd,
-                ocxNativeCostUsd: day.ocxNativeCostUsd,
-                supplementedCostUsd: day.supplementedCostUsd,
-                actualSpendUsd: day.actualSpendUsd,
-                hasInvalidCost: day.hasInvalidCost,
-                unpricedTokens: day.unpricedTokens,
-                models: reconciledModels
-            )
+            return day.replacingModels(reconciledModels)
         }
 
         var modelsNativeSum = 0.0
@@ -1195,8 +1180,10 @@ public enum UsageMerger {
         )
     }
 
-    static func rebuildOcxReport(from ocx: UsageReport, matchingDays: [UsageDayPoint]) -> UsageReport {
-        let reconciledDays = matchingDays.map(reconcileDayForRebuild)
+    static func rebuildOcxReport(
+        from ocx: UsageReport, matchingDays: [UsageDayPoint], incomplete: Bool = false
+    ) -> UsageReport {
+        let reconciledDays = OcxRouteResolution.resolving(matchingDays, in: ocx).map(reconcileDayForRebuild)
         var requests = 0
         var measuredRequests = 0
         var reportedRequests = 0
@@ -1210,12 +1197,12 @@ public enum UsageMerger {
         var unpricedSum: Int64 = 0
 
         struct ModelKey: Hashable {
-            let provider: String
-            let model: String
-        }
-        struct ModelAccum {
             let provider: ProviderID
             let model: String
+            let resolvedModel: String?
+        }
+        struct ModelAccum {
+            let key: ModelKey
             var requests: Int = 0
             var measuredRequests: Int = 0
             var excludedRequests: Int = 0
@@ -1315,8 +1302,8 @@ public enum UsageMerger {
                     ? (row.actualSpendUsd.flatMap { ($0.isFinite && $0 >= 0) ? $0 : nil } ?? rowValidNative)
                     : nil
 
-                let mKey = ModelKey(provider: row.provider.rawValue, model: row.model)
-                var mAcc = modelMap[mKey] ?? ModelAccum(provider: row.provider, model: row.model, isUnclassified: row.isUnclassified)
+                let mKey = ModelKey(provider: row.provider, model: row.model, resolvedModel: row.resolvedModel)
+                var mAcc = modelMap[mKey] ?? ModelAccum(key: mKey, isUnclassified: row.isUnclassified)
                 mAcc.requests = SaturatingMath.addInt(mAcc.requests, max(0, row.requests))
                 mAcc.measuredRequests = SaturatingMath.addInt(mAcc.measuredRequests, max(0, row.measuredRequests))
                 mAcc.excludedRequests = SaturatingMath.addInt(mAcc.excludedRequests, max(0, row.excludedRequests))
@@ -1386,12 +1373,13 @@ public enum UsageMerger {
             let modelCost: Double? = (m.nativeCost == nil && m.supplementedCost == 0)
                 ? nil
                 : ((m.nativeCost ?? 0) + m.supplementedCost)
-            let modelActual: Double? = (m.provider == .deepseek)
+            let modelActual: Double? = (m.key.provider == .deepseek)
                 ? modelCost.flatMap { total in m.actualSpend.map { min(total, $0) } }
                 : nil
             return UsageModelRow(
-                provider: m.provider,
-                model: m.model,
+                provider: m.key.provider,
+                model: m.key.model,
+                resolvedModel: m.key.resolvedModel,
                 requests: m.requests,
                 measuredRequests: m.measuredRequests,
                 excludedRequests: m.excludedRequests,
@@ -1507,7 +1495,13 @@ public enum UsageMerger {
             snapshotWindowStart: ocx.snapshotWindowStart,
             snapshotWindowEnd: ocx.snapshotWindowEnd,
             summary: summary,
-            truncation: ocx.truncation,
+            truncation: incomplete ? UsageTruncationFlags(
+                historyTruncated: ocx.truncation.historyTruncated,
+                entriesTruncated: ocx.truncation.entriesTruncated,
+                entriesDropped: ocx.truncation.entriesDropped,
+                usageIncomplete: true,
+                usageIncompleteReason: ocx.truncation.usageIncompleteReason
+            ) : ocx.truncation,
             days: reconciledDays,
             models: models,
             providers: providers,

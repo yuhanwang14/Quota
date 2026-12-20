@@ -140,6 +140,12 @@ final class AppStore {
     var selectedDetailSidebar: DetailSidebarItem = .overview {
         didSet {
             if isDetailWindowOpen {
+                if selectedDetailSidebar == .ocx, oldValue != .ocx, isSourceVisible(.ocx) {
+                    let state = snapshot.usageState(for: detailOcxRange, surface: detailOcxSurface)
+                    if state.value == nil && !state.isRefreshing {
+                        detailState.selectDetailOcxQuery(range: detailOcxRange, surface: detailOcxSurface)
+                    }
+                }
                 ensureActiveDetailReportCurrent()
             }
             onDetailSidebarDidChange?()

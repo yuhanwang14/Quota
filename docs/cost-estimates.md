@@ -35,7 +35,7 @@ ocx computes an amount itself for the requests it can price, and Quota reuses th
 
 1. At every layer (summary, daily, daily per model, model, provider, app, account pool), the amount is stored unchanged as the native amount. Quota never rewrites it. Negative and non-finite values are treated as anomalies. The layer is marked as anomalous and its tokens count as unpriced.
 2. The smallest unit for supplements is a single model on a single day. A row gets a supplement at that day's price when its native amount is missing, it has an input and output split, the price table has a price for it, and it is not a free model. Rows whose native amount is explicitly 0 stay at 0.
-3. The estimate at each layer equals that layer's native amount plus the supplements of all per-day per-model rows within that layer's scope. When a model-level row has more tokens than the sum of its days, the difference is supplemented on the last day at that day's price.
+3. Add daily supplements to the native amount in the same scope. Use the last available day's price for any verified gap between a model total and its daily rows. Matching uses the provider and requested route. A unique paid alias can cover a row, even when one spelling includes the pool prefix. Ambiguous routes receive no guessed difference. See [ADR 0035](adr/0035-usage-evidence.md).
 4. When filtering by 7 days, 30 days or a date, the summary, models and providers are all summed again from the daily data that remains, so the amounts agree across layers.
 5. The calculation is idempotent. Calculating a cached report again gives the same result. The algorithm has a version number. When the version changes, Quota recalculates from the native amounts in the cache.
 

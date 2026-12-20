@@ -27,9 +27,9 @@ struct SplashUsage {
         let localRows = aggregate.isEmpty ? proxyDays.flatMap { $0.models.filter(Self.isProxyCopy) } : aggregate
         copies = localRows
         let routed = Counts(localRows)
-        let exclusive = !localRows.isEmpty && routed.tokens == proxy?.summary.totalTokens && routed.requests == proxy?.summary.requests
+        let exclusive = !localRows.isEmpty && proxy.map { routed.covers($0.summary) } == true
         onlyProxyCopies = exclusive
-        var result = Self.removingCopies(from: exclusive ? [] : proxyDays, routed: routed)
+        var result = Self.removingCopies(from: exclusive ? nil : proxy, routed: routed)
         hasUndatedUsage = undated.requests > 0 || result.incomplete
         for (date, row) in nativeDays where row.requests > 0 || row.totalTokens > 0 {
             result.days.append(UsageDayPoint(
@@ -75,6 +75,12 @@ struct SplashUsage {
             measured = day.measuredRequests
         }
 
+        var hasUsage: Bool { tokens > 0 || requests > 0 }
+
+        func covers(_ summary: UsageSummary) -> Bool {
+            tokens == summary.totalTokens && requests == summary.requests
+        }
+
         mutating func subtract(_ other: Self) {
             tokens = SaturatingMath.clampedSub(tokens, other.tokens)
             requests = SaturatingMath.clampedSubInt(requests, other.requests)
@@ -82,42 +88,109 @@ struct SplashUsage {
         }
     }
 
-    private static func removingCopies(from days: [UsageDayPoint], routed: Counts) -> (days: [UsageDayPoint], incomplete: Bool) {
-        guard routed.tokens > 0 || routed.requests > 0 else { return (days, false) }
+    private static func daysCoverSummary(_ report: UsageReport) -> Bool {
+        report.days.reduce(Int64.zero) { SaturatingMath.add($0, $1.totalTokens) } == report.summary.totalTokens
+            && report.days.reduce(0) { SaturatingMath.addInt($0, $1.requests) } == report.summary.requests
+    }
+
+    static func rebuildProxyReport(_ report: UsageReport, matchingDays: [UsageDayPoint]) -> UsageReport? {
+        let aggregate = report.models.filter(isProxyCopy)
+        guard !aggregate.isEmpty else {
+            return UsageMerger.rebuildOcxReport(from: report, matchingDays: matchingDays)
+        }
+        if matchingDays.count == report.days.count, daysCoverSummary(report) {
+            return report
+        }
+        let routed = Counts(aggregate)
+        if routed.covers(report.summary) { return nil }
+        let result = removingCopies(from: report, routed: routed)
+        let dates = Set(matchingDays.map(\.date))
+        let kept = result.days.filter {
+            dates.contains($0.date) && ($0.requests > 0 || $0.totalTokens > 0 || !$0.models.isEmpty || ($0.ocxNativeCostUsd ?? 0) > 0)
+        }
+        guard !kept.isEmpty || result.incomplete else { return nil }
+        return UsageMerger.rebuildOcxReport(from: report, matchingDays: kept, incomplete: result.incomplete)
+    }
+
+    private static func removingCopies(from report: UsageReport?, routed: Counts) -> (days: [UsageDayPoint], incomplete: Bool) {
+        guard let report else { return ([], false) }
+        let days = report.days
+        guard routed.hasUsage else { return (days, false) }
         var remaining = routed
-        var gaps = Set<Int>()
+        var gaps: [Int] = []
+        var missingTokens: Int64 = 0
+        var missingRequests = 0
         var result = days
         for (index, day) in days.enumerated() {
             let duplicates = Counts(day.models.filter(isProxyCopy))
             remaining.subtract(duplicates)
             var missing = Counts(day)
             missing.subtract(Counts(day.models))
-            if missing.tokens > 0 || missing.requests > 0 { gaps.insert(index) }
-            if duplicates.tokens > 0 || duplicates.requests > 0 {
+            if missing.hasUsage {
+                gaps.append(index)
+                missingTokens = SaturatingMath.add(missingTokens, missing.tokens)
+                missingRequests = SaturatingMath.addInt(missingRequests, missing.requests)
+            }
+            if duplicates.hasUsage {
                 var kept = Counts(day)
                 kept.subtract(duplicates)
                 result[index] = cleaned(day, keeping: kept)
             }
         }
-        guard remaining.tokens > 0 || remaining.requests > 0 else { return (result, false) }
-        for index in gaps {
+        guard remaining.hasUsage || gaps.count == 1 else { return (result, false) }
+        let fits = daysCoverSummary(report) && remaining.tokens <= missingTokens && remaining.requests <= missingRequests
+        if fits, gaps.count == 1, let index = gaps.first {
             let day = result[index]
             var kept = Counts(day)
-            if gaps.count == 1 {
-                kept.subtract(remaining)
-            } else {
-                kept = Counts(day.models)
-            }
-            result[index] = cleaned(day, keeping: kept)
+            kept.subtract(remaining)
+            var gap = kept
+            gap.subtract(Counts(day.models))
+            let restored = gap.hasUsage ? missingModels(in: report, matching: gap) : []
+            result[index] = cleaned(day, keeping: kept, restoring: restored)
+            return (result, gap.hasUsage && restored.isEmpty)
         }
-        return (result, gaps.count != 1)
+        guard remaining.hasUsage else { return (result, false) }
+        let allMissingAreCopies = fits && remaining.tokens == missingTokens && remaining.requests == missingRequests
+        for index in gaps {
+            let day = result[index]
+            result[index] = cleaned(day, keeping: Counts(day.models))
+        }
+        return (result, !allMissingAreCopies)
     }
 
-    private static func cleaned(_ day: UsageDayPoint, keeping kept: Counts) -> UsageDayPoint {
+    private static func missingModels(in report: UsageReport, matching gap: Counts) -> [UsageModelRow] {
+        guard Counts(report.models).covers(report.summary) else { return [] }
+        let hosted = report.days.flatMap(\.models).filter { !isProxyCopy($0) }
+        let daily = Dictionary(grouping: hosted, by: OcxRoute.init)
+        let range = Dictionary(grouping: report.models, by: OcxRoute.init)
+        for (route, rows) in daily {
+            guard let aggregate = range[route] else { return [] }
+            let expected = Counts(aggregate)
+            let actual = Counts(rows)
+            guard actual.tokens == expected.tokens, actual.requests == expected.requests else { return [] }
+        }
+        let missing = report.models.filter { !isProxyCopy($0) && daily[OcxRoute($0)] == nil }
+        let counts = Counts(missing)
+        guard counts.tokens == gap.tokens, counts.requests == gap.requests,
+              missing.allSatisfy({
+                  OcxRoute($0).isIdentifiable && !$0.isUnclassified && $0.resolvedModel == nil
+                      && $0.supplementedCostUsd == 0 && !$0.hasInvalidCost
+              })
+        else { return [] }
+        return missing
+    }
+
+    private static func cleaned(
+        _ day: UsageDayPoint, keeping kept: Counts, restoring restored: [UsageModelRow] = []
+    ) -> UsageDayPoint {
         UsageDayPoint(
             date: day.date, requests: kept.requests, measuredRequests: kept.measured,
+            reportedRequests: min(day.reportedRequests, kept.measured), hasReportedRequests: day.hasReportedRequests,
             totalTokens: kept.tokens, estimatedCostUsd: day.estimatedCostUsd,
-            models: day.models.filter { !isProxyCopy($0) }
+            ocxNativeCostUsd: day.ocxNativeCostUsd, supplementedCostUsd: day.supplementedCostUsd,
+            actualSpendUsd: day.actualSpendUsd, hasInvalidCost: day.hasInvalidCost,
+            unpricedTokens: min(day.unpricedTokens, kept.tokens),
+            models: day.models.filter { !isProxyCopy($0) } + restored
         )
     }
 
@@ -173,6 +246,29 @@ struct SplashUsage {
             ))
         }
         return rows
+    }
+
+    func accounts(_ proxy: UsageReport?) -> [UsageAccountRow] {
+        guard let proxy, !onlyProxyCopies else { return [] }
+        guard !copies.isEmpty else { return proxy.accounts }
+        guard proxy.accounts.count == 1, let account = proxy.accounts.first, !account.isAmbiguous,
+              account.requests == proxy.summary.requests, account.totalTokens == proxy.summary.totalTokens
+        else { return [] }
+
+        let requests = adjustedCount(account.requests, removing: \.requests, adding: 0)
+        let measured = min(requests, adjustedCount(account.measuredAttempts, removing: \.measuredRequests, adding: 0))
+        let tokens = adjusted(account.totalTokens, removing: \.totalTokens, adding: 0)
+        return [UsageAccountRow(
+            id: account.id, accountLogLabel: account.accountLogLabel, isAmbiguous: false,
+            requests: requests, measuredAttempts: measured,
+            excludedRequests: min(requests, adjustedCount(account.excludedRequests, removing: \.excludedRequests, adding: 0)),
+            inputTokens: account.inputTokens.map { adjusted($0, removing: \.inputTokens, adding: 0) },
+            cacheReadInputTokens: account.cacheReadInputTokens.map { adjusted($0, removing: \.cacheReadInputTokens, adding: 0) },
+            cacheCreationInputTokens: account.cacheCreationInputTokens.map { adjusted($0, removing: \.cacheCreationInputTokens, adding: 0) },
+            totalTokens: tokens, usageCoverageRatio: requests > 0 ? Double(measured) / Double(requests) : 0,
+            estimatedCostUsd: account.estimatedCostUsd, ocxNativeCostUsd: account.ocxNativeCostUsd,
+            hasInvalidCost: account.hasInvalidCost, unpricedTokens: min(tokens, account.unpricedTokens)
+        )]
     }
 
     func apps(_ proxy: UsageReport?) -> [UsageAppRow] {
