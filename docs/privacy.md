@@ -11,7 +11,7 @@ Quota has no server and no analytics. The developer receives none of your data.
 - Quota reads usage and quota information from tools installed on your Mac, such as opencodex, Antigravity, Codex, Claude Code and Grok Build. It opens their files and databases read-only and keeps its own cache on your Mac.
 - Email addresses, API keys and local paths are masked or left out before anything is shown or cached.
 - The built-in updater sends read-only HTTPS requests to GitHub Releases for `yuhanwang14/Quota` to check for new versions. These requests carry no cookies and no usage data. You can turn automatic checks off in settings.
-- When iPhone sync is on, Quota writes one summary record to the CloudKit private database of the Apple Account signed in on the Mac. The summary is listed in [ADR 0022](adr/0022-iphone-companion-cloudkit.md) and contains masked account names, plan names, quota percentages and reset times, and token counts and API-equivalent cost estimates by day and by model. CloudKit encrypts the summary on the Mac with keys from your iCloud Keychain before upload. Turn sync off or delete the record under Settings → Sync to iPhone.
+- When iPhone sync is on, Quota writes one summary record to the CloudKit private database of the Apple Account signed in on the Mac. The summary is listed in [ADR 0022](adr/0022-iphone-companion-cloudkit.md) and contains masked account names, plan names, quota percentages and reset times, and token counts and API-equivalent cost estimates by day and by model. It also includes provider categories and [token totals by model family](adr/0031-model-family-usage.md). The apps use bundled logos. CloudKit encrypts the summary on the Mac with keys from your iCloud Keychain before upload. Turn sync off or delete the record under Settings → Sync to iPhone.
 
 ## Local Qwen usage
 
@@ -25,7 +25,7 @@ On a Mac with a supported Splash installation, Quota checks model configuration 
 
 ## Apple Watch
 
-The iPhone sends its paired watch a summary through WatchConnectivity. It includes quota readings, daily usage, estimated cost, the top five model names and counts, combined totals for other models, update times, the Mac time zone and language. It excludes account labels and historical records. The watch may display its last reading until the next update or removal arrives from the phone.
+The iPhone sends its paired watch a summary through WatchConnectivity. It includes quota readings, daily usage, estimated cost, the top five model names and counts, combined totals for other models, token counts by family, update times, the Mac time zone and language. It excludes account labels and historical records. The watch may display its last reading until the next update or removal arrives from the phone.
 
 ## Apple services
 

@@ -23,7 +23,7 @@ All three targets link the QuotaShared and [QuotaDesign](../docs/design-system.m
 4. The app saves the `CKDatabaseSubscription` `quota-companion-zone-changes` once per iCloud user. It stores a SHA-256 hash of the CloudKit user record ID and saves the subscription again when the hash changes, when `CKAccountChanged` arrives or after the account signs out. Each silent push runs the same fetch and then calls the completion handler.
 5. The app also fetches on launch, whenever the scene becomes active, and on pull to refresh.
 6. Widgets add an entry every 10 minutes plus one at the moment the snapshot turns stale, and ask for a new timeline after 30 minutes. The app reloads them whenever the cache changes.
-7. Usage ranks `allModels` for the selected period and folds rows after the first five. The phone sends the paired watch today's five leaders and a combined count and token total for the rest. The watch has native Quota, Usage and Models pages. See [ADR 0027](../docs/adr/0027-companion-model-ranking.md).
+7. Usage ranks `allModels` for the selected period and folds rows after the first five. The phone sends the paired watch today's five leaders, a combined count and token total for the rest, and the token total for each active model family. The watch has native Quota, Usage and Models pages. See [ADR 0027](../docs/adr/0027-companion-model-ranking.md).
 
 | Situation | Behaviour |
 | --- | --- |
@@ -39,6 +39,8 @@ All three targets link the QuotaShared and [QuotaDesign](../docs/design-system.m
 When the Mac detects Splash, Qwen4 35B participates in the standard usage totals, chart and ranked models. Both companions remain read-only. [ADR 0030](../docs/adr/0030-unified-splash-usage.md) covers compatibility with earlier builds.
 
 ## Usage charts
+
+Tap a family below the chart to see its token share and model rows. On the watch, tap the logos on the Models page to see all active families. Family totals include models beyond the top five. Quota and Live Activities keep the three Claude, GPT and Gemini gauges. See [ADR 0031](../docs/adr/0031-model-family-usage.md).
 
 All time opens a daily heatmap. Tap a square to inspect a date or switch to weekly bars with a four-week average. A 30-day chart overlays a seven-day average. Daily detail covers up to 400 calendar days, while the all-time headline includes the full history. The chart follows the Mac's time zone.
 
@@ -61,7 +63,7 @@ xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Quota
 xcrun simctl launch booted com.yuhanwang.quota.ios --demo-data --tab usage
 ```
 
-Only Debug builds on simulators accept `--demo-data`. Add `--preview-splash` to include Qwen in the same demo dataset. The preview stays in memory and never reaches the cache, CloudKit, widgets, Live Activities or a paired watch. `--tab` accepts `quota`, `usage` or `settings` on iPhone. Watch previews accept `quota`, `usage` or `models`. Launch without the preview flag to check the signed-out state on a simulator with no iCloud account. See [ADR 0028](../docs/adr/0028-iphone-provider-art-and-previews.md).
+Only Debug builds on simulators accept `--demo-data`. Use `--preview-splash` to add local Qwen or `--preview-brands` to show eight model families, including both local and hosted Qwen. Add `--preview-family --tab usage` to open the Qwen breakdown on iPhone. The preview stays in memory and never reaches the cache, CloudKit, widgets, Live Activities or a paired watch. `--tab` accepts `quota`, `usage` or `settings` on iPhone. Watch previews accept `quota`, `usage` or `models`. Launch without the preview flag to check the signed-out state on a simulator with no iCloud account. See [ADR 0028](../docs/adr/0028-iphone-provider-art-and-previews.md).
 
 In Xcode, open `iOS/QuotaPhone.xcodeproj` and run the `QuotaPhone` scheme. The project uses automatic signing with team `H757XFW8A9`. Use the `QuotaWidgets` scheme to debug the widget extension.
 
