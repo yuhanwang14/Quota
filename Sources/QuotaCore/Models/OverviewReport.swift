@@ -781,7 +781,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 } else if nonOverlappingDays.allSatisfy({ $0.requests <= 0 && $0.totalTokens <= 0 }) {
                     effectiveOcx = nil
                 } else {
-                    effectiveOcx = UsageMerger.rebuildOcxReport(from: ocxCandidate, matchingDays: nonOverlappingDays)
+                    effectiveOcx = SplashUsage.rebuildProxyReport(ocxCandidate, matchingDays: nonOverlappingDays)
                 }
             }
         } else {
@@ -908,7 +908,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         )
 
         let days = buildDailySeries(
-            ocxDays: splash.days,
+            ocxDays: effectiveOcx.map { OcxRouteResolution.resolving(splash.days, in: $0) } ?? splash.days,
             codexDays: codexAgg.matchingDays,
             claudeDays: claudeAgg.matchingDays,
             agyDays: agyAgg.matchingDays
@@ -992,7 +992,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         }()
 
         let modelRows = buildModelBreakdownRows(
-            ocxModels: splash.models(effectiveOcx?.models ?? []),
+            ocxModels: splash.models(effectiveOcx.map(OcxRouteResolution.ranking(in:)) ?? []),
             codexModels: codexAgg.models,
             claudeModels: claudeAgg.models,
             agyModels: agyAgg.models,
@@ -1006,7 +1006,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             grandTotalTokens: grandTotalTokens
         )
         let accountRows = buildAccountBreakdownRows(
-            ocxAccounts: splash.onlyProxyCopies ? [] : effectiveOcx?.accounts ?? [],
+            ocxAccounts: splash.accounts(effectiveOcx),
             grandTotalTokens: grandTotalTokens
         )
         let appRows = buildAppBreakdownRows(
@@ -1129,7 +1129,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         if sameRangeAndDateAndTZ && matchingDays.count == ocx.days.count {
             return ocx
         }
-        return UsageMerger.rebuildOcxReport(from: ocx, matchingDays: matchingDays)
+        return SplashUsage.rebuildProxyReport(ocx, matchingDays: matchingDays)
     }
 
     private static func timeZonesMatch(_ reportIdentifier: String?, _ target: TimeZone) -> Bool {

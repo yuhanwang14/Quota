@@ -339,9 +339,16 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         var merged = agyAccounts
         merged.value = statesWithAccounts.isEmpty ? nil : statesWithAccounts.flatMap { $0.value ?? [] }
         merged.lastError = statesWithAccounts.isEmpty ? agyAccounts.lastError : statesWithAccounts.compactMap(\.lastError).first
-        merged.fetchedAt = states.compactMap(\.fetchedAt).max()
+        merged.fetchedAt = states.filter { $0.value?.contains(where: \.showsQuotaCard) == true }
+            .compactMap(\.fetchedAt).min()
         merged.isRefreshing = states.contains { $0.isRefreshing }
         return merged
+    }
+
+    var agyPollingState: SourceFetchState<[QuotaAccount]> {
+        var state = agyAccounts
+        state.fetchedAt = agyQuotaStates.compactMap(\.fetchedAt).max()
+        return state
     }
 
     public func deepProbeCooldownRemaining(now: Date = Date()) -> TimeInterval {
@@ -350,7 +357,15 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     }
 
     public var lastQuotaUpdatedAt: Date? {
-        [ocxAccounts.fetchedAt, mergedAgyAccounts.fetchedAt].compactMap { $0 }.max()
+        quotaUpdatedAt(for: FocusAggregator.visibleQuotaAccounts(allQuotaAccounts))
+    }
+
+    func quotaUpdatedAt(for accounts: [QuotaAccount]) -> Date? {
+        let visible = Set(accounts.map(\.id))
+        return ([ocxAccounts] + agyQuotaStates).compactMap { state -> Date? in
+            guard state.value?.contains(where: { visible.contains($0.id) }) == true else { return nil }
+            return state.fetchedAt
+        }.min()
     }
 }
 
@@ -522,6 +537,7 @@ public actor RefreshCoordinator {
     private var inFlightDetailGenerations: [RefreshSourceKey: UInt64] = [:]
     private var activeUsageRefreshOwners: [RefreshSourceKey: UUID] = [:]
     private var detailGeneration: UInt64 = 0
+    private var detailOcxQuery: UsageQueryKey?
     private var ocxInFlightIsDeepProbe = false
     private var pendingDeepProbeRequested = false
 
@@ -1147,7 +1163,7 @@ public actor RefreshCoordinator {
         }
         if !preferences.disabledSources.contains(.agy),
            inFlightTasks[.agyAccounts] == nil,
-           isDueForBackgroundQuotaPoll(key: .agyAccounts, source: .agy, state: snapshot.mergedAgyAccounts, interval: agyInterval, now: now),
+           isDueForBackgroundQuotaPoll(key: .agyAccounts, source: .agy, state: snapshot.agyPollingState, interval: agyInterval, now: now),
            let task = launchAgyAccountsIfIdle() {
             launched.append(task)
         }
@@ -1169,7 +1185,7 @@ public actor RefreshCoordinator {
         )
         let needAgy = !preferences.disabledSources.contains(.agy) && (
             !snapshot.sourceAvailability.isQuotaActive(.agy)
-                || isDue(key: .agyAccounts, state: snapshot.mergedAgyAccounts, interval: preferences.agyPollIntervalSeconds, now: now)
+                || isDue(key: .agyAccounts, state: snapshot.agyPollingState, interval: preferences.agyPollIntervalSeconds, now: now)
         )
 
         await withTaskGroup(of: Void.self) { group in
@@ -1206,44 +1222,41 @@ public actor RefreshCoordinator {
         surface: UsageSurface = .all,
         expectedDetailGeneration: UInt64? = nil
     ) async {
-        if surface != .all, let expectedDetailGeneration, expectedDetailGeneration != detailGeneration {
+        guard !Task.isCancelled else { return }
+        if let expectedDetailGeneration {
+            guard expectedDetailGeneration == detailGeneration else { return }
+            detailOcxQuery = UsageQueryKey(range: range, surface: surface)
+        }
+        if surface != .all || expectedDetailGeneration != nil {
+            await refreshOcxUsage(
+                range: range,
+                surface: surface,
+                expectedDetailGeneration: expectedDetailGeneration,
+                force: false
+            )
             return
         }
-        if range == .all && surface == .all {
+        if range == .all {
             await refreshHistoryLazily(force: false)
             return
         }
-        let now = nowProvider()
-        let ttl: TimeInterval
-        switch range {
-        case .today: ttl = 60
-        case .sevenDays, .thirtyDays: ttl = 180
-        case .all: ttl = 600
-        }
+        await refreshMergedUsage(range: range, manual: false)
+    }
+
+    private func refreshMergedUsage(range: UsageRange, manual: Bool) async {
         await withTaskGroup(of: Void.self) { group in
-            if !preferences.disabledSources.contains(.ocx) {
-                group.addTask {
-                    let state = await self.snapshot.usageState(for: range, surface: surface)
-                    if await self.isDue(key: .ocxUsage(range, surface), state: state, interval: ttl, now: now) {
-                        await self.refreshOcxUsage(
-                            range: range,
-                            surface: surface,
-                            expectedDetailGeneration: expectedDetailGeneration
-                        )
-                    }
-                    if range == .all && surface == .all {
-                        await self.refreshCodexSources(force: false)
-                    }
-                }
-            } else if range == .all && surface == .all && !preferences.disabledSources.contains(.codex) {
-                group.addTask {
+            group.addTask {
+                await self.refreshOcxUsage(range: range, force: manual)
+                if range == .all {
                     await self.refreshCodexSources(force: false)
+                } else {
+                    await self.refreshCodexRolloutHistory(force: false, usageRange: range)
                 }
             }
             if !preferences.disabledSources.contains(.agy) {
-                group.addTask { await self.refreshAgyTokenHistory(force: false, minIntervalSeconds: 60) }
+                group.addTask { await self.refreshAgyTokenHistory(force: manual, minIntervalSeconds: 60) }
             }
-            if range == .all && surface == .all && !preferences.disabledSources.contains(.claude) {
+            if !preferences.disabledSources.contains(.claude) {
                 group.addTask { await self.refreshClaudeHistory(force: false) }
             }
         }
@@ -1252,6 +1265,7 @@ public actor RefreshCoordinator {
     @discardableResult
     public func openDetailSession() -> UInt64 {
         detailGeneration &+= 1
+        detailOcxQuery = nil
         return detailGeneration
     }
 
@@ -1261,6 +1275,7 @@ public actor RefreshCoordinator {
 
     public func clearDetailSurfaceCaches() {
         detailGeneration &+= 1
+        detailOcxQuery = nil
 
         let surfaceKeys = inFlightTasks.keys.filter { key in
             if case .ocxUsage(_, let surface) = key, surface != .all {
@@ -1393,6 +1408,7 @@ public actor RefreshCoordinator {
         includeHistory: Bool = false
     ) async {
         await probeAllSourceAvailability()
+        let range = visibleUsageRange ?? (activeTab == .usage ? UsageRange.today : nil)
         await withTaskGroup(of: Void.self) { group in
             if !preferences.disabledSources.contains(.ocx) {
                 group.addTask {
@@ -1404,41 +1420,21 @@ public actor RefreshCoordinator {
                     await self.refreshAgyAccounts()
                 }
             }
-            if !preferences.disabledSources.contains(.ocx),
-               activeTab == .quota || activeTab == .usage || visibleUsageRange == .today {
+            if !preferences.disabledSources.contains(.ocx), activeTab != nil, range != .today {
                 group.addTask {
                     await self.refreshOcxUsage(range: .today, surface: visibleUsageSurface)
                 }
             }
-            if let range = visibleUsageRange, range != .today {
-                let codexEnabled = !preferences.disabledSources.contains(.codex)
-                if !preferences.disabledSources.contains(.ocx) {
-                    group.addTask {
-                        await self.refreshOcxUsage(range: range, surface: visibleUsageSurface)
-                        if range == .all && visibleUsageSurface == .all && !includeHistory && codexEnabled {
-                            await self.refreshCodexSources(force: false)
-                        }
-                    }
-                } else if range == .all && visibleUsageSurface == .all && !includeHistory && codexEnabled {
-                    group.addTask {
-                        await self.refreshCodexSources(force: false)
-                    }
-                }
-                if range == .all && visibleUsageSurface == .all && !includeHistory && !preferences.disabledSources.contains(.claude) {
-                    group.addTask {
-                        await self.refreshClaudeHistory(force: false)
-                    }
-                }
-            }
-            if !preferences.disabledSources.contains(.agy),
-               activeTab == .quota || activeTab == .usage || visibleUsageRange != nil {
-                group.addTask {
-                    await self.refreshAgyTokenHistory(force: true)
-                }
-            }
             if includeHistory {
-                group.addTask {
-                    await self.refreshHistoryLazily(force: true)
+                group.addTask { await self.refreshHistoryLazily(force: true) }
+            } else if activeTab == .quota, range == nil, !preferences.disabledSources.contains(.agy) {
+                group.addTask { await self.refreshAgyTokenHistory(force: true) }
+            }
+            if let range {
+                if !includeHistory && visibleUsageSurface == .all {
+                    group.addTask { await self.refreshMergedUsage(range: range, manual: true) }
+                } else if range != .all || visibleUsageSurface != .all {
+                    group.addTask { await self.refreshOcxUsage(range: range, surface: visibleUsageSurface) }
                 }
             }
         }
@@ -1757,7 +1753,8 @@ public actor RefreshCoordinator {
     public func refreshOcxUsage(
         range: UsageRange,
         surface: UsageSurface = .all,
-        expectedDetailGeneration: UInt64? = nil
+        expectedDetailGeneration: UInt64? = nil,
+        force: Bool = true
     ) async {
         guard !preferences.disabledSources.contains(.ocx) else { return }
         let startSourceGen = sourceGeneration(for: .ocx)
@@ -1767,8 +1764,11 @@ public actor RefreshCoordinator {
               sourceGeneration(for: .ocx) == startSourceGen else {
             return
         }
-        if surface != .all, let expectedDetailGeneration, expectedDetailGeneration != detailGeneration {
-            return
+        if let expectedDetailGeneration {
+            guard expectedDetailGeneration == detailGeneration else { return }
+            if !force, let detailOcxQuery, detailOcxQuery != UsageQueryKey(range: range, surface: surface) {
+                return
+            }
         }
         let key = RefreshSourceKey.ocxUsage(range, surface)
         let startDetailGen = expectedDetailGeneration ?? detailGeneration
@@ -1789,8 +1789,15 @@ public actor RefreshCoordinator {
             await existing.value
             return
         }
-        if surface != .all && detailGeneration != startDetailGen {
-            return
+        if !force {
+            let ttl: TimeInterval
+            switch range {
+            case .today: ttl = 60
+            case .sevenDays, .thirtyDays: ttl = 180
+            case .all: ttl = 600
+            }
+            let state = snapshot.usageState(for: range, surface: surface)
+            guard isDue(key: key, state: state, interval: ttl, now: nowProvider()) else { return }
         }
 
         let token = UUID()
@@ -1894,11 +1901,7 @@ public actor RefreshCoordinator {
 
     public func refreshHistoryLazily(force: Bool) async {
         await probeAllSourceAvailability()
-        let now = nowProvider()
-        if !preferences.disabledSources.contains(.ocx),
-           force || isDue(key: .ocxUsage(.all, .all), state: snapshot.ocxUsageAll, interval: 600, now: now) {
-            await refreshOcxUsage(range: .all, surface: .all)
-        }
+        await refreshOcxUsage(range: .all, force: force)
 
         await withTaskGroup(of: Void.self) { group in
             if !preferences.disabledSources.contains(.codex) {
@@ -2003,24 +2006,43 @@ public actor RefreshCoordinator {
         }
     }
 
-    private func refreshCodexRolloutHistory(force: Bool) async {
+    private func refreshCodexRolloutHistory(force: Bool, usageRange: UsageRange? = nil) async {
         guard !preferences.disabledSources.contains(.codex) else { return }
+        let generation = sourceGeneration(for: .codex)
         guard await probeSourceAvailability(for: .codex, forRefresh: true) == .installed else {
             if !preferences.disabledSources.contains(.codex) {
                 broadcast()
             }
             return
         }
-        guard !preferences.disabledSources.contains(.codex) else { return }
+        if usageRange != nil, snapshot.sourceAvailability.isActive(.ocx) {
+            await refreshOcxUsage(range: .all, force: false)
+        }
+        guard !Task.isCancelled, sourceGeneration(for: .codex) == generation else { return }
+        if let usageRange, let cutoff = resolveRolloutCutoffDate() {
+            let timeZone = codexRolloutReader.effectiveTimeZone
+            if let day = UsageMerger.allowedDayStrings(for: usageRange, now: nowProvider(), timeZone: timeZone).min(),
+               let start = TimestampNormalizer.startOfDay(dateString: day, timeZone: timeZone),
+               cutoff <= start {
+                return
+            }
+        }
+        await awaitOrLaunch(key: .codexTokenHistory) { token in
+            await self.refreshCodexRolloutIfNeeded(force: force, token: token)
+        }
+    }
+
+    private func refreshCodexRolloutIfNeeded(force: Bool, token: UUID) async {
+        guard isTaskActive(key: .codexTokenHistory, token: token) else { return }
         let currentStamp = HistoryFileStamp(
             path: codexReader.resolveDatabasePath(),
             modificationDate: codexReader.modificationDate()
         )
-        let cutoff = resolveRolloutCutoffDate()
 
         if !force {
+            let cutoff = resolveRolloutCutoffDate()
             let rolloutStatus = await checkCodexRolloutStatus(cutoffDate: cutoff, currentStamp: currentStamp)
-            guard !preferences.disabledSources.contains(.codex), !Task.isCancelled else { return }
+            guard isTaskActive(key: .codexTokenHistory, token: token) else { return }
             let latestCutoff = resolveRolloutCutoffDate()
             if case .reload = rolloutStatus {
             } else if latestCutoff == cutoff {
@@ -2048,9 +2070,7 @@ public actor RefreshCoordinator {
             }
         }
 
-        await awaitOrLaunch(key: .codexTokenHistory) { token in
-            await self.performCodexRolloutHistoryRefresh(currentStamp: currentStamp, token: token)
-        }
+        await performCodexRolloutHistoryRefresh(currentStamp: currentStamp, token: token)
     }
 
     private func checkCodexRolloutStatus(cutoffDate: Date?, currentStamp: HistoryFileStamp) async -> LocalHistoryCheckResult {
@@ -3826,8 +3846,20 @@ public actor RefreshCoordinator {
                 switch source {
                 case .ocx:
                     group.addTask { await self.refreshOcxAccounts(deepProbe: false) }
-                    group.addTask { await self.refreshOcxUsage(range: .today, surface: .all) }
-                    group.addTask { await self.refreshOcxUsage(range: .all, surface: .all) }
+                    group.addTask { await self.refreshOcxUsage(range: .today, force: false) }
+                    group.addTask { await self.refreshOcxUsage(range: .all, force: false) }
+                    if let query = detailOcxQuery,
+                       query.surface != .all || (query.range != .today && query.range != .all) {
+                        let generation = detailGeneration
+                        group.addTask {
+                            await self.refreshOcxUsage(
+                                range: query.range,
+                                surface: query.surface,
+                                expectedDetailGeneration: generation,
+                                force: false
+                            )
+                        }
+                    }
                 case .agy:
                     group.addTask { await self.refreshAgyAccounts() }
                     group.addTask { await self.refreshAgyHistory(force: true) }

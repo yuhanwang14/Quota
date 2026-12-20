@@ -2,6 +2,8 @@
 
 Quota gathers data from five coding tools and an optional local Splash installation. All data collection is read-only and makes no network requests unless the user explicitly runs a deep refresh via `ocx`. Subprocess arguments and readable files follow an allow-list. Network code in Quota is limited to the built-in updater (`UpdateNetworkClient`), which performs HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no user data, and the iPhone companion publisher (`CompanionCloudSync`), which writes a summary projected from the data below to the user's CloudKit private database. See the read-only red lines in [AGENTS.md](../AGENTS.md), [ADR 0020](adr/0020-in-app-updates.md) and [ADR 0022](adr/0022-iphone-companion-cloudkit.md).
 
+The quota timestamp reflects the oldest successful reading still on display. Hidden sources and empty results do not affect it. A new reading for one account cannot renew a different account's cached quota.
+
 ## ocx proxy
 
 ocx (opencodex) is a local proxy that connects multiple accounts to Codex. Most of the quota and usage data comes from here.
