@@ -46,9 +46,10 @@ All time opens a daily heatmap. Tap a square to inspect a date or switch to week
 
 ## Build in the simulator
 
-The CI build compiles both targets without signing.
+Use Xcode 27 or later for the iPhone app, widgets and paired Watch app. They still run on iOS 26 and watchOS 26. CI uses GitHub’s [Xcode 27 runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) and builds all three targets without signing.
 
 ```sh
+python3 scripts/check-ios-sdk.py
 xcodebuild -project iOS/QuotaPhone.xcodeproj -scheme QuotaPhone \
   -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
@@ -87,11 +88,12 @@ Run **Release iOS** from the default branch in GitHub Actions. Merging a change 
 
 `.github/workflows/release-ios.yml` runs only when started by hand from the Actions tab. It signs manually because the App Store Connect API key has the Developer role, which cannot create certificates or profiles. The project itself stays on automatic signing for local development.
 
-1. It imports the distribution certificate into a temporary keychain and installs all three provisioning profiles. It reads each profile's name from the decoded profile and checks its bundle ID.
+1. It checks for iOS and watchOS SDKs version 27 or later before installing any signing material. It imports the distribution certificate into a temporary keychain and installs all three provisioning profiles. It reads each profile's name from the decoded profile and checks its bundle ID.
 2. It archives the `QuotaPhone` scheme with `CODE_SIGN_STYLE=Manual`. `PROVISIONING_PROFILE_SPECIFIER=$(QUOTA_PROFILE_$(TARGET_NAME))` gives each target its own profile and gives the `QuotaShared` package target none.
 3. It sets the build number to `github.run_number` and reads the marketing version from the repository's `VERSION` file.
 4. It exports an IPA with `iOS/Config/ExportOptions.plist` after it fills in the profile names. The export step puts Apple’s system tools first in `PATH` so Xcode uses the same version of `rsync` for both sides of its local copy. A Homebrew build can reject Apple’s `--extended-attributes` flag and stop the export with `Copy failed`.
-5. It uploads the IPA to App Store Connect with `xcrun altool --upload-app`. The build appears in TestFlight once processing finishes.
+5. It checks the SDK and minimum OS in each signed bundle. The iPhone app and widgets must use the iOS 27 SDK or later. The Watch app must use the watchOS 27 SDK or later. All three must keep the 26.0 deployment target. To check a local export, run `python3 scripts/check-ios-sdk.py --ipa path/to/QuotaPhone.ipa`.
+6. It uploads the verified IPA to App Store Connect with `xcrun altool --upload-app`. The build appears in TestFlight once processing finishes.
 
 | Secret | Contents |
 | --- | --- |

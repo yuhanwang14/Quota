@@ -18,9 +18,12 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check iOS and watchOS SDKs
+        run: python3 scripts/check-ios-sdk.py
 
       - name: Install the distribution certificate and provisioning profiles
         id: signing
@@ -107,13 +110,13 @@ jobs:
             echo "Error: VERSION must be in x.y.z format, got '${MARKETING_VERSION}'" >&2
             exit 1
           fi
-          xcodebuild -version
           xcodebuild archive \
             -project iOS/QuotaPhone.xcodeproj \
             -scheme QuotaPhone \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "${RUNNER_TEMP}/QuotaPhone.xcarchive" \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM=H757XFW8A9 \
             CODE_SIGN_IDENTITY="Apple Distribution" \
@@ -158,6 +161,17 @@ jobs:
             -exportOptionsPlist "$EXPORT_OPTIONS" \
             -exportPath "${RUNNER_TEMP}/export"
 
+      - name: Verify SDKs and minimum OS versions in the exported IPA
+        run: |
+          set -euo pipefail
+          packages=("${RUNNER_TEMP}"/export/*.ipa)
+          if [[ ${#packages[@]} -ne 1 || ! -f "${packages[0]}" ]]; then
+            echo "Expected exactly one exported IPA" >&2
+            exit 1
+          fi
+          python3 scripts/check-ios-sdk.py --ipa "${packages[0]}"
+          echo "IPA_PATH=${packages[0]}" >> "$GITHUB_ENV"
+
       - name: Upload to App Store Connect
         env:
           NOTARY_API_KEY_P8_BASE64: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
@@ -169,11 +183,6 @@ jobs:
           export API_PRIVATE_KEYS_DIR="${RUNNER_TEMP}/quota-asc-keys"
           mkdir -p "$API_PRIVATE_KEYS_DIR"
           printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 --decode > "${API_PRIVATE_KEYS_DIR}/AuthKey_${NOTARY_API_KEY_ID}.p8"
-          IPA_PATH="$(find "${RUNNER_TEMP}/export" -maxdepth 1 -name '*.ipa' -print -quit)"
-          if [[ -z "$IPA_PATH" ]]; then
-            echo "Error: no IPA was exported" >&2
-            exit 1
-          fi
           xcrun altool --upload-app --type ios --file "$IPA_PATH" --apiKey "$NOTARY_API_KEY_ID" --apiIssuer "$NOTARY_API_ISSUER_ID"
 
       - name: Clean up temporary keychain and secret files

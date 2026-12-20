@@ -13,13 +13,14 @@ jobs:
         uses: ./.github/actions/verify
 
   ios:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
+      - name: Check iOS and watchOS SDKs
+        run: python3 scripts/check-ios-sdk.py
       - name: Build the iPhone app, Apple Watch app and widgets for the simulator with zero warnings
         run: |
           set -o pipefail
-          xcodebuild -version
           xcodebuild -project iOS/QuotaPhone.xcodeproj -scheme QuotaPhone -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet build 2>&1 | tee "${RUNNER_TEMP}/ios-build.log"
           if grep -q 'warning:' "${RUNNER_TEMP}/ios-build.log"; then
             echo "Error: the iOS build produced warnings" >&2

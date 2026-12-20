@@ -26,6 +26,8 @@ Releases run automatically in GitHub Actions (`.github/workflows/release.yml`) o
 
 `.github/workflows/release-ios.yml` archives `QuotaPhone` manually via `workflow_dispatch` and uploads the package to TestFlight. The iPhone app, widgets and Apple Watch app read their version from `VERSION` and take their build number from the workflow run number, so updating `VERSION` for a new Mac release keeps the iOS version aligned. See [iOS/README.md](../iOS/README.md) for signing secrets and portal setup.
 
+The iOS simulator and TestFlight jobs use GitHub’s [`xcode-27` image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md). The release job checks the selected SDKs before signing and verifies the exported IPA before upload. Keep the iPhone, widget and Watch deployment targets at 26.0 when updating the build toolchain.
+
 ## iCloud sync signing
 
 iPhone sync needs the CloudKit entitlements in `Assets/QuotaCloudKit.entitlements`. macOS launches a Developer ID app with these entitlements only when a matching provisioning profile is embedded, so they are applied only when a profile is supplied. See [ADR 0022](adr/0022-iphone-companion-cloudkit.md).
