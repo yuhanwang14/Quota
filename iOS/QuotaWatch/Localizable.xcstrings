@@ -239,6 +239,23 @@
         }
       }
     },
+    "watch.models.by_family" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By family"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按模型系列"
+          }
+        }
+      }
+    },
     "watch.models.details" : {
       "extractionState" : "manual",
       "localizations" : {

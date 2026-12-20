@@ -7,14 +7,6 @@ public enum CompanionProviderGroup: String, Codable, Sendable, CaseIterable {
     case other
 }
 
-public enum CompanionModelFamily: String, Codable, Sendable, CaseIterable {
-    case claude
-    case gpt
-    case gemini
-    case qwen
-    case other
-}
-
 public enum CompanionAlertLevel: Int, Codable, Sendable, Comparable {
     case none = 0
     case amber = 1
@@ -276,6 +268,7 @@ public struct CompanionWindow: Codable, Sendable, Equatable {
 public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
+    public let providerBrand: CompanionModelFamily?
     public let isUnclassifiedName: Bool?
     public let poolLabel: String?
     public let isUnclassifiedPoolLabel: Bool?
@@ -291,6 +284,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     public init(
         id: String,
         name: String,
+        providerBrand: CompanionModelFamily? = nil,
         isUnclassifiedName: Bool? = nil,
         poolLabel: String?,
         isUnclassifiedPoolLabel: Bool? = nil,
@@ -305,6 +299,7 @@ public struct CompanionAccount: Codable, Sendable, Equatable, Identifiable {
     ) {
         self.id = id
         self.name = name
+        self.providerBrand = providerBrand.flatMap { CompanionModelFamily.additionalFamilies.contains($0) ? $0 : nil }
         self.isUnclassifiedName = isUnclassifiedName
         self.poolLabel = poolLabel
         self.isUnclassifiedPoolLabel = isUnclassifiedPoolLabel
@@ -427,6 +422,10 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
     public let gptTokens: Int64
     public let geminiTokens: Int64
     public let qwenTokens: Int64?
+    public let glmTokens: Int64?
+    public let kimiTokens: Int64?
+    public let minimaxTokens: Int64?
+    public let grokTokens: Int64?
     public let otherTokens: Int64
 
     public init(
@@ -437,6 +436,10 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
         gptTokens: Int64,
         geminiTokens: Int64,
         qwenTokens: Int64? = nil,
+        glmTokens: Int64? = nil,
+        kimiTokens: Int64? = nil,
+        minimaxTokens: Int64? = nil,
+        grokTokens: Int64? = nil,
         otherTokens: Int64
     ) {
         self.date = date
@@ -446,7 +449,20 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
         self.gptTokens = gptTokens
         self.geminiTokens = geminiTokens
         self.qwenTokens = qwenTokens
+        self.glmTokens = glmTokens
+        self.kimiTokens = kimiTokens
+        self.minimaxTokens = minimaxTokens
+        self.grokTokens = grokTokens
         self.otherTokens = otherTokens
+    }
+
+    var measuredFamilies: [CompanionModelFamily: Int64] {
+        [
+            .claude: max(0, claudeTokens), .gpt: max(0, gptTokens),
+            .gemini: max(0, geminiTokens), .qwen: max(0, qwenTokens ?? 0),
+            .glm: max(0, glmTokens ?? 0), .kimi: max(0, kimiTokens ?? 0),
+            .minimax: max(0, minimaxTokens ?? 0), .grok: max(0, grokTokens ?? 0)
+        ]
     }
 }
 
@@ -455,13 +471,14 @@ public struct CompanionModelRow: Codable, Sendable, Equatable {
     public let isUnclassified: Bool?
     private let legacyFamily: CompanionModelFamily
     private let usageFamily: CompanionModelFamily?
-    public var family: CompanionModelFamily { usageFamily ?? legacyFamily }
+    private let usageBrand: CompanionModelFamily?
+    public var family: CompanionModelFamily { usageBrand ?? usageFamily ?? legacyFamily }
     public let requests: Int
     public let totalTokens: Int64
     public let estimatedCostUsd: Double?
 
     private enum CodingKeys: String, CodingKey {
-        case displayName, isUnclassified, usageFamily, requests, totalTokens, estimatedCostUsd
+        case displayName, isUnclassified, usageFamily, usageBrand, requests, totalTokens, estimatedCostUsd
         case legacyFamily = "family"
     }
 
@@ -475,7 +492,8 @@ public struct CompanionModelRow: Codable, Sendable, Equatable {
     ) {
         self.displayName = displayName
         self.isUnclassified = isUnclassified
-        self.legacyFamily = family == .qwen ? .other : family
+        self.legacyFamily = family.legacyFamily
+        self.usageBrand = family.usageBrand
         self.usageFamily = family == .qwen ? family : nil
         self.requests = requests
         self.totalTokens = totalTokens
@@ -509,6 +527,7 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
     public let daily: [CompanionDailyPoint]
     public let models: [CompanionModelRow]
     let additionalModels: [CompanionModelRow]?
+    let fullFamilyUsage: [FamilyUsage]?
 
     public var allModels: [CompanionModelRow] {
         guard let additionalModels else { return models }
@@ -526,7 +545,8 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
         estimatedCostUsd: Double?,
         unpricedTokens: Int64,
         daily: [CompanionDailyPoint],
-        models: [CompanionModelRow]
+        models: [CompanionModelRow],
+        fullFamilyUsage: [FamilyUsage]? = nil
     ) {
         self.range = range
         self.requests = requests
@@ -538,6 +558,7 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
         self.estimatedCostUsd = estimatedCostUsd
         self.unpricedTokens = unpricedTokens
         self.daily = daily
+        self.fullFamilyUsage = fullFamilyUsage
         let legacyLimit = CompanionSnapshotCodec.legacyModelRows
         self.models = Array(models.prefix(legacyLimit))
         additionalModels = models.count > legacyLimit ? Array(models.dropFirst(legacyLimit)) : nil

@@ -80,7 +80,7 @@ private struct UsageSummaryCard: View {
             .lineLimit(1)
             .minimumScaleFactor(0.65)
             .accessibilityElement(children: .combine)
-            FamilyUsageCard(range: range, activity: activity)
+            FamilyUsageCard(summary: summary, range: range, activity: activity)
             Divider()
             let layout = size >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 6))
             layout {
@@ -109,26 +109,15 @@ private struct UsageSummaryCard: View {
     }
 }
 
-private struct FamilyTotal: Identifiable {
-    let family: CompanionModelFamily
-    let tokens: Int64
-
-    var id: CompanionModelFamily { family }
-}
-
 private struct FamilyUsageCard: View {
+    let summary: CompanionUsageSummary
+    @State private var selected: FamilyUsage?
     let range: CompanionUsageRange
     let activity: CompanionActivity
     @State private var showsCalendar = true
 
     var body: some View {
-        let totals = CompanionModelFamily.allCases
-            .map { family in
-                FamilyTotal(family: family, tokens: activity.days.reduce(Int64(0)) {
-                    SaturatingMath.add($0, $1.families[family, default: 0])
-                })
-            }
-            .filter { $0.tokens > 0 }
+        let totals = summary.familyUsage
         if !totals.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
                 if range == .all {
@@ -150,7 +139,18 @@ private struct FamilyUsageCard: View {
                 } else {
                     DailyUsageChart(buckets: range == .all ? activity.weeks : activity.days, weekly: range == .all)
                 }
-                FamilyLegend(totals: totals)
+                FamilyUsageGrid(totals: totals) { selected = $0 }
+                    .sheet(item: $selected) { item in
+                        FamilyUsageDetail(family: item.family, summary: summary)
+                            .presentationDetents([.medium, .large])
+                    }
+                    #if DEBUG && targetEnvironment(simulator)
+                    .onAppear {
+                        if ProcessInfo.processInfo.arguments.contains("--preview-family") {
+                            selected = totals.first { $0.family == .qwen }
+                        }
+                    }
+                    #endif
             }
         }
     }
@@ -329,7 +329,7 @@ private struct DailyUsageChart: View {
 }
 
 private struct FamilyShareBar: View {
-    let totals: [FamilyTotal]
+    let totals: [FamilyUsage]
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -346,39 +346,63 @@ private struct FamilyShareBar: View {
     }
 }
 
-private struct FamilyLegend: View {
-    let totals: [FamilyTotal]
+private struct FamilyUsageDetail: View {
+    let family: CompanionModelFamily
+    let summary: CompanionUsageSummary
     @Environment(\.locale) private var locale
-    @ScaledMetric(relativeTo: .subheadline) private var minimumWidth: CGFloat = 84
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                items
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: minimumWidth), spacing: 8)], alignment: .leading, spacing: 10) {
-                items
-            }
-        }
-    }
-
-    private var items: some View {
-        ForEach(totals) { total in
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(total.family.color)
-                    .frame(width: 8, height: 8)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(total.family.displayName(locale: locale))
-                        .foregroundStyle(.secondary)
-                    Text(MetricFormatters.formatTokens(total.tokens))
-                        .font(QuotaStyle.number(.subheadline))
+        let tokens = summary.familyUsage.first { $0.family == family }?.tokens ?? 0
+        let fraction = min(1, Double(tokens) / Double(max(1, summary.totalTokens)))
+        let rows = summary.allModels.filter { $0.family == family }
+            .sorted { ($0.totalTokens, $0.requests) > ($1.totalTokens, $1.requests) }
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 12) {
+                        let layout = size.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading))
+                            : AnyLayout(HStackLayout(spacing: 10))
+                        layout {
+                            ModelBrandMark(family, size: 30)
+                            Text(MetricFormatters.formatTokens(tokens))
+                                .font(QuotaStyle.number(.title2))
+                            if !size.isAccessibilitySize { Spacer(minLength: 4) }
+                            Text(MetricFormatters.formatPercent(fraction))
+                                .font(QuotaStyle.number(.headline))
+                                .foregroundStyle(.secondary)
+                        }
+                        QuotaBar(fraction: fraction, tint: family.color, height: 7)
+                    }
+                    .padding(.vertical, 6)
+                    .accessibilityElement(children: .combine)
+                } header: {
+                    Text(summary.range.title)
+                }
+                if !rows.isEmpty {
+                    Section("phone.usage.models.title") {
+                        ForEach(rows.indices, id: \.self) { index in
+                            let model = rows[index]
+                            ModelUsageMetrics(
+                                title: Text(verbatim: model.localizedDisplayName(locale: locale)),
+                                requests: model.requests,
+                                tokens: model.totalTokens,
+                                estimatedCostUsd: model.estimatedCostUsd
+                            )
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
                 }
             }
-            .font(.caption)
-            .fixedSize()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            .navigationTitle(family.providerTitle(locale: locale))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(role: .close) { dismiss() }
+                }
+            }
         }
     }
 }
@@ -420,12 +444,16 @@ private struct ModelUsageSection: View {
                 Divider()
             }
             VStack(spacing: 10) {
-                ModelUsageMetrics(
-                    title: Text(verbatim: model.localizedDisplayName(locale: locale)),
-                    requests: model.requests,
-                    tokens: model.totalTokens,
-                    estimatedCostUsd: model.estimatedCostUsd
-                )
+                HStack(alignment: .top, spacing: 9) {
+                    ModelBrandMark(model.family, size: 19)
+                        .padding(.top, 1)
+                    ModelUsageMetrics(
+                        title: Text(verbatim: model.localizedDisplayName(locale: locale)),
+                        requests: model.requests,
+                        tokens: model.totalTokens,
+                        estimatedCostUsd: model.estimatedCostUsd
+                    )
+                }
                 if let maximum, maximum > 0 {
                     QuotaBar(fraction: Double(model.totalTokens) / Double(maximum), tint: model.family.color, height: 4)
                         .accessibilityHidden(true)

@@ -213,7 +213,7 @@ struct SourceInlineBanner: View {
 
 enum ModelFamilyStyle {
     static func color(for family: ModelFamily) -> Color {
-        CompanionModelFamily(family).color
+        family.color
     }
 }
 

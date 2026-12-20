@@ -362,7 +362,7 @@ public struct MergedProviderUsage: Identifiable, Equatable, Codable, Sendable {
 
 public enum UsageMerger {
     public static func mergeModels(_ rows: [UsageModelRow]) -> [MergedModelUsage] {
-        let grouped = Dictionary(grouping: rows) { ModelCanonicalizer.canonicalID($0.model, provider: $0.provider) }
+        let grouped = Dictionary(grouping: rows, by: ModelCanonicalizer.usageID(for:))
         let merged = grouped.map { canonicalID, group in
             let sources = group
                 .map {
@@ -529,7 +529,7 @@ public enum UsageMerger {
 
     public static func tokensByFamily(_ rows: [UsageModelRow]) -> [ModelFamily: Int64] {
         rows.reduce(into: [:]) { totals, row in
-            let family = ModelCanonicalizer.family(ofCanonicalID: ModelCanonicalizer.canonicalID(row.model, provider: row.provider))
+            let family = ModelCanonicalizer.family(ofCanonicalID: ModelCanonicalizer.usageID(for: row))
             totals[family] = SaturatingMath.add(totals[family, default: 0], max(0, row.totalTokens))
         }
     }
@@ -1582,7 +1582,7 @@ public enum UsageMerger {
         for row in day.models {
             let req = Double(max(0, row.requests))
             guard req > 0 else { continue }
-            let family = ModelCanonicalizer.family(ofCanonicalID: ModelCanonicalizer.canonicalID(row.model, provider: row.provider))
+            let family = ModelCanonicalizer.family(ofCanonicalID: ModelCanonicalizer.usageID(for: row))
             familySums[family, default: 0] += req
             modelTotal += req
         }

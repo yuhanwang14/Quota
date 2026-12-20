@@ -653,6 +653,13 @@ public struct OverviewReport: Equatable, Codable, Sendable {
     public let participatingSources: [DataSourceKind]
     public let codexCutoffDate: Date?
 
+    public var familyUsage: [FamilyUsage] {
+        FamilyUsage.totals(
+            models: models.map { ($0.family ?? .other, $0.totalTokens) },
+            totalTokens: summary.totalTokens, daily: days.map(\.tokensByFamily)
+        )
+    }
+
     public var hasUsage: Bool { !participatingSources.isEmpty || summary.requests > 0 || summary.totalTokens > 0 }
 
     public init(
@@ -1829,7 +1836,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 displayName: safeDisplay,
                 subtitle: rawDetail != safeDisplay ? rawDetail : nil,
                 rawProviderKeys: prov.rawProviders,
-                family: nil,
+                family: prov.key == "splash-local" ? .qwen : ProviderID(rawValue: prov.key).quotaBrand,
                 logoKey: logoKey(forProviderKey: prov.key),
                 isAmbiguous: false,
                 isUnclassified: prov.key == "unknown" || prov.key.isEmpty,

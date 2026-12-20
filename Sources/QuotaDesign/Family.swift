@@ -2,45 +2,50 @@ import QuotaShared
 import SwiftUI
 
 public extension CompanionModelFamily {
-    static let ringFamilies: [CompanionModelFamily] = [.claude, .gpt, .gemini]
-
-    var localizedName: LocalizedStringResource {
-        switch self {
-        case .claude: LocalizedStringResource(stringLiteral: "Claude")
-        case .gpt: LocalizedStringResource(stringLiteral: "GPT")
-        case .gemini: LocalizedStringResource(stringLiteral: "Gemini")
-        case .qwen: LocalizedStringResource(stringLiteral: "Qwen")
-        case .other:
-            LocalizedStringResource(
-                "design.family.other",
-                defaultValue: "Other",
-                bundle: .atURL(Bundle.module.bundleURL)
-            )
-        }
-    }
-
-    func displayName(locale: Locale) -> String {
-        switch self {
-        case .claude: "Claude"
-        case .gpt: "GPT"
-        case .gemini: "Gemini"
-        case .qwen: "Qwen"
-        case .other: AppLocalization.string("design.family.other", bundle: .module, locale: locale)
-        }
-    }
-
-    var displayName: String {
-        displayName(locale: .current)
-    }
-
     var color: Color {
         switch self {
         case .claude: .orange
         case .gpt: .blue
         case .gemini: .purple
-        case .qwen: .mint
+        case .qwen, .glm, .kimi, .minimax, .grok: Color("usage-\(rawValue)", bundle: .module)
         case .other: .secondary
         }
+    }
+}
+
+public struct ModelBrandMark: View {
+    private let family: CompanionModelFamily
+    private let size: CGFloat
+    #if os(watchOS)
+    private let colorScheme = ColorScheme.dark
+    #else
+    @Environment(\.colorScheme) private var colorScheme
+    #endif
+
+    public init(_ family: CompanionModelFamily, size: CGFloat = 16) {
+        self.family = family
+        self.size = size
+    }
+
+    public var body: some View {
+        Group {
+            if family == .other {
+                Image(systemName: "square.stack.3d.up")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.secondary)
+                    .padding(size * 0.08)
+            } else {
+                let brighten = colorScheme == .dark && (family == .qwen || family == .glm)
+                Image(decorative: "model-\(family.rawValue)", bundle: .module)
+                    .renderingMode(brighten ? .template : .original)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(family.color)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 

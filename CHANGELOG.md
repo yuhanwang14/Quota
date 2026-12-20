@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-20
+
+### Added
+
+- **Usage by model family.** Qwen, Zhipu GLM, Kimi, MiniMax and Grok now have offline logos, colours and token totals alongside Claude, GPT and Gemini. Select a family to filter models on Mac or open its breakdown on iPhone. Tap the icons on the Apple Watch Models page for today's totals across all families.
+- **Provider sections.** Supported accounts appear under their own headings on Mac and iPhone. The three main quota rings still show Claude, GPT and Gemini.
+
+### Changed
+
+- Local and hosted Qwen share one usage category and retain separate cost estimates. The local model remains free. Family totals include models below the ranking cutoff, even on Apple Watch.
+
 ## [1.5.1] - 2026-12-20
 
 ### Changed
@@ -213,6 +224,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.6.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.6.0
 [1.5.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.5.1
 [1.5.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.5.0
 [1.4.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.4.0

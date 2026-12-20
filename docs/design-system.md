@@ -23,7 +23,21 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 - In iPhone Usage, show five ranked models per range. Keep the combined metrics visible on the disclosure row, and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range changes.
 - Apple Watch uses native vertical pages for Quota, Usage and Models. Each page shows its own freshness. The model preview and token headline are full-width links to details. A quota row opens only if it has both windows. Return to the parent page if a refresh removes the detail. See [ADR 0027](adr/0027-companion-model-ranking.md).
 
-- Show Qwen in mint in the standard Usage chart and model ranking when it has measured tokens. Omit absent families. Keep quota views focused on account windows. Splash needs no service card, extra watch page or control. On iPhone, let the legend wrap as text grows.
+- Place family totals next to the chart. Select a family to filter the Mac panel ranking or open its model list on iPhone. Use the row of marks on Apple Watch to open the full family breakdown. Omit families without measured usage. Keep the three quota instruments fixed. Splash has no service card or switch.
+
+## Model families
+
+Each logo has a name and a numeric value in the breakdown. VoiceOver reads the label once. Use the shared [offline artwork](../THIRD_PARTY_NOTICES.md#provider-and-model-marks). The following chart colours adapt the product identities to small marks on light and dark surfaces. Apple Watch uses the dark palette.
+
+| Family | Light | Dark | Reference |
+| --- | --- | --- | --- |
+| Qwen | `#082DFF` | `#7185FF` | [Qwen](https://qwen.ai/) |
+| Zhipu GLM | `#5269D9` | `#A2AAFF` | [Z.ai](https://z.ai/) |
+| Kimi | `#0088CF` | `#42C7FF` | [Kimi Brand Book](https://www.kimi.com/en/resources/kimi-brand) |
+| MiniMax | `#E2167E` | `#FF629F` | [MiniMax](https://www.minimax.io/) |
+| Grok | `#202124` | `#ECEDEF` | [Grok](https://x.ai/grok) |
+
+Use the same family for local and hosted Qwen. Keep per-model prices in the details. Group provider accounts separately from usage as described in [ADR 0031](adr/0031-model-family-usage.md).
 
 ## Verification
 
@@ -33,7 +47,7 @@ Check a small and a large iPhone in light and dark appearance, then check an acc
 
 The compact usage widget stacks four bands. A plain period title, the token figure, a seven-day stacked chart and a two-column row for requests and cache hit rate. Earlier days render at reduced opacity. A 3 pt dot marks today's bar. Bars align to the current day in the Mac time zone, so after midnight the last bar stays an empty track and every figure for the period shows a dash until the next sync. Missing days and zero-usage days both render as empty tracks. A clock and the reading age appear only when data is stale, and the figure and chart dim at the same time. In accented and vibrant rendering, bars show daily totals in a single tone.
 
-Medium layouts place the seven-day chart beside the daily figure, or pair account windows with the gauges. The large dashboard uses two separate tap targets for quota and usage. Each stacked bar follows the same Claude, GPT, Gemini and other color order as the main report. Use the Mac calendar for daily labels. A missing reading stays a dash.
+Medium layouts place the seven-day chart beside the daily figure, or pair account windows with the gauges. The large dashboard uses two separate tap targets for quota and usage. Use the same family order in every stacked bar, with Other last. Use the Mac calendar for daily labels. A missing reading stays a dash.
 
 The Dynamic Island keeps family order stable around the camera cutout. The expanded and Lock Screen views use the same three compact instruments. The stop control ends the session. Stale content switches from a daily figure to a clock and timestamp. [ADR 0025](adr/0025-widget-and-live-activity.md) covers the data boundary and refresh policy.
 

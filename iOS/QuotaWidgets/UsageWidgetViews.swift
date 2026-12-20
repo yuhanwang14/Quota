@@ -436,11 +436,21 @@ private struct WeekBars: View {
             }
             .opacity(isStale ? 0.6 : 1)
             if expanded {
-                HStack {
-                    ForEach(CompanionModelFamily.ringFamilies + [.other], id: \.self) { family in
-                        Circle().fill(family.color).frame(width: 6, height: 6)
-                        Text(family.displayName(locale: locale)).font(.caption).foregroundStyle(.secondary)
-                        if family != .other { Spacer(minLength: 1) }
+                let present = CompanionModelFamily.allCases.filter { family in
+                    days.contains { $0.families[family, default: 0] > 0 }
+                }
+                HStack(spacing: 3) {
+                    ForEach(present, id: \.self) { family in
+                        HStack(spacing: 3) {
+                            ModelBrandMark(family, size: 13)
+                            if present.count <= 4 {
+                                Text(family.displayName(locale: locale)).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Capsule().fill(family.color).frame(width: 3, height: 10)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(family.displayName(locale: locale))
+                        if family != present.last { Spacer(minLength: 0) }
                     }
                 }
                 .lineLimit(1).minimumScaleFactor(0.75)
@@ -451,7 +461,7 @@ private struct WeekBars: View {
 }
 
 private struct StackedDayBar: View {
-    private static let stackOrder: [CompanionModelFamily] = [.other, .gemini, .gpt, .claude]
+    private static let stackOrder = Array(CompanionModelFamily.allCases.reversed())
 
     @Environment(\.widgetRenderingMode) private var renderingMode
     let day: CompanionActivity.Bucket

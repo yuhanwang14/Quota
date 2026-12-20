@@ -206,6 +206,7 @@ public enum CompanionSnapshotProjector {
         return CompanionAccount(
             id: opaqueAccountID(account.id),
             name: resolvedName,
+            providerBrand: account.provider.quotaBrand,
             isUnclassifiedName: isUnclassifiedName,
             poolLabel: resolvedPoolLabel,
             isUnclassifiedPoolLabel: isUnclassifiedPoolLabel,
@@ -350,6 +351,8 @@ public enum CompanionSnapshotProjector {
     private static func usageSummary(from report: OverviewReport, range: UsageRange) -> CompanionUsageSummary? {
         guard report.hasUsage else { return nil }
         let summary = report.summary
+        let models = modelRows(report.models)
+        let trimmed = models.count < report.models.count || report.days.count > CompanionSnapshotCodec.maximumDailyPoints
         return CompanionUsageSummary(
             range: CompanionUsageRange(range),
             requests: max(0, summary.requests),
@@ -361,7 +364,8 @@ public enum CompanionSnapshotProjector {
             estimatedCostUsd: finite(summary.estimatedCostUsd),
             unpricedTokens: max(0, summary.unpricedTokens),
             daily: dailyPoints(report.days),
-            models: modelRows(report.models)
+            models: models,
+            fullFamilyUsage: trimmed ? report.familyUsage : nil
         )
     }
 
@@ -376,6 +380,10 @@ public enum CompanionSnapshotProjector {
                 gptTokens: max(0, day.tokensByFamily[.gpt] ?? 0),
                 geminiTokens: max(0, day.tokensByFamily[.gemini] ?? 0),
                 qwenTokens: day.tokensByFamily[.qwen],
+                glmTokens: day.tokensByFamily[.glm],
+                kimiTokens: day.tokensByFamily[.kimi],
+                minimaxTokens: day.tokensByFamily[.minimax],
+                grokTokens: day.tokensByFamily[.grok],
                 otherTokens: max(0, day.tokensByFamily[.other] ?? 0)
             )
         }
@@ -389,7 +397,7 @@ public enum CompanionSnapshotProjector {
             return CompanionModelRow(
                 displayName: name,
                 isUnclassified: row.isUnclassified,
-                family: CompanionModelFamily(row.family ?? .other),
+                family: row.family ?? .other,
                 requests: max(0, row.requests),
                 totalTokens: max(0, row.totalTokens),
                 estimatedCostUsd: finite(row.estimatedCostUsd)
@@ -475,18 +483,6 @@ extension CompanionPlanLevel {
         case .entry: self = .entry
         case .middle: self = .middle
         case .top: self = .top
-        }
-    }
-}
-
-extension CompanionModelFamily {
-    public init(_ family: ModelFamily) {
-        switch family {
-        case .claude: self = .claude
-        case .gpt: self = .gpt
-        case .gemini: self = .gemini
-        case .qwen: self = .qwen
-        case .other: self = .other
         }
     }
 }

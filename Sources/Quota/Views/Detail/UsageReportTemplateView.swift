@@ -890,13 +890,24 @@ private struct OverviewDailyActivityCard: View {
     }
 
     private func trendLegend(for trend: PanelUsageVisualData, avgLabel: LocalizedStringResource?) -> some View {
+        let families = trend.displayedFamilies
+        let split = (families.count + (avgLabel == nil ? 1 : 2)) / 2
+        return ViewThatFits(in: .horizontal) {
+            legendRow(families, average: avgLabel)
+            VStack(alignment: .trailing, spacing: 6) {
+                legendRow(Array(families.prefix(split)), average: nil)
+                legendRow(Array(families.dropFirst(split)), average: avgLabel)
+            }
+        }
+    }
+
+    private func legendRow(_ families: [ModelFamily], average avgLabel: LocalizedStringResource?) -> some View {
         HStack(spacing: 8) {
-            ForEach(trend.displayedFamilies, id: \.self) { family in
+            ForEach(families, id: \.self) { family in
                 HStack(spacing: 4) {
-                    Circle()
-                        .fill(ModelFamilyStyle.color(for: family))
-                        .frame(width: 6, height: 6)
-                    Text(family.localizedDisplayName)
+                    ModelBrandMark(family, size: 13)
+                    Capsule().fill(family.color).frame(width: 3, height: 10)
+                    Text(verbatim: family.displayName(locale: locale))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize()
@@ -1686,9 +1697,7 @@ private struct OverviewBreakdownSection: View {
                 if showLogos, let logo = SourceLogo.from(logoKey: row.logoKey) {
                     SourceLogoView(logo: logo, size: 15)
                 } else if let family = row.family {
-                    Circle()
-                        .fill(ModelFamilyStyle.color(for: family))
-                        .frame(width: 6, height: 6)
+                    ModelBrandMark(family, size: 15)
                 }
 
                 Text(row.displayName)

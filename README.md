@@ -41,6 +41,7 @@ Quota collects data from every account behind the opencodex (ocx) proxy, Antigra
 - **Languages.** English and Simplified Chinese. Switch in Settings on Mac, or use the system per-app language setting on iPhone.
 - **Automatic updates.** Official notarized releases check GitHub Releases automatically, verify SHA-256 checksums and Developer ID signatures, and install updates in the background once the panel and detail window are closed.
 - **iPhone companion.** The Mac publishes an encrypted summary to your own iCloud so the Quota iPhone app and its widgets can show the same rings, accounts and usage. See [iPhone](#iphone).
+- **Usage by family.** Claude, GPT, Gemini, Qwen, Zhipu GLM, Kimi, MiniMax and Grok each have a logo and chart colour. Select a family to filter the Mac ranking or see its models on iPhone. Only families with usage appear. The three main quota rings stay on Claude, GPT and Gemini.
 - **Local Qwen.** On a Mac with the supported [Splash installation](docs/data-sources.md#splash), Qwen4 35B joins the same usage totals, charts and model rankings. Direct requests from Pi Agent count too.
 
 ## Install
@@ -61,7 +62,7 @@ For a Live Activity, open **Settings → Live Activities → Start** on iPhone a
 
 ## iPhone
 
-Open **Settings** to check the last Mac update or tap **Sync Now**. **Devices → Connection Guide** walks you through setup on Mac, iPhone and Apple Watch. After syncing, tap the Codex, Claude or Antigravity icon and name in **Quota** to expand or collapse its accounts.
+Open **Settings** to check the last Mac update or tap **Sync Now**. **Devices → Connection Guide** walks you through setup on Mac, iPhone and Apple Watch. After syncing, tap a provider heading in **Quota** to expand or collapse its accounts.
 
 The Quota iPhone app and its widgets read a summary that the Mac publishes. It covers the menu bar's Claude, GPT and Gemini rings and alert level, each account's windows with reset times, plan badges and stars, and usage for today, 7 days, 30 days and all time with daily totals by model family and the top models.
 
@@ -81,7 +82,7 @@ Install Quota on a paired Apple Watch running watchOS 26 or later, then open Quo
 
 - **Quota** shows remaining Claude, GPT and Gemini quotas. Tap a row with a chevron to compare its five-hour and weekly windows.
 - **Usage** shows today's tokens, requests, cache hit rate and estimated cost. Tap the token total for input and output counts.
-- **Models** previews today's three busiest models. Tap the list for the top five, their request counts and the remaining token total.
+- **Models** previews today's three busiest models. Tap the list for the top five, their request counts and the remaining token total. Tap the row of logos for a breakdown by family across all models.
 
 The phone sends a compact summary without account names or history. Watch updates can arrive later than phone updates. See [watch sync](docs/adr/0024-apple-watch-summary.md).
 

@@ -88,6 +88,29 @@ struct CompanionProjectionTests {
         )
     }
 
+    @Test("Brand sections keep the three quota rings unchanged and share one compatible provider group")
+    func brandSections() throws {
+        let base = quotaSnapshot()
+        let rows = ["zai", "qwen", "minimax", "kimi", "xai", "unknown"].enumerated().map { index, id in
+            ocxAccount(id: "account-\(index)", provider: ProviderID(rawValue: id), displayName: "d***\(index)", plan: nil, remaining: 0.95)
+        }
+        let snapshot = CoordinatorSnapshot(
+            ocxAccounts: SourceFetchState(value: (base.ocxAccounts.value ?? []) + rows, fetchedAt: now),
+            agyAccounts: base.agyAccounts, agyExtraAccounts: base.agyExtraAccounts
+        )
+        let preferences = UserPreferences()
+        let original = CompanionSnapshotProjector.project(snapshot: base, preferences: preferences, now: now, timeZone: utc)
+        let current = CompanionSnapshotProjector.project(snapshot: snapshot, preferences: preferences, now: now, timeZone: utc)
+        let phone = try CompanionSnapshotCodec.decode(CompanionSnapshotCodec.encode(current))
+        #expect(phone.rings == original.rings)
+        #expect(phone.rings.map(\.family) == CompanionModelFamily.ringFamilies)
+        #expect(phone.groups.filter { $0.group == .other }.count == 1)
+        let accounts = try #require(phone.groups.first { $0.group == .other }?.accounts)
+        let sections = CompanionModelFamily.sections(for: accounts, brand: \.providerBrand)
+        #expect(sections.map(\.family) == [.qwen, .glm, .kimi, .minimax, .grok, .other])
+        #expect(sections.allSatisfy { $0.accounts.count == 1 })
+    }
+
     private func dayString(daysAgo: Int) -> String {
         TimestampNormalizer.dayString(from: now.addingTimeInterval(-Double(daysAgo) * 86_400), timeZone: utc)
     }

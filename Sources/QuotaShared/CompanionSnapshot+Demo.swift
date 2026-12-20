@@ -3,12 +3,12 @@ import Foundation
 public extension CompanionSnapshot {
     #if DEBUG && targetEnvironment(simulator)
     static func simulatedDashboard() -> CompanionSnapshot {
-        guard ProcessInfo.processInfo.arguments.contains("--preview-splash") else { return .demo() }
-        return .demo(includesQwen: true)
+        let arguments = ProcessInfo.processInfo.arguments
+        return .demo(includesQwen: arguments.contains("--preview-splash"), includesBrands: arguments.contains("--preview-brands"))
     }
     #endif
 
-    static func demo(now: Date = Date(), includesQwen: Bool = false) -> CompanionSnapshot {
+    static func demo(now: Date = Date(), includesQwen: Bool = false, includesBrands: Bool = false) -> CompanionSnapshot {
         let hour: TimeInterval = 3_600
         let day: TimeInterval = 86_400
         let calendar = Calendar(identifier: .gregorian)
@@ -22,17 +22,26 @@ public extension CompanionSnapshot {
             let wave = Int64((sin(Double(offset) / 3.0) + 1.4) * 40_000_000)
             let claude = wave
             let gpt = wave / 2 + Int64(offset) * 1_500_000
-            let gemini = Int64(offset % 5) * 9_000_000
-            let qwen = includesQwen ? Int64(24 - (offset % 4) * 4) * 1_000_000 : 0
-            let total = claude + gpt + gemini + qwen
+            let gemini = Int64(offset % 5) * 9_000_000 + (includesBrands ? 12_000_000 : 0)
+            let local = includesQwen || includesBrands ? Int64(24 - (offset % 4) * 4) * 1_000_000 : 0
+            let qwen = local + (includesBrands ? 4_800_000 : 0)
+            let glm: Int64 = includesBrands ? 18_200_000 : 0
+            let kimi: Int64 = includesBrands ? 9_400_000 : 0
+            let minimax: Int64 = includesBrands ? 8_000_000 : 0
+            let grok: Int64 = includesBrands ? 6_500_000 : 0
+            let total = claude + gpt + gemini + qwen + glm + kimi + minimax + grok
             return CompanionDailyPoint(
                 date: formatter.string(from: date),
                 totalTokens: total,
-                estimatedCostUsd: Double(total - qwen) / 1_000_000 * 0.45,
+                estimatedCostUsd: Double(total - local) / 1_000_000 * 0.45,
                 claudeTokens: claude,
                 gptTokens: gpt,
                 geminiTokens: gemini,
                 qwenTokens: qwen > 0 ? qwen : nil,
+                glmTokens: glm > 0 ? glm : nil,
+                kimiTokens: kimi > 0 ? kimi : nil,
+                minimaxTokens: minimax > 0 ? minimax : nil,
+                grokTokens: grok > 0 ? grok : nil,
                 otherTokens: 0
             )
         }
@@ -62,10 +71,18 @@ public extension CompanionSnapshot {
                 models.append(model("Gemini 4 Neon", .gemini, gemini, 50))
             }
             let qwen = points.reduce(Int64(0)) { $0 + ($1.qwenTokens ?? 0) }
+            let cloudQwen = includesBrands ? Int64(days) * 4_800_000 : 0
+            if includesBrands {
+                models.append(model("Qwen Plus", .qwen, cloudQwen, 7))
+                models.append(model("GLM-5.4", .glm, points.reduce(0) { $0 + ($1.glmTokens ?? 0) }, 31))
+                models.append(model("Kimi K3", .kimi, points.reduce(0) { $0 + ($1.kimiTokens ?? 0) }, 19))
+                models.append(model("MiniMax M2.5", .minimax, points.reduce(0) { $0 + ($1.minimaxTokens ?? 0) }, 18))
+                models.append(model("Grok 4.5", .grok, points.reduce(0) { $0 + ($1.grokTokens ?? 0) }, 9))
+            }
             if qwen > 0 {
                 models.append(CompanionModelRow(
                     displayName: "Qwen4 35B", isUnclassified: false, family: .qwen,
-                    requests: days * 23, totalTokens: qwen, estimatedCostUsd: 0
+                    requests: days * 23, totalTokens: qwen - cloudQwen, estimatedCostUsd: 0
                 ))
             }
             return CompanionUsageSummary(
@@ -83,6 +100,21 @@ public extension CompanionSnapshot {
             )
         }
 
+        let extraGroups = includesBrands ? [CompanionAccountGroup(
+            group: .other,
+            accounts: CompanionModelFamily.additionalFamilies.enumerated().map { index, family in
+                CompanionAccount(
+                    id: "demo-\(index)", name: "d***\(index)", providerBrand: family,
+                    poolLabel: nil, slotTag: nil, planTitle: nil, planLevel: nil, isStarred: false, status: .normal,
+                    windows: [
+                        CompanionWindow(
+                            label: "week", kind: .weekly, remainingFraction: 0.81 - 0.12 * Double(index),
+                            resetsAt: now.addingTimeInterval(Double(1 + index) * day), isDisabled: false, alertLevel: .none
+                        )
+                    ]
+                )
+            }
+        )] : []
         return CompanionSnapshot(
             generatedAt: now,
             timeZoneIdentifier: TimeZone.current.identifier,
@@ -120,7 +152,7 @@ public extension CompanionSnapshot {
                         CompanionWindow(label: "week", kind: .weekly, remainingFraction: 0, resetsAt: now.addingTimeInterval(1 * day), isDisabled: false, alertLevel: .red)
                     ])
                 ])
-            ],
+            ] + extraGroups,
             usage: [
                 summary(.today, days: 1),
                 summary(.sevenDays, days: 7),

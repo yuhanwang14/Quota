@@ -22,6 +22,7 @@ struct UsageTabView: View {
 
     private let selectableRanges: [UsageRange] = [.today, .sevenDays, .thirtyDays, .all]
 
+    @State private var selectedFamily: ModelFamily?
     @State private var allTrendMode: AllTrendMode = .calendar
     @State private var isRemainingModelsExpanded = false
     @State private var hoveredHeatmapDay: OverviewDayPoint?
@@ -53,18 +54,19 @@ struct UsageTabView: View {
             if let entry, let report = activeReport {
                 summaryCards(report: report, range: range)
 
+                let totals = report.familyUsage
                 switch range {
                 case .today:
-                    todayProportionCard(report: report)
+                    todayProportionCard(totals: totals, total: report.summary.totalTokens)
                 case .sevenDays:
-                    dailyTrendCard(visual: entry.visualData, range: .sevenDays)
+                    dailyTrendCard(visual: entry.visualData, totals: totals, range: .sevenDays)
                 case .thirtyDays:
-                    dailyTrendCard(visual: entry.visualData, range: .thirtyDays)
+                    dailyTrendCard(visual: entry.visualData, totals: totals, range: .thirtyDays)
                 case .all:
-                    allTrendCard(visual: entry.visualData)
+                    allTrendCard(visual: entry.visualData, totals: totals)
                 }
 
-                topModelsCard(report: report)
+                topModelsCard(report: report, family: totals.first { $0.family == selectedFamily }?.family)
             } else {
                 emptyOrLoadingCard(
                     ocxState: ocxState,
@@ -81,11 +83,13 @@ struct UsageTabView: View {
             store.ensurePanelOverviewCurrent(for: range)
         }
         .onChange(of: range) { _, _ in
+            selectedFamily = nil
             isRemainingModelsExpanded = false
             hoveredHeatmapDay = nil
         }
         .onChange(of: store.isPanelVisible) { _, isVisible in
             if !isVisible {
+                selectedFamily = nil
                 isRemainingModelsExpanded = false
                 hoveredHeatmapDay = nil
             }
@@ -325,83 +329,62 @@ struct UsageTabView: View {
     }
 
     @ViewBuilder
-    private func todayProportionCard(report: OverviewReport) -> some View {
-        let classified = report.models.filter { !$0.isUnclassified }
-        let top5 = Array(classified.prefix(5))
-        let total = max(Int64(1), report.summary.totalTokens)
-
+    private func todayProportionCard(totals: [FamilyUsage], total: Int64) -> some View {
         TonalCard(reduceTransparency: store.reduceTransparency) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text("usage.today_proportion.title", bundle: .module)
                     .font(.system(size: 13, weight: .semibold))
-
-                if top5.isEmpty {
+                if totals.isEmpty {
                     Text("usage.today_proportion.empty", bundle: .module)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(top5) { model in
-                        let share = Double(model.totalTokens) / Double(total)
-                        let family = model.family ?? .other
-                        HStack(spacing: 8) {
-                            Text(verbatim: QuotaL10n.sanitizeDisplay(model.localizedDisplayName(locale: locale), locale: locale))
-                                .font(.system(size: 12, weight: .medium))
-                                .lineLimit(1)
-                                .frame(width: 118, alignment: .leading)
-
-                            GeometryReader { proxy in
-                                let width = max(0, proxy.size.width)
-                                let barW = model.totalTokens > 0 ? max(4, width * min(max(share, 0), 1)) : 0
-                                ZStack(alignment: .leading) {
-                                    Capsule(style: .continuous)
-                                        .fill(Color.primary.opacity(PanelMetrics.trackFillOpacity(reduceTransparency: store.reduceTransparency)))
-                                        .frame(height: 6)
-                                    if barW > 0 {
-                                        Capsule(style: .continuous)
-                                            .fill(ModelFamilyStyle.color(for: family))
-                                            .frame(width: min(width, barW), height: 6)
-                                    }
-                                }
-                                .frame(maxHeight: .infinity)
+                    let measured = totals.reduce(0.0) { $0 + Double($1.tokens) }
+                    let denominator = max(measured, Double(total), 1)
+                    GeometryReader { proxy in
+                        HStack(spacing: 0) {
+                            ForEach(totals) { item in
+                                let share = Double(item.tokens) / denominator
+                                item.family.color
+                                    .frame(width: max(0, proxy.size.width * share))
+                                    .hoverCard("\(item.family.displayName(locale: locale)) · \(MetricFormatters.formatPercent(share))")
                             }
-                            .frame(height: 10)
-
-                            Text(verbatim: MetricFormatters.formatPercent(share))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                                .frame(width: 34, alignment: .trailing)
                         }
-                        .hoverCard(id: "\(model.id)|\(locale.identifier)") { PanelModelCardView(model: model) }
-                        .accessibilityValue(modelSourceTooltip(model))
+                        .clipShape(Capsule())
                     }
+                    .frame(height: 10)
+                    familyGrid(totals)
                 }
             }
         }
     }
 
+    private func familyGrid(_ totals: [FamilyUsage]) -> some View {
+        FamilyUsageGrid(totals: totals, selection: selectedFamily) { item in
+            selectFamily(item.family)
+        }
+    }
+
+    private func selectFamily(_ family: ModelFamily?) {
+        withAnimation(store.reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+            isRemainingModelsExpanded = false
+            selectedFamily = selectedFamily == family ? nil : family
+        }
+    }
+
     @ViewBuilder
-    private func dailyTrendCard(visual: PanelUsageVisualData, range: UsageRange) -> some View {
+    private func dailyTrendCard(visual: PanelUsageVisualData, totals: [FamilyUsage], range: UsageRange) -> some View {
         let points = visual.dailyBarPoints
         let avgPoints = (range == .thirtyDays) ? visual.sevenDayAveragePoints : []
         let avgResource: LocalizedStringResource? = range == .thirtyDays ? QuotaL10n.resource("usage.trend.seven_day_avg") : nil
 
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        Text("usage.trend.daily_title", bundle: .module)
-                            .font(.system(size: 13, weight: .semibold))
-                            .fixedSize()
-                        Spacer(minLength: 4)
-                        trendLegend(for: visual, avgLabel: avgResource)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("usage.trend.daily_title", bundle: .module)
-                            .font(.system(size: 13, weight: .semibold))
-                        trendLegend(for: visual, avgLabel: avgResource)
-                    }
+                HStack {
+                    Text("usage.trend.daily_title", bundle: .module)
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer(minLength: 4)
+                    if let avgResource { averageLegend(avgResource) }
                 }
 
                 if points.isEmpty {
@@ -416,6 +399,7 @@ struct UsageTabView: View {
                         desiredXMarks: range == .sevenDays ? 7 : 5
                     )
                 }
+                if !totals.isEmpty { familyGrid(totals) }
             }
         }
     }
@@ -553,7 +537,7 @@ struct UsageTabView: View {
     }
 
     @ViewBuilder
-    private func allTrendCard(visual: PanelUsageVisualData) -> some View {
+    private func allTrendCard(visual: PanelUsageVisualData, totals: [FamilyUsage]) -> some View {
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -592,7 +576,7 @@ struct UsageTabView: View {
                 case .bar:
                     HStack {
                         Spacer(minLength: 0)
-                        trendLegend(for: visual, avgLabel: QuotaL10n.resource("usage.trend.four_week_avg"))
+                        averageLegend(QuotaL10n.resource("usage.trend.four_week_avg"))
                     }
 
                     if visual.weeklyBarPoints.isEmpty {
@@ -604,6 +588,7 @@ struct UsageTabView: View {
                         weeklyBarAndAverageChart(visual: visual)
                     }
                 }
+                if !totals.isEmpty { familyGrid(totals) }
             }
         }
     }
@@ -735,54 +720,40 @@ struct UsageTabView: View {
         }
     }
 
-    private func trendLegend(for trend: PanelUsageVisualData, avgLabel: LocalizedStringResource?) -> some View {
-        HStack(spacing: 6) {
-            ForEach(trend.displayedFamilies, id: \.self) { family in
-                HStack(spacing: 3) {
-                    Circle()
-                        .fill(ModelFamilyStyle.color(for: family))
-                        .frame(width: 5.5, height: 5.5)
-                    Text(family.localizedDisplayName)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-            }
-
-            if let avgLabel {
-                HStack(spacing: 3) {
-                    ZStack(alignment: .trailing) {
-                        Capsule()
-                            .fill(Color.primary.opacity(0.85))
-                            .frame(width: 10, height: 1.5)
-                        Circle()
-                            .fill(Color.primary.opacity(0.85))
-                            .frame(width: 3.5, height: 3.5)
-                    }
-                    Text(avgLabel)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-            }
+    private func averageLegend(_ label: LocalizedStringResource) -> some View {
+        HStack(spacing: 4) {
+            Capsule().fill(Color.primary.opacity(0.85)).frame(width: 12, height: 1.5)
+            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder
-    private func topModelsCard(report: OverviewReport) -> some View {
-        let classified = report.models
+    private func topModelsCard(report: OverviewReport, family: ModelFamily?) -> some View {
+        let models = report.models.filter { family == nil || ($0.family ?? .other) == family }
+        let classified = models
             .filter { !$0.isUnclassified }
             .sorted { ($0.totalTokens, $0.requests, $1.id) > ($1.totalTokens, $1.requests, $0.id) }
         let top5 = Array(classified.prefix(5))
         let remainingClassified = Array(classified.dropFirst(5))
-        let unclassified = report.models.first { $0.isUnclassified }
+        let unclassified = models.first { $0.isUnclassified }
 
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("usage.models.top_title", bundle: .module)
-                    .font(.system(size: 13, weight: .semibold))
+                HStack {
+                    if let family {
+                        ModelBrandMark(family, size: 15)
+                        Text(verbatim: family.providerTitle(locale: locale))
+                        Spacer()
+                        Button { selectFamily(nil) } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("usage.models.all", bundle: .module))
+                    } else {
+                        Text("usage.models.top_title", bundle: .module)
+                    }
+                }
+                .font(.system(size: 13, weight: .semibold))
 
                 if top5.isEmpty && unclassified == nil {
                     Text("usage.models.empty", bundle: .module)
@@ -922,9 +893,7 @@ struct UsageTabView: View {
 
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Circle()
-                    .fill(ModelFamilyStyle.color(for: family))
-                    .frame(width: 6, height: 6)
+                ModelBrandMark(family, size: 15)
 
                 Text(verbatim: QuotaL10n.sanitizeDisplay(model.localizedDisplayName(locale: locale), locale: locale))
                     .font(.system(size: 12, weight: .medium))
@@ -967,7 +936,7 @@ struct UsageTabView: View {
 
                 Spacer(minLength: 4)
             }
-            .padding(.leading, 12)
+            .padding(.leading, 21)
         }
         .contentShape(Rectangle())
         .hoverCard(id: "\(model.id)|\(locale.identifier)") { PanelModelCardView(model: model) }

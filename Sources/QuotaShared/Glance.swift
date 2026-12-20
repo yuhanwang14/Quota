@@ -55,7 +55,10 @@ public extension CompanionSnapshot {
                     CompanionDailyPoint(
                         date: point.date, totalTokens: point.totalTokens, estimatedCostUsd: nil,
                         claudeTokens: point.claudeTokens, gptTokens: point.gptTokens,
-                        geminiTokens: point.geminiTokens, otherTokens: point.otherTokens
+                        geminiTokens: point.geminiTokens, qwenTokens: point.qwenTokens,
+                        glmTokens: point.glmTokens, kimiTokens: point.kimiTokens,
+                        minimaxTokens: point.minimaxTokens, grokTokens: point.grokTokens,
+                        otherTokens: point.otherTokens
                     )
                 },
                 models: []

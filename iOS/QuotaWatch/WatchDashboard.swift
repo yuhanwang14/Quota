@@ -45,7 +45,7 @@ private enum WatchPage: Hashable {
 
 private enum WatchDetail: Hashable {
     case windows(CompanionModelFamily)
-    case tokens, models
+    case tokens, models, families
 
     func isAvailable(in summary: WatchSummary) -> Bool {
         switch self {
@@ -55,6 +55,8 @@ private enum WatchDetail: Hashable {
             summary.inputTokens != nil || summary.outputTokens != nil
         case .models:
             summary.topModels?.isEmpty == false
+        case .families:
+            summary.families?.isEmpty == false
         }
     }
 }
@@ -97,6 +99,8 @@ private struct WatchReadings: View {
                     tokenDetails
                 case .models:
                     modelList
+                case .families:
+                    familyList
                 }
             }
         }
@@ -259,11 +263,33 @@ private struct WatchReadings: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint(Text("watch.models.details"))
-                    freshness(usageDate)
                 } else {
-                    modelsHeader
                     modelsEmpty
                 }
+                if let families = summary.families, !families.isEmpty {
+                    NavigationLink(value: WatchDetail.families) {
+                        HStack(spacing: 3) {
+                            if families.count <= 3 {
+                                Text("watch.models.by_family")
+                                    .font(.caption2)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            ForEach(families) { item in
+                                ModelBrandMark(item.family, size: 13)
+                            }
+                            Image(systemName: "chevron.forward")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 31)
+                        .background(.quaternary, in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("watch.models.by_family"))
+                }
+                freshness(usageDate)
             }
         }
         .defaultScrollAnchor(.center, for: .alignment)
@@ -293,6 +319,34 @@ private struct WatchReadings: View {
             }
         }
         .navigationTitle("watch.models.title")
+    }
+
+    private var familyList: some View {
+        List {
+            if let families = summary.families {
+                Section {
+                    ForEach(families) { total in
+                        VStack(alignment: .leading, spacing: 4) {
+                            WatchPair {
+                                HStack(spacing: 5) {
+                                    ModelBrandMark(total.family, size: 14)
+                                    Text(total.family.displayName(locale: locale)).font(.footnote)
+                                }
+                            } value: {
+                                WatchTokens(count: total.tokens).font(QuotaStyle.number(.footnote))
+                            }
+                            let fraction = Double(total.tokens) / Double(max(1, summary.todayTokens ?? 0))
+                            ProgressView(value: min(1, fraction))
+                                .progressViewStyle(.linear)
+                                .tint(total.family.color)
+                                .accessibilityHidden(true)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        .navigationTitle("watch.models.by_family")
     }
 
     private var modelsHeader: some View {
@@ -374,11 +428,8 @@ private struct WatchModelRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Circle()
-                .fill(model.family.color)
-                .frame(width: 6, height: 6)
+            ModelBrandMark(model.family, size: 14)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 if detailed {
                     name

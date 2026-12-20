@@ -77,7 +77,8 @@ public enum CompanionSnapshotCodec {
             }
         }
         for summary in snapshot.usage {
-            guard summary.daily.count <= maximumDailyPoints,
+            guard FamilyUsage.isValid(summary.fullFamilyUsage),
+                  summary.daily.count <= maximumDailyPoints,
                   summary.models.count <= legacyModelRows,
                   (summary.additionalModels?.count ?? 0) <= maximumModelRows - summary.models.count else {
                 throw CompanionSnapshotError.invalidContent(field: "usage")

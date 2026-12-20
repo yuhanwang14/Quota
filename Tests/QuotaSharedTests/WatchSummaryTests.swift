@@ -15,9 +15,12 @@ struct WatchSummaryTests {
             "generatedAt", "quotaUpdatedAt", "usageUpdatedAt", "timeZoneIdentifier",
             "rings", "todayTokens", "requests", "cacheHitRate", "isExample",
             "inputTokens", "outputTokens", "estimatedCostUsd", "topModels",
-            "remainingModelCount", "remainingModelTokens"
+            "remainingModelCount", "remainingModelTokens", "families"
         ])
         let value = try #require(WatchSummary.read(context))
+        let families = try #require(fields["families"] as? [[String: Any]])
+        #expect(families.allSatisfy { Set($0.keys) == ["family", "tokens"] })
+        #expect(value.families == snapshot.usage(for: .today)?.familyUsage)
         #expect(value.rings == snapshot.rings)
         #expect(value.rings.first { $0.family == .claude }?.dualLayerRemaining != nil)
         #expect(value.rings.first { $0.family == .gpt }?.dualLayerRemaining != nil)

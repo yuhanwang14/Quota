@@ -70,6 +70,8 @@ flowchart LR
 
 `SplashUsage` removes the exact loopback proxy copy and feeds native counts to the shared report. Model rows carry their provider through family classification. The iPhone and Apple Watch receive the same ranked usage with no separate local state. See [ADR 0030](adr/0030-unified-splash-usage.md).
 
+`CompanionModelFamily` defines chart order, the three quota instruments and the additional provider sections. The Mac assigns usage by model ID. Separate provider keys group quota accounts. `FamilyUsage` totals the full model ranking before companion limits apply. The shared asset catalog supplies offline marks and appearance-aware chart colours. See [ADR 0031](adr/0031-model-family-usage.md).
+
 ## Report cache and concurrency
 
 The overview, the five source pages and the usage tab of the panel all get their reports from `OverviewReportCache`. The cache key includes each source's data version, the range, the source filter, the ocx surface, the local date, the time zone and the Codex cutoff.

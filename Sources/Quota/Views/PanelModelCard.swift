@@ -1,4 +1,5 @@
 import QuotaCore
+import QuotaDesign
 import SwiftUI
 
 struct PanelModelCardView: View {
@@ -8,9 +9,7 @@ struct PanelModelCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
-                Circle()
-                    .fill(ModelFamilyStyle.color(for: model.family ?? .other))
-                    .frame(width: 8, height: 8)
+                ModelBrandMark(model.family ?? .other)
                 Text(verbatim: QuotaL10n.sanitizeDisplay(model.localizedDisplayName(locale: locale), locale: locale))
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)

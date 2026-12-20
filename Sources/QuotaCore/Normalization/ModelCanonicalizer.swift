@@ -1,37 +1,7 @@
 import Foundation
 import QuotaShared
 
-public enum ModelFamily: String, Codable, Sendable, CaseIterable {
-    case claude
-    case gpt
-    case gemini
-    case qwen
-    case other
-
-    public var localizedDisplayName: LocalizedStringResource {
-        switch self {
-        case .claude: return LocalizedStringResource(stringLiteral: "Claude")
-        case .gpt: return LocalizedStringResource(stringLiteral: "GPT")
-        case .gemini: return LocalizedStringResource(stringLiteral: "Gemini")
-        case .qwen: return LocalizedStringResource(stringLiteral: "Qwen")
-        case .other: return CoreL10n.resource("provider.group.other", defaultValue: "Other")
-        }
-    }
-
-    public func displayName(locale: Locale) -> String {
-        switch self {
-        case .claude: return "Claude"
-        case .gpt: return "GPT"
-        case .gemini: return "Gemini"
-        case .qwen: return "Qwen"
-        case .other: return CoreL10n.string("provider.group.other", locale: locale)
-        }
-    }
-
-    public var displayName: String {
-        displayName(locale: .current)
-    }
-}
+public typealias ModelFamily = CompanionModelFamily
 
 public enum ModelCanonicalizer {
     public static let unclassifiedID = "unclassified"
@@ -64,6 +34,14 @@ public enum ModelCanonicalizer {
             name = String(name[name.index(after: slash)...])
         }
 
+        if let colon = name.firstIndex(of: ":") {
+            let model = name[name.index(after: colon)...]
+            if let family = additionalFamily(for: model),
+               ProviderID(rawValue: String(name[..<colon])).quotaBrand == family {
+                name = String(model)
+            }
+        }
+
         var parts = name.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         while parts.count > 1, let last = parts.last, isDateSuffix(last) || effortSuffixes.contains(last) {
             parts.removeLast()
@@ -77,12 +55,21 @@ public enum ModelCanonicalizer {
         return unclassifiedNames.contains(name) ? unclassifiedID : name
     }
 
+    static func usageID(for row: UsageModelRow) -> String {
+        let id = canonicalID(row.model, provider: row.provider)
+        guard let resolved = row.resolvedModel, family(ofCanonicalID: id) == .other else { return id }
+        let actual = canonicalID(resolved)
+        guard actual != managedLocalID, family(ofCanonicalID: actual) != .other else { return id }
+        return actual
+    }
+
     private static func isDateSuffix(_ part: String) -> Bool {
         part.count == 8 && part.allSatisfy(\.isNumber)
     }
 
     public static func family(ofCanonicalID id: String) -> ModelFamily {
         if id == managedLocalID { return .qwen }
+        if let additional = additionalFamily(for: id[...]) { return additional }
         if id.hasPrefix("claude-") {
             return .claude
         }
@@ -97,6 +84,22 @@ public enum ModelCanonicalizer {
             return .gemini
         }
         return .other
+    }
+
+    private static func additionalFamily(for name: Substring) -> ModelFamily? {
+        func matches(_ prefix: String) -> Bool {
+            guard name.hasPrefix(prefix) else { return false }
+            guard let next = name.dropFirst(prefix.count).first else { return true }
+            return next.isNumber || next.isWhitespace || next == "-" || next == "_" || next == ":" || next == "."
+        }
+        switch name.first {
+        case "q" where matches("qwen") || matches("qwq") || matches("qvq"): return .qwen
+        case "c" where matches("chatglm"), "g" where matches("glm"): return .glm
+        case "k" where matches("kimi"), "m" where matches("moonshot"): return .kimi
+        case "m" where matches("minimax"): return .minimax
+        case "g" where matches("grok"): return .grok
+        default: return nil
+        }
     }
 
     public static func displayName(forCanonicalID id: String, locale: Locale = .current) -> String {
@@ -116,6 +119,14 @@ public enum ModelCanonicalizer {
         }
         if safeID == "auto-intelligence" {
             return "Auto Intelligence"
+        }
+        if let space = safeID.firstIndex(of: " "), let family = additionalFamily(for: safeID[...]),
+           safeID[..<space] == family.rawValue {
+            return family.displayName(locale: locale) + safeID[space...].capitalized
+        }
+        if parts[0] == "minimax" || parts[0] == "kimi" || parts[0] == "moonshot" || parts[0] == "grok" {
+            let name = parts[0] == "moonshot" ? "Moonshot" : family(ofCanonicalID: safeID).displayName(locale: locale)
+            return ([name] + parts.dropFirst().map(\.capitalized)).joined(separator: " ")
         }
         if parts[0].hasPrefix("qwen") {
             let suffix = parts[0].dropFirst(4)
@@ -164,12 +175,6 @@ public enum ModelCanonicalizer {
             }
             let tail = parts.dropFirst().map(\.capitalized).joined(separator: " ")
             return "GLM \(tail)"
-        case "grok":
-            let tail = parts.dropFirst().map(\.capitalized).joined(separator: " ")
-            return "Grok \(tail)"
-        case "kimi":
-            let tail = parts.dropFirst().map(\.capitalized).joined(separator: " ")
-            return "Kimi \(tail)"
         case "codex":
             let tail = parts.dropFirst().map(\.capitalized).joined(separator: " ")
             return "Codex \(tail)"
@@ -210,7 +215,7 @@ public enum ModelCanonicalizer {
         case "opencode-go": return "OpenCode Go"
         case "opencode-free": return "OpenCode Free"
         case "unknown", "": return CoreL10n.string("common.unclassified", locale: locale)
-        default: return normalized
+        default: return ProviderID(rawValue: normalized).quotaBrand?.displayName(locale: locale) ?? normalized
         }
     }
 }

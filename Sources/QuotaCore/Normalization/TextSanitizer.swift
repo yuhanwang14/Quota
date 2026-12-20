@@ -75,6 +75,10 @@ public enum TextSanitizer {
         return maskEmailLocal(localPart)
     }
 
+    static func providerAccountTag(provider: ProviderID, id: String) -> String {
+        sha256HexPrefix("\(provider.rawValue):\(id)", length: 6)
+    }
+
     static func safeAccountIDComponent(_ rawID: String) -> String {
         let trimmed = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "unknown" }

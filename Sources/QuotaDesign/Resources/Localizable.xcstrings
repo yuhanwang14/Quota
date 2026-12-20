@@ -18,23 +18,6 @@
         }
       }
     },
-    "design.family.other" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Other"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他"
-          }
-        }
-      }
-    },
     "design.instrument.accessibility.dual" : {
       "extractionState" : "manual",
       "localizations" : {

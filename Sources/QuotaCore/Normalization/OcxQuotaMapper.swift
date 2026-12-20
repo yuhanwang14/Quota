@@ -97,16 +97,18 @@ public enum OcxQuotaMapper {
             return true
         }
 
-        var apiKeyCountsByProvider: [String: Int] = [:]
+        var apiKeyCountsByName: [String: Int] = [:]
         for raw in rawAccounts where isApiKey(raw) {
-            let p = ProviderID(rawValue: TextSanitizer.sanitizeField(raw.provider ?? "")).rawValue
-            apiKeyCountsByProvider[p, default: 0] += 1
+            let provider = ProviderID(rawValue: raw.provider ?? "")
+            let name = provider.vendorDisplayName(locale: Locale(identifier: "en"))
+            apiKeyCountsByName[name, default: 0] += 1
         }
 
         var nameCountsByGroup: [String: [String: Int]] = [:]
         let resolvedNames: [(name: String, kind: AccountDisplayNameKind)] = rawAccounts.map { raw in
             let provider = ProviderID(rawValue: TextSanitizer.sanitizeField(raw.provider ?? ""))
-            let resolved = resolveBaseDisplayName(raw: raw, provider: provider, apiKeyCount: apiKeyCountsByProvider[provider.rawValue] ?? 0)
+            let name = provider.vendorDisplayName(locale: Locale(identifier: "en"))
+            let resolved = resolveBaseDisplayName(raw: raw, provider: provider, apiKeyCount: apiKeyCountsByName[name] ?? 0)
             nameCountsByGroup[provider.visualGroupKey, default: [:]][resolved.name, default: 0] += 1
             return resolved
         }
@@ -182,8 +184,10 @@ public enum OcxQuotaMapper {
         if isApiKey(raw) {
             let base = "\(vendorName) API"
             if apiKeyCount > 1, let id = raw.id {
-                let safeShort = TextSanitizer.safeAccountIDComponent(id)
-                return ("\(base) #\(String(safeShort.prefix(4)))", .vendorAPIKey)
+                let tag = provider.quotaBrand == nil
+                    ? String(TextSanitizer.safeAccountIDComponent(id).prefix(4))
+                    : TextSanitizer.providerAccountTag(provider: provider, id: id)
+                return ("\(base) #\(tag)", .vendorAPIKey)
             }
             return (base, .vendorAPIKey)
         }

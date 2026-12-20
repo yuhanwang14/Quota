@@ -170,7 +170,7 @@ struct LowWindowRow: View {
                     .monospacedDigit()
                     .foregroundStyle(alertColor ?? .primary)
             }
-            QuotaBar(fraction: rankedWindow.remainingFraction, tint: alertColor ?? rankedWindow.group.family.color, height: 5)
+            QuotaBar(fraction: rankedWindow.remainingFraction, tint: alertColor ?? (rankedWindow.account.providerBrand ?? rankedWindow.group.family).color, height: 5)
             Text(MetricFormatters.formatCountdown(until: rankedWindow.window.resetsAt, now: now, locale: locale))
                 .font(.caption2)
                 .foregroundStyle(.secondary)

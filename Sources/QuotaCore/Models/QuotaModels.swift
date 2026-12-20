@@ -76,6 +76,17 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
     public static let anthropicNative = ProviderID(rawValue: "anthropic-native")
     public static let unknown = ProviderID(rawValue: "unknown")
 
+    public var quotaBrand: ModelFamily? {
+        switch rawValue {
+        case "qwen", "qwen-code", "qwen-portal", "dashscope", "bailian", "alibaba-cloud": .qwen
+        case "glm", "zai", "z.ai", "z-ai", "zhipu", "zhipuai", "zhipu-ai", "bigmodel", "zai-coding-plan": .glm
+        case "kimi", "kimi-code", "kimi-coding", "moonshot", "moonshotai", "moonshot-ai": .kimi
+        case "minimax", "minimax-cn", "minimax-portal", "minimax-coding-plan": .minimax
+        case "grok", "xai", "x-ai", "x.ai", "grok-build", "cursor": .grok
+        default: nil
+        }
+    }
+
     public var visualGroup: VisualProviderGroup {
         switch rawValue {
         case "openai":
@@ -94,7 +105,7 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         case "anthropic", "anthropic2": return "anthropic"
         case "openai": return "openai"
         case "antigravity": return "antigravity"
-        default: return "other"
+        default: return quotaBrand?.rawValue ?? "other"
         }
     }
 
@@ -112,7 +123,7 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         case "anthropic-native": return "Anthropic"
         case "xai": return "xAI"
         case "unknown", "": return CoreL10n.string("common.unclassified", locale: locale)
-        default: return TextSanitizer.sanitizeField(rawValue).capitalized
+        default: return quotaBrand?.displayName(locale: locale) ?? TextSanitizer.sanitizeField(rawValue).capitalized
         }
     }
 

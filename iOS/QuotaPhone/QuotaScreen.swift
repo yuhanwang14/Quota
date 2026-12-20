@@ -9,7 +9,18 @@ struct QuotaScreen: View {
         SnapshotScreen(title: "phone.quota.title", store: store, freshnessMetric: .quota) { snapshot, now in
             FamilyRingsCard(snapshot: snapshot, now: now)
             ForEach(snapshot.groups.filter { !$0.accounts.isEmpty }, id: \.group) { group in
-                AccountGroupSection(group: group, now: now)
+                if group.group == .other {
+                    let sections = CompanionModelFamily.sections(for: group.accounts, brand: \.providerBrand)
+                    ForEach(sections, id: \.family) { section in
+                        AccountGroupSection(
+                            group: CompanionAccountGroup(group: .other, accounts: section.accounts),
+                            now: now,
+                            brand: section.family == .other ? nil : section.family
+                        )
+                    }
+                } else {
+                    AccountGroupSection(group: group, now: now)
+                }
             }
         }
     }
@@ -134,6 +145,7 @@ private struct FamilyRingsCard: View {
 private struct AccountGroupSection: View {
     let group: CompanionAccountGroup
     let now: Date
+    var brand: CompanionModelFamily? = nil
     @State private var expanded = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -144,8 +156,9 @@ private struct AccountGroupSection: View {
                 withAnimation(reduceMotion ? nil : QuotaStyle.transition) { expanded.toggle() }
             } label: {
                 HStack(spacing: 9) {
-                    ProviderIcon(provider: group.group)
-                    Text(group.group.displayName(locale: locale)).font(.headline)
+                    ProviderIcon(provider: group.group, brand: brand)
+                    Text(brand?.providerTitle(locale: locale) ?? group.group.displayName(locale: locale))
+                        .font(.headline)
                     Text(group.accounts.count.formatted(.number.locale(locale)))
                         .font(QuotaStyle.number(.subheadline))
                         .foregroundStyle(.secondary)
@@ -167,7 +180,7 @@ private struct AccountGroupSection: View {
             if expanded {
                 ForEach(group.accounts) { account in
                     Divider()
-                    AccountRow(account: account, tint: group.group.family.color, now: now)
+                    AccountRow(account: account, tint: (brand ?? group.group.family).color, now: now)
                 }
             }
         }
@@ -177,6 +190,7 @@ private struct AccountGroupSection: View {
 
 private struct ProviderIcon: View {
     let provider: CompanionProviderGroup
+    let brand: CompanionModelFamily?
     @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 30
 
     private var edge: CGFloat { min(size, 42) }
@@ -203,11 +217,9 @@ private struct ProviderIcon: View {
                 .padding(edge * 0.11)
                 .background(.white)
         case .other:
-            Image(systemName: "square.stack.3d.up")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.quaternary)
+            ModelBrandMark(brand ?? .other, size: edge * 0.73)
+                .frame(width: edge, height: edge)
+                .background((brand ?? .other).color.opacity(0.09))
         }
     }
 }

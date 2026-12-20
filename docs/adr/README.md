@@ -32,3 +32,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0028](0028-iphone-provider-art-and-previews.md) | Offline iPhone provider icons and isolated previews |
 | [0029](0029-local-splash.md) | Native Splash accounting and local Qwen controls |
 | [0030](0030-unified-splash-usage.md) | Read-only Splash discovery and unified model usage |
+| [0031](0031-model-family-usage.md) | Model family totals, offline marks and quota sections |

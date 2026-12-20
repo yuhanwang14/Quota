@@ -5,18 +5,20 @@ public struct WatchModelUsage: Codable, Equatable, Sendable {
     public let displayName: String
     private let legacyFamily: CompanionModelFamily
     private let usageFamily: CompanionModelFamily?
-    public var family: CompanionModelFamily { usageFamily ?? legacyFamily }
+    private let usageBrand: CompanionModelFamily?
+    public var family: CompanionModelFamily { usageBrand ?? usageFamily ?? legacyFamily }
     public let totalTokens: Int64
     public let requests: Int
 
     private enum CodingKeys: String, CodingKey {
-        case displayName, usageFamily, requests, totalTokens
+        case displayName, usageFamily, usageBrand, requests, totalTokens
         case legacyFamily = "family"
     }
 
     init(_ row: CompanionModelRow) {
         displayName = Self.compactName(row.displayName)
-        legacyFamily = row.family == .qwen ? .other : row.family
+        legacyFamily = row.family.legacyFamily
+        usageBrand = row.family.usageBrand
         usageFamily = row.family == .qwen ? row.family : nil
         totalTokens = row.totalTokens
         requests = row.requests
@@ -64,6 +66,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     public let outputTokens: Int64?
     public let estimatedCostUsd: Double?
     public let topModels: [WatchModelUsage]?
+    public let families: [FamilyUsage]?
     public let remainingModelCount: Int?
     public let remainingModelTokens: Int64?
     public let isExample: Bool
@@ -75,7 +78,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         quotaUpdatedAt = snapshot.quotaUpdatedAt
         usageUpdatedAt = snapshot.usageUpdatedAt
         timeZoneIdentifier = snapshot.timeZoneIdentifier
-        rings = snapshot.rings.filter { $0.family != .other && $0.family != .qwen }
+        rings = snapshot.rings.filter { CompanionModelFamily.ringFamilies.contains($0.family) }
         todayTokens = today?.totalTokens
         requests = today?.requests
         cacheHitRate = today?.cacheHitRate
@@ -84,6 +87,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         estimatedCostUsd = today?.estimatedCostUsd
         let ranking = today.map { CompanionModelRanking(models: $0.allModels.filter(WatchModelUsage.canDisplay)) }
         topModels = ranking?.top.map(WatchModelUsage.init)
+        families = today?.familyUsage
         remainingModelCount = ranking?.remaining.count
         remainingModelTokens = ranking?.remainingTokens
         self.isExample = isExample
@@ -106,6 +110,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         guard let data = context[contextKey] as? Data, !data.isEmpty, data.count <= maximumPayloadBytes,
               let summary = try? JSONDecoder().decode(Self.self, from: data),
               !summary.isExample,
+              FamilyUsage.isValid(summary.families),
               (summary.topModels?.count ?? 0) <= CompanionModelRanking.visibleCount,
               summary.topModels?.allSatisfy(\.isValid) != false else { return nil }
         return summary

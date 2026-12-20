@@ -42,17 +42,11 @@ public struct CompanionActivity: Sendable {
         for point in points {
             guard let date = try? Date(point.date, strategy: format),
                   date >= first, date <= anchor else { continue }
-            let claude = max(0, point.claudeTokens)
-            let gpt = max(0, point.gptTokens)
-            let gemini = max(0, point.geminiTokens)
-            let qwen = max(0, point.qwenTokens ?? 0)
-            let known = SaturatingMath.add(SaturatingMath.add(claude, gpt, gemini), qwen)
+            var families = point.measuredFamilies
+            let known = families.values.reduce(Int64(0)) { SaturatingMath.add($0, $1) }
             let other = max(point.otherTokens, SaturatingMath.clampedSub(point.totalTokens, known))
-            let bucket = Bucket(
-                date: date,
-                total: SaturatingMath.add(known, other),
-                families: [.claude: claude, .gpt: gpt, .gemini: gemini, .qwen: qwen, .other: other]
-            )
+            families[.other] = other
+            let bucket = Bucket(date: date, total: SaturatingMath.add(known, other), families: families)
             byDay[date, default: Bucket(date: date)].include(bucket)
         }
         let start = range == .all ? (byDay.keys.min() ?? anchor) : first

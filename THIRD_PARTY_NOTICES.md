@@ -28,9 +28,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## iPhone provider icons
+## Provider and model marks
 
 The iPhone asset catalog includes three PNGs from [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-png). The files are `light/codex-color.png`, `dark/claude.png` and `light/antigravity-color.png`. The app bundles the [MIT license and copyright notice](iOS/QuotaPhone/LobeIcons-LICENSE.txt).
+
+The [shared asset catalog](Sources/QuotaDesign/Resources/ModelBrands.xcassets) uses PNGs from the same [Lobe Icons revision](https://github.com/lobehub/lobe-icons/tree/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-png). It includes the light variants of `claude-color.png`, `gemini-color.png`, `qwen-color.png`, `zhipu-color.png` and `minimax-color.png`, plus the light and dark variants of `openai.png`, `kimi-color.png` and `grok.png`. QuotaDesign bundles the [MIT license and copyright notice](Sources/QuotaDesign/Resources/LobeIcons-LICENSE.txt).
 
 ## Runtime Application Icons and Trademarks
 

@@ -228,7 +228,21 @@ struct QuotaTabView: View {
         ForEach(sortedGroups, id: \.self) { group in
             let groupAccounts = store.accounts(for: group)
             if group == .other {
-                otherGroupSection(accounts: groupAccounts, now: now)
+                let sections = ModelFamily.sections(for: groupAccounts, brand: \.provider.quotaBrand)
+                ForEach(sections, id: \.family) { section in
+                    if section.family == .other {
+                        otherGroupSection(accounts: section.accounts, now: now)
+                    } else {
+                        standardGroupSection(
+                            group: group,
+                            brand: section.family,
+                            accounts: section.accounts,
+                            sourceFailures: [],
+                            showDirectionIndicator: firstDirectionGroup == nil && section.family == sections.first?.family,
+                            now: now
+                        )
+                    }
+                }
             } else {
                 standardGroupSection(
                     group: group,
@@ -266,12 +280,13 @@ struct QuotaTabView: View {
     @ViewBuilder
     private func standardGroupSection(
         group: VisualProviderGroup,
+        brand: ModelFamily? = nil,
         accounts: [QuotaAccount],
         sourceFailures: [QuotaSourceFailure],
         showDirectionIndicator: Bool,
         now: Date
     ) -> some View {
-        let showsEveryAccount = group == .codex
+        let showsEveryAccount = group == .codex || brand != nil
         let active = showsEveryAccount ? accounts : accounts.filter(\.isActive)
         let backups = showsEveryAccount ? [] : accounts.filter { !$0.isActive }
         let isBackupExpanded = store.expandedBackupGroups.contains(group.rawValue)
@@ -280,10 +295,12 @@ struct QuotaTabView: View {
         if !accounts.isEmpty || !sourceFailures.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    if let logo = group.logo {
+                    if let brand {
+                        ModelBrandMark(brand)
+                    } else if let logo = group.logo {
                         SourceLogoView(logo: logo, size: 16)
                     }
-                    Text(verbatim: group.displayTitle(locale: store.locale))
+                    Text(verbatim: brand?.providerTitle(locale: store.locale) ?? group.displayTitle(locale: store.locale))
                         .font(.system(size: 13, weight: .semibold))
 
                     if showDirectionIndicator {
@@ -854,7 +871,9 @@ private struct QuotaWindowRowView: View {
                 autoSwitchUsedThreshold: account.autoSwitchUsedThreshold,
                 reduceTransparency: reduceTransparency,
                 differentiateWithoutColor: differentiateWithoutColor,
-                brand: CompanionSnapshotProjector.ringGroups.first { $0.group == account.provider.visualGroup }?.family.color ?? .accentColor
+                brand: account.provider.quotaBrand?.color
+                    ?? CompanionSnapshotProjector.ringGroups.first { $0.group == account.provider.visualGroup }?.family.color
+                    ?? .accentColor
             )
 
             StatusAlertSymbol(
