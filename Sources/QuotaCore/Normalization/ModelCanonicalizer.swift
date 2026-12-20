@@ -86,18 +86,50 @@ public enum ModelCanonicalizer {
         return .other
     }
 
-    private static func additionalFamily(for name: Substring) -> ModelFamily? {
+    private static func additionalFamily(for model: Substring) -> ModelFamily? {
+        var name = model
+        if let dot = name.firstIndex(of: "."), ["us", "eu", "apac", "global"].contains(String(name[..<dot])) {
+            name = name[name.index(after: dot)...]
+        }
+        func numbered(_ prefix: String) -> Bool {
+            name.hasPrefix(prefix) && name.dropFirst(prefix.count).first?.isNumber == true
+        }
         func matches(_ prefix: String) -> Bool {
             guard name.hasPrefix(prefix) else { return false }
             guard let next = name.dropFirst(prefix.count).first else { return true }
             return next.isNumber || next.isWhitespace || next == "-" || next == "_" || next == ":" || next == "."
         }
         switch name.first {
+        case "g" where matches("grok"): return .grok
+        case "d" where matches("deepseek") || matches("deep-seek"): return .deepseek
         case "q" where matches("qwen") || matches("qwq") || matches("qvq"): return .qwen
         case "c" where matches("chatglm"), "g" where matches("glm"): return .glm
         case "k" where matches("kimi"), "m" where matches("moonshot"): return .kimi
         case "m" where matches("minimax"): return .minimax
-        case "g" where matches("grok"): return .grok
+        case "d" where matches("doubao"), "b" where matches("bytedance-seed"): return .doubao
+        case "m" where matches("mimo"), "x" where matches("xiaomi-mimo"): return .mimo
+        case "s" where numbered("step-") || numbered("step") || matches("stepfun"): return .stepfun
+        case "h" where matches("hunyuan"), "t" where matches("tencent-hunyuan"): return .hunyuan
+        case "e" where matches("ernie"), "w" where matches("wenxin"): return .ernie
+        case "l" where matches("longcat"): return .longcat
+        case "m" where matches("mistral") || matches("ministral") || matches("mixtral") || matches("magistral"),
+             "c" where matches("codestral"), "d" where matches("devstral"),
+             "p" where matches("pixtral"), "v" where matches("voxtral"): return .mistral
+        case "n" where matches("nemotron") || matches("nvidia-nemotron"): return .nemotron
+        case "l" where matches("llama"), "m" where matches("meta-llama") || matches("meta.llama"),
+             "c" where matches("codellama"):
+            if name.contains("-nemotron-") || name.hasSuffix("-nemotron") { return .nemotron }
+            return .llama
+        case "g" where matches("gemma"), "c" where matches("codegemma"),
+             "f" where matches("functiongemma"): return .gemma
+        case "s" where matches("sonar"), "p" where matches("pplx") || matches("perplexity-sonar"): return .sonar
+        case "c" where matches("cohere.command") || matches("command-r") || matches("command-a")
+            || matches("command-light") || matches("command-nightly"): return .cohere
+        case "a" where matches("amazon.nova") || matches("amazon-nova"),
+             "n" where matches("nova-pro") || matches("nova-lite") || matches("nova-micro")
+            || matches("nova-premier") || numbered("nova-"): return .nova
+        case "p" where numbered("phi-") || numbered("phi") || matches("phi-mini"): return .phi
+        case "g" where matches("granite"), "i" where matches("ibm-granite"): return .granite
         default: return nil
         }
     }
@@ -124,9 +156,15 @@ public enum ModelCanonicalizer {
            safeID[..<space] == family.rawValue {
             return family.displayName(locale: locale) + safeID[space...].capitalized
         }
-        if parts[0] == "minimax" || parts[0] == "kimi" || parts[0] == "moonshot" || parts[0] == "grok" {
-            let name = parts[0] == "moonshot" ? "Moonshot" : family(ofCanonicalID: safeID).displayName(locale: locale)
-            return ([name] + parts.dropFirst().map(\.capitalized)).joined(separator: " ")
+        if let family = ModelFamily(rawValue: parts[0]), family != .glm,
+           ModelFamily.additionalFamilies.contains(family) {
+            return ([family.displayName] + parts.dropFirst().map(\.capitalized)).joined(separator: " ")
+        }
+        switch parts[0] {
+        case "moonshot", "command", "step", "codestral", "devstral", "mixtral", "ministral",
+             "magistral", "pixtral", "voxtral":
+            return parts.map(\.capitalized).joined(separator: " ")
+        default: break
         }
         if parts[0].hasPrefix("qwen") {
             let suffix = parts[0].dropFirst(4)
@@ -165,9 +203,6 @@ public enum ModelCanonicalizer {
             }
             let variant = parts.dropFirst(2).map(\.capitalized).joined(separator: " ")
             return variant.isEmpty ? "Gemini \(parts[1])" : "Gemini \(parts[1]) \(variant)"
-        case "deepseek":
-            let tail = parts.dropFirst().map(\.capitalized).joined(separator: " ")
-            return "DeepSeek \(tail)"
         case "glm":
             if parts[1].first?.isNumber == true {
                 let variant = parts.dropFirst(2).map(\.capitalized).joined(separator: " ")

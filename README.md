@@ -41,7 +41,7 @@ Quota collects data from every account behind the opencodex (ocx) proxy, Antigra
 - **Languages.** English and Simplified Chinese. Switch in Settings on Mac, or use the system per-app language setting on iPhone.
 - **Automatic updates.** Official notarized releases check GitHub Releases automatically, verify SHA-256 checksums and Developer ID signatures, and install updates in the background once the panel and detail window are closed.
 - **iPhone companion.** The Mac publishes an encrypted summary to your own iCloud so the Quota iPhone app and its widgets can show the same rings, accounts and usage. See [iPhone](#iphone).
-- **Usage by family.** Claude, GPT, Gemini, Qwen, Zhipu GLM, Kimi, MiniMax and Grok each have a logo and chart colour. Select a family to filter the Mac ranking or see its models on iPhone. Only families with usage appear. The three main quota rings stay on Claude, GPT and Gemini.
+- **Usage by family.** Quota recognises [24 model families](docs/design-system.md#model-families) from your existing records. Each has its own logo and colour. Claude, GPT and Gemini come first, followed by Grok, DeepSeek and Qwen. Only families used in the selected period appear. Choose a logo to filter the Mac ranking or open the iPhone breakdown. The three main quota rings stay on Claude, GPT and Gemini.
 - **Local Qwen.** On a Mac with the supported [Splash installation](docs/data-sources.md#splash), Qwen4 35B joins the same usage totals, charts and model rankings. Direct requests from Pi Agent count too.
 
 ## Install

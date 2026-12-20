@@ -135,11 +135,12 @@ struct NormalizationTests {
         """
         let accounts = try OcxQuotaMapper.map(jsonData: Data(json.utf8))
         #expect(accounts.count == 3)
-        #expect(accounts[0].displayName == "DeepSeek API #1111")
+        #expect(accounts[0].displayName == "DeepSeek API #" + TextSanitizer.providerAccountTag(provider: .deepseek, id: "1111aaaa"))
+        #expect(accounts[0].displayName != accounts[1].displayName)
         #expect(accounts[0].primaryWindows.first?.metric == .unlimited(label: "Unlimited API credits"))
         #expect(accounts[0].isBalanceOrUnlimitedOnly == true)
 
-        #expect(accounts[1].displayName == "DeepSeek API #2222")
+        #expect(accounts[1].displayName == "DeepSeek API #" + TextSanitizer.providerAccountTag(provider: .deepseek, id: "2222bbbb"))
         #expect(accounts[1].primaryWindows.first?.metric == .balance(
             displayAmount: "$12.50",
             isZero: false,

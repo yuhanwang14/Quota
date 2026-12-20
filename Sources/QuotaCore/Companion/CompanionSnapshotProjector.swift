@@ -384,6 +384,7 @@ public enum CompanionSnapshotProjector {
                 kimiTokens: day.tokensByFamily[.kimi],
                 minimaxTokens: day.tokensByFamily[.minimax],
                 grokTokens: day.tokensByFamily[.grok],
+                additionalTokens: day.tokensByFamily,
                 otherTokens: max(0, day.tokensByFamily[.other] ?? 0)
             )
         }

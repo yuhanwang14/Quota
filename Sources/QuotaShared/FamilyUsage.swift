@@ -33,23 +33,94 @@ public struct FamilyUsage: Identifiable, Codable, Sendable, Equatable {
                 sums[.other] = SaturatingMath.add(sums[.other, default: 0], gap)
             }
         }
-        return CompanionModelFamily.allCases.compactMap { family in
-            guard let tokens = sums[family], tokens > 0 else { return nil }
+        return ordered(sums)
+    }
+
+    static func ordered(_ counts: [CompanionModelFamily: Int64]) -> [Self] {
+        CompanionModelFamily.allCases.compactMap { family in
+            guard let tokens = counts[family], tokens > 0 else { return nil }
             return Self(family: family, tokens: tokens)
         }
     }
 
+    static func legacyTotals(_ totals: [Self]?) -> [Self]? {
+        guard let totals else { return nil }
+        var counts: [CompanionModelFamily: Int64] = [:]
+        for item in totals {
+            let family = CompanionModelFamily.originalUsageFamilies.contains(item.family) ? item.family : .other
+            counts[family] = SaturatingMath.add(counts[family, default: 0], item.tokens)
+        }
+        return ordered(counts)
+    }
+
+    static func restored(_ legacy: [Self]?, extra: AdditionalFamilyTokens?) -> [Self]? {
+        guard let legacy else { return nil }
+        var counts = Dictionary(legacy.map { ($0.family, $0.tokens) }, uniquingKeysWith: SaturatingMath.add)
+        if let extra {
+            for (family, tokens) in extra.values {
+                counts[family] = tokens
+                counts[.other] = SaturatingMath.clampedSub(counts[.other, default: 0], tokens)
+            }
+        }
+        return ordered(counts)
+    }
+
     static func isValid(_ totals: [Self]?) -> Bool {
         guard let totals else { return true }
-        return totals.count <= CompanionModelFamily.allCases.count
-            && totals.allSatisfy { $0.tokens > 0 }
+        let allowed = CompanionModelFamily.originalUsageFamilies
+        return totals.count <= allowed.count
+            && totals.allSatisfy { $0.tokens > 0 && allowed.contains($0.family) }
             && Set(totals.map(\.family)).count == totals.count
+    }
+}
+
+struct AdditionalFamilyTokens: Codable, Sendable, Equatable {
+    let values: [CompanionModelFamily: Int64]
+
+    init?(_ counts: [CompanionModelFamily: Int64]) {
+        let additions = counts.filter {
+            $0.value > 0 && !CompanionModelFamily.originalUsageFamilies.contains($0.key)
+        }
+        guard !additions.isEmpty else { return nil }
+        values = additions
+    }
+
+    init?(_ totals: [FamilyUsage]?) {
+        guard let totals else { return nil }
+        self.init(Dictionary(totals.map { ($0.family, $0.tokens) }, uniquingKeysWith: SaturatingMath.add))
+    }
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode([String: Int64].self)
+        var counts: [CompanionModelFamily: Int64] = [:]
+        for (key, count) in raw {
+            guard let family = CompanionModelFamily(rawValue: key) else { continue }
+            guard count > 0, !CompanionModelFamily.originalUsageFamilies.contains(family) else {
+                throw CompanionSnapshotError.invalidContent(field: "extraFamilyTokens")
+            }
+            counts[family] = count
+        }
+        values = counts
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(Dictionary(uniqueKeysWithValues: values.map { ($0.key.rawValue, $0.value) }))
+    }
+
+    func fits(_ legacy: [FamilyUsage]?) -> Bool {
+        var available = legacy?.first { $0.family == .other }?.tokens ?? 0
+        for count in values.values {
+            guard count <= available else { return false }
+            available -= count
+        }
+        return true
     }
 }
 
 public extension CompanionUsageSummary {
     var familyUsage: [FamilyUsage] {
-        fullFamilyUsage ?? FamilyUsage.totals(
+        FamilyUsage.restored(fullFamilyUsage, extra: extraFamilyTokens) ?? FamilyUsage.totals(
             models: allModels.map { ($0.family, $0.totalTokens) },
             totalTokens: totalTokens, daily: daily.map(\.measuredFamilies)
         )

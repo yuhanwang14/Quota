@@ -66,11 +66,20 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     public let outputTokens: Int64?
     public let estimatedCostUsd: Double?
     public let topModels: [WatchModelUsage]?
-    public let families: [FamilyUsage]?
+    private let legacyFamilies: [FamilyUsage]?
+    private let extraFamilyTokens: AdditionalFamilyTokens?
+    public var families: [FamilyUsage]? { FamilyUsage.restored(legacyFamilies, extra: extraFamilyTokens) }
     public let remainingModelCount: Int?
     public let remainingModelTokens: Int64?
     public let isExample: Bool
     public let languageCode: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case generatedAt, quotaUpdatedAt, usageUpdatedAt, timeZoneIdentifier, rings
+        case todayTokens, requests, cacheHitRate, inputTokens, outputTokens, estimatedCostUsd
+        case topModels, remainingModelCount, remainingModelTokens, isExample, languageCode, extraFamilyTokens
+        case legacyFamilies = "families"
+    }
 
     public init(snapshot: CompanionSnapshot, isExample: Bool, languageCode: String? = nil) {
         let today = snapshot.usage(for: .today)
@@ -87,7 +96,9 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         estimatedCostUsd = today?.estimatedCostUsd
         let ranking = today.map { CompanionModelRanking(models: $0.allModels.filter(WatchModelUsage.canDisplay)) }
         topModels = ranking?.top.map(WatchModelUsage.init)
-        families = today?.familyUsage
+        let totals = today?.familyUsage
+        legacyFamilies = FamilyUsage.legacyTotals(totals)
+        extraFamilyTokens = AdditionalFamilyTokens(totals)
         remainingModelCount = ranking?.remaining.count
         remainingModelTokens = ranking?.remainingTokens
         self.isExample = isExample
@@ -110,7 +121,8 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         guard let data = context[contextKey] as? Data, !data.isEmpty, data.count <= maximumPayloadBytes,
               let summary = try? JSONDecoder().decode(Self.self, from: data),
               !summary.isExample,
-              FamilyUsage.isValid(summary.families),
+              FamilyUsage.isValid(summary.legacyFamilies),
+              summary.extraFamilyTokens?.fits(summary.legacyFamilies) != false,
               (summary.topModels?.count ?? 0) <= CompanionModelRanking.visibleCount,
               summary.topModels?.allSatisfy(\.isValid) != false else { return nil }
         return summary

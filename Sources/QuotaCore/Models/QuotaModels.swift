@@ -83,6 +83,22 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         case "kimi", "kimi-code", "kimi-coding", "moonshot", "moonshotai", "moonshot-ai": .kimi
         case "minimax", "minimax-cn", "minimax-portal", "minimax-coding-plan": .minimax
         case "grok", "xai", "x-ai", "x.ai", "grok-build", "cursor": .grok
+        case "deepseek", "deep-seek", "deepseek-ai", "deepseek-api": .deepseek
+        case "doubao", "bytedance", "volcengine", "volcengine-ark", "volcengine-coding-plan", "byteplus": .doubao
+        case "mimo", "xiaomi", "xiaomi-mimo", "xiaomimimo": .mimo
+        case "stepfun", "stepfun-ai", "stepfunai": .stepfun
+        case "hunyuan", "tencent-hunyuan", "tencentcloud-hunyuan": .hunyuan
+        case "ernie", "wenxin", "baidu", "baidu-qianfan", "qianfan": .ernie
+        case "longcat", "meituan-longcat": .longcat
+        case "mistral", "mistral-ai", "mistralai", "codestral": .mistral
+        case "llama", "meta", "meta-llama": .llama
+        case "gemma", "google-gemma": .gemma
+        case "sonar", "perplexity", "perplexity-ai": .sonar
+        case "cohere", "cohere-ai", "cohereai": .cohere
+        case "amazon-nova", "aws-nova": .nova
+        case "phi", "microsoft-phi": .phi
+        case "nemotron", "nvidia-nemotron": .nemotron
+        case "granite", "ibm-granite": .granite
         default: nil
         }
     }

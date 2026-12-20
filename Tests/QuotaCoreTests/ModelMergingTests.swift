@@ -28,7 +28,7 @@ struct ModelMergingTests {
         #expect(ModelCanonicalizer.family(ofCanonicalID: "gpt-6.2-sol") == .gpt)
         #expect(ModelCanonicalizer.family(ofCanonicalID: "o3-pro") == .gpt)
         #expect(ModelCanonicalizer.family(ofCanonicalID: "gemini-4-argon") == .gemini)
-        #expect(ModelCanonicalizer.family(ofCanonicalID: "deepseek-v4-flash") == .other)
+        #expect(ModelCanonicalizer.family(ofCanonicalID: "deepseek-v4-flash") == .deepseek)
         #expect(ModelCanonicalizer.family(ofCanonicalID: "ox-alpha-free") == .other)
 
         #expect(ModelCanonicalizer.displayName(forCanonicalID: "claude-opus-5-5") == "Claude Opus 5.5")
@@ -457,6 +457,7 @@ struct ModelMergingTests {
 
         let deepseekModel = try #require(report.mergedModels.first { $0.canonicalID == "deepseek-v4-flash" })
         #expect(abs((deepseekModel.actualSpendUsd ?? 0) - 23.5) < 1e-6)
+        #expect(deepseekModel.family == .deepseek)
         #expect(deepseekModel.supplementedCostUsd == 0)
 
         let deepseekProvider = try #require(report.mergedProviders.first { $0.displayName == "DeepSeek" || $0.rawProviders.contains("deepseek") })

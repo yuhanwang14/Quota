@@ -41,7 +41,7 @@
 - **语言支持。**支持 English 和简体中文。Mac 可在设置里切换，iPhone 跟随系统的按 App 语言设置。
 - **自动更新。**正式公证版本会自动检查 GitHub Releases，校验 SHA-256 与 Developer ID 签名，并在面板和详情窗口关闭后于后台完成更新与重启。
 - **iPhone 伴侣。**Mac 把加密的摘要发布到你自己的 iCloud，Quota iPhone 应用和小组件据此显示同样的圆环、账号和用量。见 [iPhone](#iphone)。
-- **按品牌查看用量。** Claude、GPT、Gemini、千问、智谱 GLM、Kimi、MiniMax 和 Grok 各有图标和图表颜色。轻点品牌，可在 Mac 上筛选模型排行，或在 iPhone 上查看该品牌的模型明细。只显示有用量的品牌。额度页的三个大圆环仍显示 Claude、GPT 和 Gemini。
+- **按品牌查看用量。** Quota 能从已有记录中识别 [24 个模型系列](docs/design-system.md#model-families)，各有图标和颜色。Claude、GPT、Gemini 之后依次是 Grok、DeepSeek 和千问。只显示所选时段用过的品牌，后面的品牌会自动补位。点选品牌可在 Mac 上筛选模型排行，或在 iPhone 上查看明细。额度页仍保留 Claude、GPT 和 Gemini 三个大圆环。
 - **本地千问。** 装有 [Splash](docs/data-sources.md#splash) 的 Mac 会把 Qwen4 35B 计入同一份总用量、趋势图和模型排行。直接通过 Pi Agent 使用也能统计。
 
 ## 安装

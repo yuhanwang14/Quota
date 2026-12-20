@@ -891,44 +891,43 @@ private struct OverviewDailyActivityCard: View {
 
     private func trendLegend(for trend: PanelUsageVisualData, avgLabel: LocalizedStringResource?) -> some View {
         let families = trend.displayedFamilies
-        let split = (families.count + (avgLabel == nil ? 1 : 2)) / 2
         return ViewThatFits(in: .horizontal) {
-            legendRow(families, average: avgLabel)
-            VStack(alignment: .trailing, spacing: 6) {
-                legendRow(Array(families.prefix(split)), average: nil)
-                legendRow(Array(families.dropFirst(split)), average: avgLabel)
+            HStack(spacing: 8) {
+                legendItems(families, average: avgLabel)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)], spacing: 6) {
+                legendItems(families, average: avgLabel)
             }
         }
     }
 
-    private func legendRow(_ families: [ModelFamily], average avgLabel: LocalizedStringResource?) -> some View {
-        HStack(spacing: 8) {
-            ForEach(families, id: \.self) { family in
-                HStack(spacing: 4) {
-                    ModelBrandMark(family, size: 13)
-                    Capsule().fill(family.color).frame(width: 3, height: 10)
-                    Text(verbatim: family.displayName(locale: locale))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                }
+    @ViewBuilder
+    private func legendItems(_ families: [ModelFamily], average avgLabel: LocalizedStringResource?) -> some View {
+        ForEach(families, id: \.self) { family in
+            HStack(spacing: 4) {
+                ModelBrandMark(family, size: 13)
+                Capsule().fill(family.color).frame(width: 3, height: 10)
+                Text(verbatim: family.displayName(locale: locale))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
             }
+        }
 
-            if let avgLabel {
-                HStack(spacing: 4) {
-                    ZStack(alignment: .trailing) {
-                        Capsule()
-                            .fill(Color.primary.opacity(0.85))
-                            .frame(width: 12, height: 1.5)
-                        Circle()
-                            .fill(Color.primary.opacity(0.85))
-                            .frame(width: 4, height: 4)
-                    }
-                    Text(avgLabel)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
+        if let avgLabel {
+            HStack(spacing: 4) {
+                ZStack(alignment: .trailing) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.85))
+                        .frame(width: 12, height: 1.5)
+                    Circle()
+                        .fill(Color.primary.opacity(0.85))
+                        .frame(width: 4, height: 4)
                 }
+                Text(avgLabel)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
             }
         }
     }

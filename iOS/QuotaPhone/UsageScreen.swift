@@ -146,9 +146,10 @@ private struct FamilyUsageCard: View {
                     }
                     #if DEBUG && targetEnvironment(simulator)
                     .onAppear {
-                        if ProcessInfo.processInfo.arguments.contains("--preview-family") {
-                            selected = totals.first { $0.family == .qwen }
-                        }
+                        let args = ProcessInfo.processInfo.arguments
+                        guard let index = args.firstIndex(of: "--preview-family") else { return }
+                        let family = args.dropFirst(index + 1).first.flatMap(CompanionModelFamily.init(rawValue:)) ?? .qwen
+                        selected = totals.first { $0.family == family }
                     }
                     #endif
             }

@@ -275,8 +275,10 @@ private struct WatchReadings: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                             }
-                            ForEach(families) { item in
-                                ModelBrandMark(item.family, size: 13)
+                            ViewThatFits(in: .horizontal) {
+                                familyMarks(families, limit: 9)
+                                familyMarks(families, limit: 6)
+                                familyMarks(families, limit: 4)
                             }
                             Image(systemName: "chevron.forward")
                                 .font(.caption2.weight(.semibold))
@@ -293,6 +295,21 @@ private struct WatchReadings: View {
             }
         }
         .defaultScrollAnchor(.center, for: .alignment)
+    }
+
+    private func familyMarks(_ families: [FamilyUsage], limit: Int) -> some View {
+        let visible = families.count > limit ? max(1, limit - 2) : families.count
+        return HStack(spacing: 3) {
+            ForEach(families.prefix(visible)) { item in
+                ModelBrandMark(item.family, size: 13)
+            }
+            if families.count > visible {
+                Text(verbatim: "+\(families.count - visible)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize()
     }
 
     private var modelList: some View {

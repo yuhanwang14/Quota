@@ -29,7 +29,8 @@ public extension CompanionSnapshot {
             let kimi: Int64 = includesBrands ? 9_400_000 : 0
             let minimax: Int64 = includesBrands ? 8_000_000 : 0
             let grok: Int64 = includesBrands ? 6_500_000 : 0
-            let total = claude + gpt + gemini + qwen + glm + kimi + minimax + grok
+            let deepseek: Int64 = includesBrands ? 21_100_000 : 0
+            let total = claude + gpt + gemini + qwen + glm + kimi + minimax + grok + deepseek
             return CompanionDailyPoint(
                 date: formatter.string(from: date),
                 totalTokens: total,
@@ -42,6 +43,7 @@ public extension CompanionSnapshot {
                 kimiTokens: kimi > 0 ? kimi : nil,
                 minimaxTokens: minimax > 0 ? minimax : nil,
                 grokTokens: grok > 0 ? grok : nil,
+                additionalTokens: [.deepseek: deepseek],
                 otherTokens: 0
             )
         }
@@ -73,6 +75,7 @@ public extension CompanionSnapshot {
             let qwen = points.reduce(Int64(0)) { $0 + ($1.qwenTokens ?? 0) }
             let cloudQwen = includesBrands ? Int64(days) * 4_800_000 : 0
             if includesBrands {
+                models.append(model("DeepSeek V4 Pro", .deepseek, Int64(days) * 21_100_000, 27))
                 models.append(model("Qwen Plus", .qwen, cloudQwen, 7))
                 models.append(model("GLM-5.4", .glm, points.reduce(0) { $0 + ($1.glmTokens ?? 0) }, 31))
                 models.append(model("Kimi K3", .kimi, points.reduce(0) { $0 + ($1.kimiTokens ?? 0) }, 19))
@@ -100,9 +103,10 @@ public extension CompanionSnapshot {
             )
         }
 
+        let featured: [CompanionModelFamily] = [.grok, .deepseek, .qwen, .glm, .kimi, .minimax]
         let extraGroups = includesBrands ? [CompanionAccountGroup(
             group: .other,
-            accounts: CompanionModelFamily.additionalFamilies.enumerated().map { index, family in
+            accounts: featured.enumerated().map { index, family in
                 CompanionAccount(
                     id: "demo-\(index)", name: "d***\(index)", providerBrand: family,
                     poolLabel: nil, slotTag: nil, planTitle: nil, planLevel: nil, isStarred: false, status: .normal,

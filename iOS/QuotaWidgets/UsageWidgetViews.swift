@@ -439,24 +439,40 @@ private struct WeekBars: View {
                 let present = CompanionModelFamily.allCases.filter { family in
                     days.contains { $0.families[family, default: 0] > 0 }
                 }
-                HStack(spacing: 3) {
-                    ForEach(present, id: \.self) { family in
-                        HStack(spacing: 3) {
-                            ModelBrandMark(family, size: 13)
-                            if present.count <= 4 {
-                                Text(family.displayName(locale: locale)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Capsule().fill(family.color).frame(width: 3, height: 10)
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(family.displayName(locale: locale))
-                        if family != present.last { Spacer(minLength: 0) }
+                ViewThatFits(in: .horizontal) {
+                    if present.count <= 4 {
+                        legend(present, limit: 4, labelled: true)
                     }
+                    legend(present, limit: 11, labelled: false)
+                    legend(present, limit: 7, labelled: false)
+                    legend(present, limit: 4, labelled: false)
                 }
-                .lineLimit(1).minimumScaleFactor(0.75)
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func legend(_ families: [CompanionModelFamily], limit: Int, labelled: Bool) -> some View {
+        let visible = families.count > limit ? limit - 1 : families.count
+        return HStack(spacing: 5) {
+            ForEach(families.prefix(visible), id: \.self) { family in
+                HStack(spacing: 3) {
+                    ModelBrandMark(family, size: 13)
+                    if labelled {
+                        Text(family.displayName(locale: locale)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Capsule().fill(family.color).frame(width: 3, height: 10)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(family.displayName(locale: locale))
+            }
+            if families.count > visible {
+                Text(verbatim: "+\(families.count - visible)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize()
     }
 }
 

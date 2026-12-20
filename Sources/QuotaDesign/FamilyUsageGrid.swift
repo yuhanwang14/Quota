@@ -20,8 +20,20 @@ public struct FamilyUsageGrid: View {
     }
 
     public var body: some View {
-        let columns = [GridItem(.adaptive(minimum: width), spacing: 6, alignment: .leading)]
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+        ViewThatFits(in: .horizontal) {
+            if totals.count > 2 {
+                grid(columns: 3).frame(minWidth: 3 * width + 12)
+            }
+            if totals.count > 1 {
+                grid(columns: 2).frame(minWidth: 2 * width + 6)
+            }
+            grid(columns: 1)
+        }
+    }
+
+    private func grid(columns count: Int) -> some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .leading), count: count)
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
             ForEach(totals) { total in
                 let family = total.family
                 let selected = selection == family

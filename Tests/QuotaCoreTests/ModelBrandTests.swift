@@ -27,6 +27,56 @@ struct ModelBrandTests {
         #expect(ModelCanonicalizer.displayName(forCanonicalID: "grok-4.5") == "Grok 4.5")
     }
 
+    @Test("Brand discovery follows the served model, including direct IDs and gateway namespaces")
+    func expandedModelIDs() {
+        let cases: [(ModelFamily, [String])] = [
+            (.deepseek, ["deepseek-ai/DeepSeek-R1-Distill-Qwen-32B", "deepseek-v4-pro", "DeepSeek-Chat",
+                         "deepseek:deepseek-reasoner", "DeepSeek-V3.2", "deepseek-r1:8b"]),
+            (.doubao, ["doubao-seed-1-6-250615", "bytedance-seed-1.6"]),
+            (.mimo, ["XiaomiMiMo/MiMo-V2.5-Pro", "xiaomi-mimo-v2-flash"]),
+            (.stepfun, ["stepfun-ai/Step-3.5-Flash", "stepfun/step3"]),
+            (.hunyuan, ["hunyuan-turbo", "tencent-hunyuan-a13b"]),
+            (.ernie, ["baidu/ERNIE-4.5-21B-A3B-PT", "wenxin-4"]),
+            (.longcat, ["meituan-longcat/LongCat-Flash-Chat"]),
+            (.mistral, ["mistralai/Mistral-Small", "Codestral-2508", "Devstral-small", "mixtral-8x7b"]),
+            (.llama, ["meta-llama/Llama-4-Scout", "eu.meta.llama3-2-3b-instruct-v1:0"]),
+            (.gemma, ["google/gemma-3-27b-it", "codegemma:7b"]),
+            (.sonar, ["perplexity/sonar-pro", "sonar-deep-research"]),
+            (.cohere, ["cohere/command-r-plus", "cohere.command-r-v1:0"]),
+            (.nova, ["us.amazon.nova-pro-v1:0", "amazon/nova-lite-v1", "global.amazon.nova-2-lite-v1:0"]),
+            (.phi, ["microsoft/phi-4-mini-instruct"]),
+            (.nemotron, ["nvidia/NVIDIA-Nemotron-3-Nano", "nvidia/Llama-3.1-Nemotron-70B-Instruct"]),
+            (.granite, ["ibm-granite/granite-4-h-small"]),
+            (.other, ["deepseekers", "my-deepseek-pro", "my-glm", "step-by-step", "phish", "command-line",
+                      "my-llama", "metaphor", "gemmate", "novator", "custom:deepseek-chat", "auto"])
+        ]
+        for (expected, models) in cases {
+            for model in models {
+                let id = ModelCanonicalizer.canonicalID(model, provider: .opencodeGo)
+                #expect(ModelCanonicalizer.family(ofCanonicalID: id) == expected, "\(model)")
+            }
+        }
+    }
+
+    @Test("Only direct provider identities get a branded quota group")
+    func directProviders() {
+        let providers: [(String, ModelFamily)] = [
+            ("deepseek", .deepseek), ("volcengine-ark", .doubao), ("xiaomi-mimo", .mimo), ("stepfun-ai", .stepfun),
+            ("tencent-hunyuan", .hunyuan), ("wenxin", .ernie), ("meituan-longcat", .longcat), ("mistral-ai", .mistral),
+            ("meta-llama", .llama), ("google-gemma", .gemma), ("perplexity", .sonar), ("cohere", .cohere),
+            ("amazon-nova", .nova), ("microsoft-phi", .phi), ("nvidia-nemotron", .nemotron), ("ibm-granite", .granite)
+        ]
+        for (name, family) in providers {
+            #expect(ProviderID(rawValue: name).quotaBrand == family)
+        }
+        for id in ["bedrock", "openrouter", "opencode-go", "openai-compatible", "ollama", "custom"] {
+            #expect(ProviderID(rawValue: id).quotaBrand == nil)
+        }
+        let sparse = ["moonshot", "deepseek", "xai"].map(ProviderID.init(rawValue:))
+        let sections = ModelFamily.sections(for: sparse, brand: \.quotaBrand)
+        #expect(sections.map(\.family) == [.grok, .deepseek, .kimi])
+    }
+
     @Test("Provider prefixes normalize consistently while model tags stay distinct")
     func namespacedModels() {
         #expect(ModelCanonicalizer.canonicalID("zai:glm-5.2") == "glm-5.2")
@@ -108,7 +158,9 @@ struct ModelBrandTests {
         let chart = CompanionActivity(points: usage.daily, range: .all, asOf: now, timeZone: .gmt)
         #expect(chart.days.last?.total == 400)
         #expect(usage.estimatedCostUsd == 1.5)
-        for family in ModelFamily.additionalFamilies + [.other] {
+        let active: [ModelFamily] = [.grok, .qwen, .glm, .kimi, .minimax, .other]
+        #expect(usage.familyUsage.map(\.family) == active)
+        for family in active {
             let value: Int64 = family == .qwen ? 150 : 50
             #expect(report.days.first?.tokensByFamily[family] == value)
             #expect(chart.weeks.last?.families[family] == value)
@@ -119,12 +171,12 @@ struct ModelBrandTests {
 
     @Test("Provider section aliases do not create quota accounts from local installations")
     func providerSections() {
-        let providers = ["kimi-code", "qwen", "moonshotai", "minimax", "xai", "unknown", "zai", "cursor"]
+        let providers = ["kimi-code", "qwen", "moonshotai", "minimax", "xai", "unknown", "zai", "cursor", "deepseek"]
             .map(ProviderID.init(rawValue:))
         let sections = ModelFamily.sections(for: providers, brand: \.quotaBrand)
-        #expect(sections.map(\.family) == [.qwen, .glm, .kimi, .minimax, .grok, .other])
-        #expect(sections[2].accounts.map(\.rawValue) == ["kimi-code", "moonshotai"])
-        #expect(sections[4].accounts.map(\.rawValue) == ["xai", "cursor"])
+        #expect(sections.map(\.family) == [.grok, .deepseek, .qwen, .glm, .kimi, .minimax, .other])
+        #expect(sections[4].accounts.map(\.rawValue) == ["kimi-code", "moonshotai"])
+        #expect(sections[0].accounts.map(\.rawValue) == ["xai", "cursor"])
         #expect(sections.flatMap(\.accounts).count == providers.count)
         #expect(providers.allSatisfy { $0.visualGroup == .other })
         #expect(ProviderID(rawValue: "splash-local").quotaBrand == nil)

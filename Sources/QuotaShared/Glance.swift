@@ -58,6 +58,7 @@ public extension CompanionSnapshot {
                         geminiTokens: point.geminiTokens, qwenTokens: point.qwenTokens,
                         glmTokens: point.glmTokens, kimiTokens: point.kimiTokens,
                         minimaxTokens: point.minimaxTokens, grokTokens: point.grokTokens,
+                        additionalTokens: point.extraFamilyTokens?.values ?? [:],
                         otherTokens: point.otherTokens
                     )
                 },

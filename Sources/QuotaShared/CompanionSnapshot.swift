@@ -426,6 +426,7 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
     public let kimiTokens: Int64?
     public let minimaxTokens: Int64?
     public let grokTokens: Int64?
+    let extraFamilyTokens: AdditionalFamilyTokens?
     public let otherTokens: Int64
 
     public init(
@@ -440,6 +441,7 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
         kimiTokens: Int64? = nil,
         minimaxTokens: Int64? = nil,
         grokTokens: Int64? = nil,
+        additionalTokens: [CompanionModelFamily: Int64] = [:],
         otherTokens: Int64
     ) {
         self.date = date
@@ -453,16 +455,19 @@ public struct CompanionDailyPoint: Codable, Sendable, Equatable {
         self.kimiTokens = kimiTokens
         self.minimaxTokens = minimaxTokens
         self.grokTokens = grokTokens
+        self.extraFamilyTokens = AdditionalFamilyTokens(additionalTokens)
         self.otherTokens = otherTokens
     }
 
     var measuredFamilies: [CompanionModelFamily: Int64] {
-        [
+        var counts: [CompanionModelFamily: Int64] = [
             .claude: max(0, claudeTokens), .gpt: max(0, gptTokens),
             .gemini: max(0, geminiTokens), .qwen: max(0, qwenTokens ?? 0),
             .glm: max(0, glmTokens ?? 0), .kimi: max(0, kimiTokens ?? 0),
             .minimax: max(0, minimaxTokens ?? 0), .grok: max(0, grokTokens ?? 0)
         ]
+        if let extraFamilyTokens { counts.merge(extraFamilyTokens.values, uniquingKeysWith: max) }
+        return counts
     }
 }
 
@@ -528,6 +533,7 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
     public let models: [CompanionModelRow]
     let additionalModels: [CompanionModelRow]?
     let fullFamilyUsage: [FamilyUsage]?
+    let extraFamilyTokens: AdditionalFamilyTokens?
 
     public var allModels: [CompanionModelRow] {
         guard let additionalModels else { return models }
@@ -558,7 +564,8 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
         self.estimatedCostUsd = estimatedCostUsd
         self.unpricedTokens = unpricedTokens
         self.daily = daily
-        self.fullFamilyUsage = fullFamilyUsage
+        self.fullFamilyUsage = FamilyUsage.legacyTotals(fullFamilyUsage)
+        self.extraFamilyTokens = AdditionalFamilyTokens(fullFamilyUsage)
         let legacyLimit = CompanionSnapshotCodec.legacyModelRows
         self.models = Array(models.prefix(legacyLimit))
         additionalModels = models.count > legacyLimit ? Array(models.dropFirst(legacyLimit)) : nil

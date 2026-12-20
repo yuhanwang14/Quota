@@ -27,17 +27,35 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 
 ## Model families
 
+The ring families come first. Claude uses system orange, GPT uses system blue and Gemini uses system purple. The other families follow in the order below. Show a tile only when a family has positive usage for the selected period. Collapse the grid from three columns to two or one for larger text and narrow windows. Keep the model ranking sorted by token count.
+
 Each logo has a name and a numeric value in the breakdown. VoiceOver reads the label once. Use the shared [offline artwork](../THIRD_PARTY_NOTICES.md#provider-and-model-marks). The following chart colours adapt the product identities to small marks on light and dark surfaces. Apple Watch uses the dark palette.
 
 | Family | Light | Dark | Reference |
 | --- | --- | --- | --- |
+| Grok | `#202124` | `#ECEDEF` | [Grok](https://x.ai/grok) |
+| DeepSeek | `#4D6BFE` | `#7397FF` | [DeepSeek](https://api-docs.deepseek.com/updates/) |
 | Qwen | `#082DFF` | `#7185FF` | [Qwen](https://qwen.ai/) |
 | Zhipu GLM | `#5269D9` | `#A2AAFF` | [Z.ai](https://z.ai/) |
 | Kimi | `#0088CF` | `#42C7FF` | [Kimi Brand Book](https://www.kimi.com/en/resources/kimi-brand) |
 | MiniMax | `#E2167E` | `#FF629F` | [MiniMax](https://www.minimax.io/) |
-| Grok | `#202124` | `#ECEDEF` | [Grok](https://x.ai/grok) |
+| Doubao | `#008B91` | `#4EDBDC` | [Doubao](https://console.volcengine.com/ark/region%3Acn-beijing/docs/model-release-announcement) |
+| MiMo | `#BC4D24` | `#FF9B73` | [Xiaomi MiMo](https://huggingface.co/XiaomiMiMo/models) |
+| StepFun | `#235DCA` | `#74B8FF` | [StepFun](https://platform.stepfun.ai/docs/en/guides/models/step-3.5-flash) |
+| Hunyuan | `#197CB1` | `#43BDF9` | [Tencent Hunyuan](https://cloud.tencent.com/document/product/1729/97765) |
+| ERNIE | `#6B52D1` | `#BC91FA` | [Baidu ERNIE](https://huggingface.co/baidu/ERNIE-4.5-21B-A3B-PT) |
+| LongCat | `#0D9042` | `#36DF6A` | [Meituan LongCat](https://huggingface.co/meituan-longcat/LongCat-Flash-Chat) |
+| Mistral | `#DB3C1B` | `#FF603C` | [Mistral AI](https://docs.mistral.ai/models) |
+| Llama | `#0064CF` | `#60A3FF` | [Meta Llama](https://huggingface.co/meta-llama/Llama-4-Scout-17B-16E-Instruct) |
+| Gemma | `#2794AE` | `#64DCFC` | [Google Gemma](https://ai.google.dev/gemma/docs) |
+| Sonar | `#107C8E` | `#4BD9CF` | [Perplexity Sonar](https://docs.perplexity.ai/) |
+| Cohere | `#C14667` | `#FF8D99` | [Cohere](https://docs.cohere.com/docs/models) |
+| Nova | `#7041B8` | `#B98CEF` | [Amazon Nova](https://docs.aws.amazon.com/nova/latest/userguide/what-is-nova.html) |
+| Phi | `#188258` | `#52D59E` | [Microsoft Phi](https://huggingface.co/microsoft/Phi-4-mini-instruct) |
+| Nemotron | `#548800` | `#99D247` | [NVIDIA Nemotron](https://build.nvidia.com/spark/nemotron/overview) |
+| Granite | `#1155BC` | `#79A3FF` | [IBM Granite](https://www.ibm.com/granite/docs/models/granite4-0) |
 
-Use the same family for local and hosted Qwen. Keep per-model prices in the details. Group provider accounts separately from usage as described in [ADR 0031](adr/0031-model-family-usage.md).
+Use the same family for local and hosted Qwen. Keep per-model prices in the details. Group provider accounts separately from usage as described in [ADR 0031](adr/0031-model-family-usage.md). See [ADR 0032](adr/0032-extensible-family-totals.md) for the transfer format and behaviour on older devices.
 
 ## Verification
 

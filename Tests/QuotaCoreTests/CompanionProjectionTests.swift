@@ -91,7 +91,7 @@ struct CompanionProjectionTests {
     @Test("Brand sections keep the three quota rings unchanged and share one compatible provider group")
     func brandSections() throws {
         let base = quotaSnapshot()
-        let rows = ["zai", "qwen", "minimax", "kimi", "xai", "unknown"].enumerated().map { index, id in
+        let rows = ["zai", "deepseek", "qwen", "minimax", "kimi", "xai", "unknown"].enumerated().map { index, id in
             ocxAccount(id: "account-\(index)", provider: ProviderID(rawValue: id), displayName: "d***\(index)", plan: nil, remaining: 0.95)
         }
         let snapshot = CoordinatorSnapshot(
@@ -107,7 +107,7 @@ struct CompanionProjectionTests {
         #expect(phone.groups.filter { $0.group == .other }.count == 1)
         let accounts = try #require(phone.groups.first { $0.group == .other }?.accounts)
         let sections = CompanionModelFamily.sections(for: accounts, brand: \.providerBrand)
-        #expect(sections.map(\.family) == [.qwen, .glm, .kimi, .minimax, .grok, .other])
+        #expect(sections.map(\.family) == [.grok, .deepseek, .qwen, .glm, .kimi, .minimax, .other])
         #expect(sections.allSatisfy { $0.accounts.count == 1 })
     }
 
@@ -291,7 +291,9 @@ struct CompanionProjectionTests {
         """
         let accounts = try OcxQuotaMapper.map(jsonData: Data(json.utf8))
         #expect(Set(accounts.compactMap(\.disambiguator)) == ["acctol", "acctoz", "slotze", "sloton"])
-        #expect(Set(accounts.filter { $0.accountKind == .apiKey }.map(\.displayName)) == ["DeepSeek API #keya", "DeepSeek API #keyb"])
+        let apiNames = Set(accounts.filter { $0.accountKind == .apiKey }.map(\.displayName))
+        #expect(apiNames.count == 2)
+        #expect(apiNames.allSatisfy { $0.hasPrefix("DeepSeek API #") && !$0.contains("#key") })
 
         var snapshot = CoordinatorSnapshot(ocxAccounts: SourceFetchState(value: accounts, fetchedAt: now))
         snapshot.sourceAvailability.availability[.agy] = .notInstalled

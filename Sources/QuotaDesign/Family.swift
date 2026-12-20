@@ -7,8 +7,8 @@ public extension CompanionModelFamily {
         case .claude: .orange
         case .gpt: .blue
         case .gemini: .purple
-        case .qwen, .glm, .kimi, .minimax, .grok: Color("usage-\(rawValue)", bundle: .module)
         case .other: .secondary
+        default: Color("usage-\(rawValue)", bundle: .module)
         }
     }
 }
