@@ -36,3 +36,5 @@ Quota previously required downloading each new DMG manually from GitHub Releases
 - `UpdateNetworkClient.swift` is the sole exception to the zero-network policy, enforced statically by `scripts/audit-readonly.sh`.
 - Local ad-hoc builds never self-replace, while official notarized builds update seamlessly in the background without third-party dependencies.
 - Release automation in CI depends only on `actions/checkout`, Xcode/Swift on `macos-26`, `brew install uv` for pinned `dmgbuild`, and repository signing/notary secrets.
+
+See [ADR 0034](0034-sync-and-update-cancellation.md) for cancellation and account invalidation.

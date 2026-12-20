@@ -16,7 +16,13 @@ struct CompanionCloudUpload: Sendable {
     let schemaVersion: Int
 }
 
-actor CompanionCloudSync {
+protocol CompanionPublishing: Sendable {
+    func accountState() async -> CompanionCloudAccountState
+    func save(_ upload: CompanionCloudUpload) async throws(CompanionSyncError)
+    func deleteRecord(named recordName: String) async throws(CompanionSyncError)
+}
+
+actor CompanionCloudSync: CompanionPublishing {
     nonisolated static let accountChangedNotification: Notification.Name = .CKAccountChanged
 
     private let container: CKContainer
@@ -88,6 +94,7 @@ actor CompanionCloudSync {
     }
 
     private func createZone() async throws {
+        try Task.checkCancellation()
         let results = try await database.modifyRecordZones(saving: [CKRecordZone(zoneID: zoneID)], deleting: [])
         _ = try results.saveResults[zoneID]?.get()
         isZoneReady = true
@@ -99,6 +106,7 @@ actor CompanionCloudSync {
         record.encryptedValues[CompanionCloudSchema.payloadKey] = upload.payload
         record[CompanionCloudSchema.generatedAtKey] = upload.generatedAt
         record[CompanionCloudSchema.schemaVersionKey] = upload.schemaVersion
+        try Task.checkCancellation()
         let results = try await database.modifyRecords(
             saving: [record],
             deleting: [],

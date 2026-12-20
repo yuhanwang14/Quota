@@ -76,3 +76,5 @@ CloudKit entitlements are restricted on macOS. A Developer ID build that claims 
 - The record type `MacSnapshot` with the encrypted `payload` field must be deployed to the Production environment in the CloudKit console before release builds can save.
 - Each Mac keeps one record of about 10 KB in the user's iCloud storage.
 - Macs on earlier versions publish nothing. The iPhone app ignores payloads whose `schemaVersion` is newer than it understands.
+
+See [ADR 0034](0034-sync-and-update-cancellation.md) for cancellation and account invalidation.

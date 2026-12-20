@@ -44,6 +44,7 @@ enum CompanionCloudSync {
             let userHash = try await identity(in: container)
             try Task.checkCancellation()
             await verified(userHash)
+            try Task.checkCancellation()
             let subscribed = await saveSubscriptionIfNeeded(in: container, userHash: userHash)
             try Task.checkCancellation()
             let records = try await fetchSnapshotRecords(from: container.privateCloudDatabase)
@@ -87,6 +88,7 @@ enum CompanionCloudSync {
         let subscription = CKDatabaseSubscription(subscriptionID: CompanionCloudSchema.subscriptionIdentifier)
         subscription.recordType = CompanionCloudSchema.recordType
         subscription.notificationInfo = notificationInfo
+        guard !Task.isCancelled else { return false }
         let results = try? await container.privateCloudDatabase.modifySubscriptions(saving: [subscription], deleting: [])
         if case .success? = results?.saveResults[CompanionCloudSchema.subscriptionIdentifier] {
             return true

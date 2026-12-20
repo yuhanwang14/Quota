@@ -19,3 +19,5 @@ An active session publishes on refresh, account change, example toggle and watch
 ## Consequences
 
 The watch depends on the paired iPhone. Delivery and removal are asynchronous. The paired watch can show its last reading until the system delivers a replacement. Sending a context does not confirm receipt. There are no new CloudKit permissions or additional service credentials on the watch.
+
+See [ADR 0034](0034-sync-and-update-cancellation.md) for cancellation and account invalidation.

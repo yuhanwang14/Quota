@@ -14,7 +14,7 @@ final class CompanionSyncController {
     private(set) var status: CompanionSyncStatus
 
     @ObservationIgnored
-    private let cloud: CompanionCloudSync?
+    private let cloud: (any CompanionPublishing)?
     @ObservationIgnored
     private let nowProvider: @MainActor () -> Date
     @ObservationIgnored
@@ -61,6 +61,7 @@ final class CompanionSyncController {
 
     init(
         eligibility: CompanionSyncEligibility = CompanionSyncEligibility.current(),
+        publisher: (any CompanionPublishing)? = nil,
         nowProvider: @escaping @MainActor () -> Date = { Date() },
         isEnabledProvider: @escaping @MainActor () -> Bool,
         inputProvider: @escaping @MainActor () -> CompanionSyncInput,
@@ -68,7 +69,7 @@ final class CompanionSyncController {
         usageRefresher: @escaping @MainActor () async -> Void,
         disableSync: @escaping @MainActor () -> Void
     ) {
-        self.cloud = CompanionCloudSync(eligibility: eligibility)
+        self.cloud = eligibility.isEligible ? (publisher ?? CompanionCloudSync(eligibility: eligibility)) : nil
         self.status = eligibility.isEligible ? .off : .localBuild
         self.nowProvider = nowProvider
         self.isEnabledProvider = isEnabledProvider
@@ -93,15 +94,13 @@ final class CompanionSyncController {
     }
 
     func reconcile() {
-        guard isStarted, isEligible else { return }
+        guard isStarted, isEligible, deletionTask == nil else { return }
         if isEnabledProvider() {
             activate()
             return
         }
         deactivate()
-        if deletionTask == nil {
-            status = .off
-        }
+        status = .off
     }
 
     func stateDidChange() {
@@ -137,6 +136,7 @@ final class CompanionSyncController {
         let recordName = recordNameProvider(false)
         let inFlightPublish = publishTask
         disableSync()
+        deactivate()
         status = .deleting
         deletionTask = Task { [weak self] in
             await inFlightPublish?.value
@@ -171,6 +171,7 @@ final class CompanionSyncController {
         guard isActive else { return }
         isActive = false
         generation &+= 1
+        publishTask?.cancel()
         scheduleTask?.cancel()
         scheduleTask = nil
         scheduledBuildDate = nil
@@ -263,7 +264,7 @@ final class CompanionSyncController {
     }
 
     private func runPublishCycle(expectedGeneration: UInt64) async {
-        guard let cloud else { return }
+        guard let cloud, isCurrent(expectedGeneration) else { return }
         let builtAt = nowProvider()
         if accountState != .available {
             let state = await cloud.accountState()
@@ -346,12 +347,12 @@ final class CompanionSyncController {
 
     private func finishDeletion(failure: CompanionSyncFailure?) {
         deletionTask = nil
-        guard !isActive else { return }
         status = failure.map(CompanionSyncStatus.deletionFailed) ?? .off
+        if isEnabledProvider() { reconcile() }
     }
 
     private func isCurrent(_ expectedGeneration: UInt64) -> Bool {
-        isActive && generation == expectedGeneration
+        isActive && generation == expectedGeneration && !Task.isCancelled
     }
 
     private nonisolated static func makePayload(from input: CompanionSyncInput, now: Date) async -> CompanionPayload? {

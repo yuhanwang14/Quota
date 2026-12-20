@@ -31,6 +31,13 @@ enum AppUpdateStatus: Equatable, Sendable {
 @MainActor
 @Observable
 final class AppUpdateController {
+    private enum Operation {
+        case automaticCheck
+        case automaticTransfer
+        case manual
+        case installing
+    }
+
     private enum DefaultsKey {
         static let lastUpdateCheckAt = "com.yuhanwang.quota.lastUpdateCheckAt"
     }
@@ -66,6 +73,8 @@ final class AppUpdateController {
     private var scheduleTask: Task<Void, Never>?
     @ObservationIgnored
     private var activeOperationTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var operation: Operation?
     @ObservationIgnored
     private var isStarted = false
     @ObservationIgnored
@@ -133,9 +142,9 @@ final class AppUpdateController {
         needsStartupEligibilityRefresh = true
         scheduleTask?.cancel()
         scheduleTask = nil
-        activeOperationTask?.cancel()
-        activeOperationTask = nil
+        cancelOperation()
         clearStagedDownload()
+        status = .idle
     }
 
     func refreshEligibility() {
@@ -152,6 +161,14 @@ final class AppUpdateController {
     }
 
     func onPreferencesChanged() {
+        switch operation {
+        case .automaticCheck where !automaticallyChecksProvider():
+            cancelOperation()
+        case .automaticTransfer where !automaticallyChecksProvider() || !automaticallyInstallsProvider():
+            cancelOperation()
+        default:
+            break
+        }
         rescheduleBackgroundLoop()
         if automaticallyChecksProvider(),
            automaticallyInstallsProvider(),
@@ -160,7 +177,7 @@ final class AppUpdateController {
            let release = latestRelease,
            case .available = status,
            activeOperationTask == nil {
-            launchOperation { [weak self] in
+            launchOperation(.automaticTransfer) { [weak self] in
                 _ = await self?.performDownload(release: release)
             }
         }
@@ -195,11 +212,31 @@ final class AppUpdateController {
         }
     }
 
+    private func cancelOperation() {
+        activeOperationTask?.cancel()
+        activeOperationTask = nil
+        operation = nil
+        if let stagedDownload {
+            status = .readyToInstall(stagedDownload.release.version)
+        } else if let latestRelease {
+            status = .available(latestRelease.version)
+        } else {
+            status = .idle
+        }
+    }
+
     @discardableResult
-    private func launchOperation(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+    private func launchOperation(
+        _ kind: Operation = .manual,
+        run: @escaping @MainActor () async -> Void
+    ) -> Task<Void, Never> {
+        operation = kind
         let task = Task { @MainActor [weak self] in
-            await operation()
+            guard !Task.isCancelled else { return }
+            await run()
+            guard !Task.isCancelled else { return }
             self?.activeOperationTask = nil
+            self?.operation = nil
             self?.rescheduleBackgroundLoop()
         }
         activeOperationTask = task
@@ -234,7 +271,7 @@ final class AppUpdateController {
                isDetailWindowVisible: isDetailWindowVisibleProvider()
            ),
            activeOperationTask == nil {
-            let task = launchOperation { [weak self] in
+            let task = launchOperation(.automaticTransfer) { [weak self] in
                 await self?.performInstall(from: staged)
             }
             await task.value
@@ -250,7 +287,7 @@ final class AppUpdateController {
             lastPersistedCheckAt: persistedCheckAt,
             now: now
         ), activeOperationTask == nil {
-            let task = launchOperation { [weak self] in
+            let task = launchOperation(.automaticCheck) { [weak self] in
                 await self?.performCheck(isAutomatic: true)
             }
             await task.value
@@ -314,8 +351,9 @@ final class AppUpdateController {
 
                 clearStagedDownload()
                 if eligibility.isEligible && automaticallyChecksProvider() && automaticallyInstallsProvider() {
+                    operation = .automaticTransfer
                     guard let downloaded = await performDownload(release: release) else {
-                        if case .available = status {
+                        if !Task.isCancelled, case .available = status {
                             markCheckSucceeded(checkTime)
                         }
                         return
@@ -329,11 +367,16 @@ final class AppUpdateController {
                     markCheckSucceeded(checkTime)
                 }
             }
-        } catch is CancellationError {
-            return
-        } catch let updateError as AppUpdateError {
-            status = .failed(.updateError(updateError))
         } catch {
+            handleNetworkFailure(error)
+        }
+    }
+
+    private func handleNetworkFailure(_ error: any Error) {
+        guard !Task.isCancelled else { return }
+        if let updateError = error as? AppUpdateError {
+            status = .failed(.updateError(updateError))
+        } else {
             status = .failed(.sanitizedMessage(TextSanitizer.sanitizeErrorSummary(error.localizedDescription)))
         }
     }
@@ -374,13 +417,8 @@ final class AppUpdateController {
             stagedDownload = downloaded
             status = .readyToInstall(release.version)
             return downloaded
-        } catch is CancellationError {
-            return nil
-        } catch let updateError as AppUpdateError {
-            status = .failed(.updateError(updateError))
-            return nil
         } catch {
-            status = .failed(.sanitizedMessage(TextSanitizer.sanitizeErrorSummary(error.localizedDescription)))
+            handleNetworkFailure(error)
             return nil
         }
     }
@@ -388,12 +426,29 @@ final class AppUpdateController {
     private func performInstall(from staged: StagedUpdateDownload) async {
         await refreshEligibilityAsync()
         guard !Task.isCancelled else { return }
+        if operation == .automaticTransfer {
+            guard UpdateSchedulePolicy.shouldInstallAutomatically(
+                automaticallyChecksForUpdates: automaticallyChecksProvider(),
+                automaticallyInstallsUpdates: automaticallyInstallsProvider(),
+                eligibility: eligibility,
+                hasVerifiedUpdate: true,
+                isPanelVisible: isPanelVisibleProvider(),
+                isDetailWindowVisible: isDetailWindowVisibleProvider()
+            ) else {
+                if !eligibility.isEligible {
+                    clearStagedDownload()
+                    status = .available(staged.release.version)
+                }
+                return
+            }
+        }
         guard eligibility.isEligible else {
             clearStagedDownload()
             status = .available(staged.release.version)
             return
         }
 
+        operation = .installing
         status = .installing(staged.release.version)
         let runningBundleURL = bundleProvider().bundleURL
         do {
