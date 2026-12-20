@@ -53,6 +53,8 @@ public struct PricedTokenCounts: Equatable, Sendable {
 }
 
 public enum ModelPriceCatalog {
+    static let managedLocalModel = "local/Qwen4-35B-A3B-Unbound"
+
     public static func price(for model: String, provider: String? = nil, onDay day: String) -> ModelPrice? {
         let canonical = ModelCanonicalizer.canonicalID(model)
         return entries.first { $0.modelID == canonical && $0.applies(onDay: day) && $0.applies(toProvider: provider) }
@@ -77,6 +79,10 @@ public enum ModelPriceCatalog {
             + Double(max(0, tokens.cacheWrite)) * writeRate
             + Double(max(0, tokens.output)) * outputRate
         return dollarsPerMillion / 1_000_000
+    }
+
+    public static func isManagedLocalModel(provider: ProviderID, model: String) -> Bool {
+        provider.rawValue == "splash-local" && model == managedLocalModel
     }
 
     public static func isFreeOcxUsage(provider: ProviderID, model: String) -> Bool {

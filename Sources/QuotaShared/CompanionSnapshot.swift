@@ -544,6 +544,7 @@ public struct CompanionSnapshot: Codable, Sendable, Equatable {
     public let overallAlertLevel: CompanionAlertLevel
     public let groups: [CompanionAccountGroup]
     public let usage: [CompanionUsageSummary]
+    public let localModel: LocalModelSummary?
 
     public init(
         schemaVersion: Int = CompanionSnapshot.currentSchemaVersion,
@@ -554,7 +555,8 @@ public struct CompanionSnapshot: Codable, Sendable, Equatable {
         rings: [CompanionRing],
         overallAlertLevel: CompanionAlertLevel,
         groups: [CompanionAccountGroup],
-        usage: [CompanionUsageSummary]
+        usage: [CompanionUsageSummary],
+        localModel: LocalModelSummary? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.generatedAt = generatedAt
@@ -565,6 +567,7 @@ public struct CompanionSnapshot: Codable, Sendable, Equatable {
         self.overallAlertLevel = overallAlertLevel
         self.groups = groups
         self.usage = usage
+        self.localModel = localModel
     }
 
     public func usage(for range: CompanionUsageRange) -> CompanionUsageSummary? {

@@ -38,9 +38,7 @@ struct QuotaTabView: View {
         VStack(alignment: .leading, spacing: PanelMetrics.groupSpacing) {
             sourceBanners(ocxState: ocxState, agyState: agyState, now: now)
 
-            if bothEmpty {
-                emptyOrLoadingCard(ocxState: ocxState, agyState: mergedAgyState)
-            } else {
+            if !bothEmpty {
                 VStack(spacing: QuotaStyle.small) {
                     let readings = store.menuBarContent().providerReadings
                     if !readings.isEmpty {
@@ -48,7 +46,16 @@ struct QuotaTabView: View {
                     }
                     todaySummaryStrip(now: now)
                 }
+            }
+
+            if let model = store.localModel {
+                LocalModelCard(store: store, model: model)
+            }
+
+            if !bothEmpty {
                 providerGroups(ocxState: ocxState, agyState: agyState, now: now)
+            } else if store.localModel == nil || store.hasAnyActiveQuotaSource() {
+                emptyOrLoadingCard(ocxState: ocxState, agyState: mergedAgyState)
             }
         }
     }
@@ -221,7 +228,7 @@ struct QuotaTabView: View {
         let targetKey = store.panelOverviewCacheKey(for: .today, now: now)
         let cachedEntry = store.panelOverviewEntry(for: .today, expectedKey: targetKey)
         let activeReport: OverviewReport? = {
-            guard let report = cachedEntry?.report, !report.participatingSources.isEmpty else {
+            guard let report = cachedEntry?.report, report.hasUsage else {
                 return nil
             }
             return report

@@ -106,6 +106,7 @@ final class AppStore {
     private var updateController: AppUpdateController!
     private let desktopWidgets = DesktopWidgetPublisher()
     private var companionSync: CompanionSyncController!
+    private let localController: LocalModelController
     private let overviewReportCache = OverviewReportCache()
     private let panelOverviewCache = PanelOverviewCache()
     @ObservationIgnored
@@ -208,8 +209,10 @@ final class AppStore {
         preferencesStore: PreferencesStore = PreferencesStore(),
         cacheStore: SnapshotCacheStore = SnapshotCacheStore(),
         defaults: UserDefaults = .standard,
-        coordinator: RefreshCoordinator? = nil
+        coordinator: RefreshCoordinator? = nil,
+        localController: LocalModelController = LocalModelController()
     ) {
+        self.localController = localController
         self.preferencesStore = preferencesStore
         self.defaults = defaults
 
@@ -291,14 +294,45 @@ final class AppStore {
             },
             disableSync: { [weak self] in
                 self?.setCompanionSyncEnabled(false)
-            }
+            },
+            handleCommand: { [weak self] command in
+                self?.localController.change(to: command.enabled, command: command)
+            },
+            resetControl: { [weak self] in self?.localController.resetControl() }
         )
+        localController.onChange = { [weak self] in
+            guard let self else { return }
+            self.applySnapshot(self.snapshot)
+        }
     }
 
     var updateStatus: AppUpdateStatus { updateController.status }
     var updateEligibility: UpdateInstallEligibility { updateController.eligibility }
     var currentAppVersion: String { updateController.currentVersionDisplay }
     var isUpdateBusy: Bool { updateController.isBusy }
+    var localModel: LocalModelSummary? { snapshot.localModel?.summary }
+    var isChangingLocalModel: Bool { localController.isChanging }
+    var localModelResult: LocalModelResult? { localController.result }
+    var localModelRemoteControlEnabled: Bool {
+        get { preferences.localModelRemoteControlEnabled }
+        set {
+            commitPreferences { $0.localModelRemoteControlEnabled = newValue }
+            localController.setRemoteAllowed(canControlRemotely)
+        }
+    }
+
+    private var canControlRemotely: Bool {
+        preferences.companionSyncEnabled && preferences.localModelRemoteControlEnabled && companionSync.isEligible
+    }
+
+    func refreshLocalModel() {
+        localController.refresh(timeZone: currentTimeZone())
+    }
+
+    func setLocalModelEnabled(_ enabled: Bool) {
+        localController.change(to: enabled)
+    }
+
     var companionSyncStatus: CompanionSyncStatus { companionSync.status }
     var canDeleteCompanionCloudData: Bool { companionSync.isEligible && companionSync.status != .deleting }
 
@@ -318,6 +352,7 @@ final class AppStore {
         commitPreferences { prefs in
             prefs.companionSyncEnabled = enabled
         }
+        localController.setRemoteAllowed(canControlRemotely)
         companionSync.reconcile()
     }
 
@@ -343,6 +378,7 @@ final class AppStore {
         guard snapshotTask == nil else { return }
         updatePowerCondition()
         updateController.start()
+        localController.start(remoteAllowed: canControlRemotely, timeZone: currentTimeZone())
         companionSync.start()
         desktopWidgets.syncLanguageCode(resolvedLanguageCode, forceReload: false)
         desktopWidgets.start { [weak self] in
@@ -373,6 +409,7 @@ final class AppStore {
         updateController.stop()
         desktopWidgets.stop()
         companionSync.stop()
+        localController.stop()
         snapshotTask?.cancel()
         snapshotTask = nil
         overviewReportCache.reset()
@@ -388,6 +425,7 @@ final class AppStore {
     }
 
     func onPanelWillOpen() {
+        localController.refresh(ifOlderThan: 4)
         selectedTab = .quota
         isPanelVisible = true
         panelPresentationCount &+= 1
@@ -425,6 +463,7 @@ final class AppStore {
     }
 
     func refreshNow(deepProbe: Bool) {
+        localController.refresh()
         let tab: PanelTabKind? = isPanelVisible ? selectedTab : nil
         let range: UsageRange? = (isPanelVisible && selectedTab == .usage) ? selectedUsageRange : nil
         let includeHistory = isPanelVisible && (selectedTab == .usage && selectedUsageRange == .all)
@@ -445,6 +484,7 @@ final class AppStore {
     }
 
     func refreshAllHistorySources() {
+        refreshLocalModel()
         let overviewRange = detailOverviewRange
         Task { [coordinator] in
             await coordinator.refreshHistoryLazily(force: true)
@@ -518,6 +558,7 @@ final class AppStore {
         }()
         return OverviewCacheKey(
             ocxDataVersion: ocxVersion,
+            localHistory: resolvedFilter.includesSplash && ocxSurface == .all ? snapshot.localModel?.history : nil,
             codexDataVersion: resolvedFilter.includesCodex ? codexTokenDataVersion : 0,
             claudeDataVersion: resolvedFilter.includesClaude ? claudeDataVersion : 0,
             agyDataVersion: resolvedFilter.includesAgy ? agyTokenDataVersion : 0,
@@ -737,6 +778,7 @@ final class AppStore {
 
     func visibleOverviewSourceFilters() -> [OverviewSourceFilter] {
         OverviewSourceFilter.allCases.filter { filter in
+            if filter == .splash { return localModel != nil }
             guard let kind = filter.sourceKind else { return true }
             return isSourceVisible(kind)
         }
@@ -942,6 +984,7 @@ final class AppStore {
     }
 
     func handleSystemWake() {
+        localController.setAsleep(false)
         companionSync.systemDidWake()
         Task { [coordinator] in
             await coordinator.handleSystemWake()
@@ -949,6 +992,7 @@ final class AppStore {
     }
 
     func handleSystemWillSleep() {
+        localController.setAsleep(true)
         companionSync.systemWillSleep()
     }
 
@@ -956,6 +1000,7 @@ final class AppStore {
         NSTimeZone.resetSystemTimeZone()
         currentTimeZoneIdentifier = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier)?.identifier
             ?? TimeZone.current.identifier
+        localController.refresh(timeZone: currentTimeZone())
         var activeRollingQueries: [UsageQueryKey] = []
         if isDetailWindowOpen {
             switch selectedDetailSidebar {
@@ -1070,6 +1115,7 @@ final class AppStore {
         let tz = currentTimeZone()
         return OverviewCacheKey(
             ocxDataVersion: ocxUsageVersions[range, default: 0],
+            localHistory: snapshot.localModel?.history,
             codexDataVersion: codexTokenDataVersion,
             claudeDataVersion: claudeDataVersion,
             agyDataVersion: agyTokenDataVersion,
@@ -1159,7 +1205,7 @@ final class AppStore {
             : providerFractions.values.reduce(0, +) / Double(providerFractions.count)
         let todayReport = panelOverviewEntry(for: .today, expectedKey: panelOverviewCacheKey(for: .today))?.report
         let todayTokens = todayReport.flatMap { report in
-            report.participatingSources.isEmpty ? nil : report.summary.totalTokens
+            report.hasUsage ? report.summary.totalTokens : nil
         }
         return MenuBarContent(
             providerFractions: providerFractions,
@@ -1174,6 +1220,7 @@ final class AppStore {
 
     private func applySnapshot(_ incoming: CoordinatorSnapshot) {
         var resolved = incoming
+        resolved.localModel = localController.snapshot
         let isWaitingForInitialData = !incoming.hasProbedSourceAvailability && !Self.hasAnyCachedContent(incoming)
         if isWaitingForInitialData {
             Self.applyingInitialRefreshingFlags(to: &resolved)
@@ -1217,6 +1264,9 @@ final class AppStore {
         if let selectedSource = selectedDetailSidebar.sourceKind,
            !resolved.sourceAvailability.isActive(selectedSource) {
             selectedDetailSidebar = .overview
+        }
+        if detailOverviewSourceFilter == .splash, localModel == nil {
+            detailOverviewSourceFilter = .all
         }
         if let filterSource = detailOverviewSourceFilter.sourceKind,
            !resolved.sourceAvailability.isActive(filterSource) {

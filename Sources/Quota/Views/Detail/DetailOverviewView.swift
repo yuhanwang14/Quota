@@ -25,7 +25,11 @@ struct DetailOverviewView: View {
             showAllBreakdownTabs: true,
             refreshHelp: QuotaL10n.string("detail.overview.refresh_help", table: "Detail", locale: locale),
             onRefresh: {
-                store.refreshAllHistorySources()
+                if sourceFilter == .splash {
+                    store.refreshLocalModel()
+                } else {
+                    store.refreshAllHistorySources()
+                }
             }
         ) {
             sourceNoticeBanners(
@@ -36,8 +40,11 @@ struct DetailOverviewView: View {
                 claudeState: claudeState,
                 agyState: agyState
             )
+            if sourceFilter.includesSplash, let model = store.localModel {
+                LocalModelCard(store: store, model: model, overviewRange: range)
+            }
         } belowTemplate: { _ in
-            DetailOverviewDataSourcesSection(store: store)
+            if sourceFilter != .splash { DetailOverviewDataSourcesSection(store: store) }
         }
     }
 

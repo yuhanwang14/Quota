@@ -23,6 +23,8 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 - In iPhone Usage, show five ranked models per range. Keep the combined metrics visible on the disclosure row, and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range changes.
 - Apple Watch uses native vertical pages for Quota, Usage and Models. Each page shows its own freshness. The model preview and token headline are full-width links to details. A quota row opens only if it has both windows. Return to the parent page if a refresh removes the detail. See [ADR 0027](adr/0027-companion-model-ranking.md).
 
+- For a verified Splash installation, use a CPU symbol and indigo accent with the model name and a separate state label. Use a native switch when control is available. A spinner reflects an in-flight action. Keep the reported state until the Mac confirms a change. Use the existing usage card format on iPhone and a fourth vertical watch page. No installation means no card, filter, setting or extra page.
+
 ## Verification
 
 Check a small and a large iPhone in light and dark appearance, then check an accessibility text size. Verify unknown, low and stale readings. On upgrade, check that the watch drops old example readings and accepts the next synced summary. Check the Mac panel at 360 pt and both display directions. Use synthetic data for screenshots.

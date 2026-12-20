@@ -60,6 +60,7 @@ public struct SourceRetryInfo: Equatable, Sendable {
 }
 
 public struct CoordinatorSnapshot: Equatable, Sendable {
+    public var localModel: LocalModelSnapshot?
     public var ocxAccounts: SourceFetchState<[QuotaAccount]>
     public var agyAccounts: SourceFetchState<[QuotaAccount]>
     public var agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>]

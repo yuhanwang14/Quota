@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-20
+
+### Added
+
+- **Local Qwen controls.** Quota detects the supported Qwen4 35B service on Mac. Switch it on or off in the menu bar, on iPhone or on the paired Apple Watch. Control uses private iCloud sync, expires after one minute and respects a busy service. The Mac can disable remote control independently.
+- **Native Splash usage.** Track completed requests, input, output, cache reads and output speed across clients including Pi Agent. Filter the Mac overview by Splash. Local inference adds $0 in API fees. Devices without the service keep their existing layout.
+
 ### Changed
 
 - **iPhone quota and settings.** Codex, Claude and Antigravity have recognizable icons beside their account lists. The iCloud card stays at the top of Settings. Devices groups the connection guide and paired watch status. General holds Live Activities and Language.
@@ -195,6 +202,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.5.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.5.0
 [1.4.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.4.0
 [1.3.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.3
 [1.3.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.3.2

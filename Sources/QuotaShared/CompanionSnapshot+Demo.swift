@@ -1,7 +1,21 @@
 import Foundation
 
 public extension CompanionSnapshot {
-    static func demo(now: Date = Date()) -> CompanionSnapshot {
+    #if DEBUG && targetEnvironment(simulator)
+    static func simulatedDashboard() -> CompanionSnapshot {
+        guard ProcessInfo.processInfo.arguments.contains("--preview-splash") else { return .demo() }
+        let usage = LocalModelMetrics(
+            requests: 23, inputTokens: 39_251, outputTokens: 1_821, cacheReadTokens: 13_278,
+            timedOutputTokens: 1_821, timedDurationMs: 57_230
+        )
+        let periods = Dictionary(uniqueKeysWithValues: CompanionUsageRange.allCases.map { ($0, usage) })
+        return .demo(localModel: LocalModelSummary(
+            state: .idle, revision: UUID(), remoteControlEnabled: true, usage: periods
+        ))
+    }
+    #endif
+
+    static func demo(now: Date = Date(), localModel: LocalModelSummary? = nil) -> CompanionSnapshot {
         let hour: TimeInterval = 3_600
         let day: TimeInterval = 86_400
         let calendar = Calendar(identifier: .gregorian)
@@ -110,7 +124,8 @@ public extension CompanionSnapshot {
                 summary(.sevenDays, days: 7),
                 summary(.thirtyDays, days: 30),
                 summary(.all, days: 30)
-            ]
+            ],
+            localModel: localModel
         )
     }
 }

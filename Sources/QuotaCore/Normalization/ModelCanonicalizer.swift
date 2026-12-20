@@ -32,6 +32,7 @@ public enum ModelFamily: String, Codable, Sendable, CaseIterable {
 
 public enum ModelCanonicalizer {
     public static let unclassifiedID = "unclassified"
+    private static let managedLocalID = "local-qwen4-35b-a3b-unbound"
 
     private static let unclassifiedNames: Set<String> = [
         "", "unknown", "context_history", "legacy-ambiguous", "unclassified"
@@ -46,7 +47,12 @@ public enum ModelCanonicalizer {
     private static let openaiPoolProviders: Set<String> = ["openai", "codex-native"]
     private static let anthropicPoolProviders: Set<String> = ["anthropic", "anthropic2", "anthropic-native", "claude-code"]
 
-    public static func canonicalID(_ rawModel: String) -> String {
+    public static func canonicalID(_ rawModel: String, provider: ProviderID? = nil) -> String {
+        let isManagedLocal = provider.map { ModelPriceCatalog.isManagedLocalModel(provider: $0, model: rawModel) }
+            ?? false
+        if isManagedLocal {
+            return managedLocalID
+        }
         var name = TextSanitizer.sanitizeField(rawModel.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
         if name == TextSanitizer.pathRedactedPlaceholder.lowercased() {
             return TextSanitizer.pathRedactedPlaceholder
@@ -96,6 +102,9 @@ public enum ModelCanonicalizer {
         }
         if safeID == TextSanitizer.pathRedactedPlaceholder {
             return safeID
+        }
+        if safeID == managedLocalID {
+            return "Qwen4 35B"
         }
         let parts = safeID.split(separator: "-").map(String.init)
         guard !parts.isEmpty else {
@@ -191,6 +200,7 @@ public enum ModelCanonicalizer {
         case "agy": return "agy"
         case "cursor": return "Grok Build (Cursor)"
         case "deepseek": return "DeepSeek"
+        case "splash-local": return "Splash"
         case "zai": return "Z.ai"
         case "xai": return "xAI"
         case "opencode-go": return "OpenCode Go"

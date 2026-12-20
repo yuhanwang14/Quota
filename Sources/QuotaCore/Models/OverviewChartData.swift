@@ -4,6 +4,7 @@ import QuotaShared
 
 public struct OverviewCacheKey: Equatable, Hashable, Sendable {
     public let ocxDataVersion: UInt64
+    public let localHistory: LocalModelHistory?
     public let codexDataVersion: UInt64
     public let claudeDataVersion: UInt64
     public let agyDataVersion: UInt64
@@ -16,6 +17,7 @@ public struct OverviewCacheKey: Equatable, Hashable, Sendable {
 
     public init(
         ocxDataVersion: UInt64,
+        localHistory: LocalModelHistory? = nil,
         codexDataVersion: UInt64 = 0,
         claudeDataVersion: UInt64 = 0,
         agyDataVersion: UInt64,
@@ -27,6 +29,7 @@ public struct OverviewCacheKey: Equatable, Hashable, Sendable {
         codexCutoffTimestamp: TimeInterval? = nil
     ) {
         self.ocxDataVersion = ocxDataVersion
+        self.localHistory = localHistory
         self.codexDataVersion = codexDataVersion
         self.claudeDataVersion = claudeDataVersion
         self.agyDataVersion = agyDataVersion
@@ -647,7 +650,8 @@ public struct OverviewCachedBundle: OverviewKeyedEntry {
             timeZone: timeZone,
             ocxFallbackWindowStart: ocxFallbackWindowStart,
             ocxAllReport: ocxAllReport,
-            fallbackCodexCutoff: fallbackCodexCutoff
+            fallbackCodexCutoff: fallbackCodexCutoff,
+            localHistory: key.localHistory
         )
         let chartData = OverviewChartData.build(from: report, now: now, timeZone: timeZone)
         return OverviewCachedBundle(key: key, report: report, chartData: chartData)
@@ -677,7 +681,8 @@ public struct OverviewCachedBundle: OverviewKeyedEntry {
             timeZone: timeZone,
             ocxFallbackWindowStart: ocxFallbackWindowStart,
             ocxAllReport: ocxAllReport,
-            fallbackCodexCutoff: fallbackCodexCutoff
+            fallbackCodexCutoff: fallbackCodexCutoff,
+            localHistory: key.localHistory
         )
         guard !Task.isCancelled else { return nil }
         let chartData = OverviewChartData.build(from: report, now: now, timeZone: timeZone)

@@ -27,6 +27,12 @@ final class CompanionSyncController {
     private let usageRefresher: @MainActor () async -> Void
     @ObservationIgnored
     private let disableSync: @MainActor () -> Void
+    @ObservationIgnored
+    private let handleCommand: @MainActor (LocalModelCommand) -> Void
+    @ObservationIgnored
+    private let resetControl: @MainActor () -> Void
+    @ObservationIgnored
+    private var controlTask: Task<Void, Never>?
 
     @ObservationIgnored
     private var policy = CompanionSyncPolicy()
@@ -66,7 +72,9 @@ final class CompanionSyncController {
         inputProvider: @escaping @MainActor () -> CompanionSyncInput,
         recordNameProvider: @escaping @MainActor (_ creatingIfNeeded: Bool) -> String?,
         usageRefresher: @escaping @MainActor () async -> Void,
-        disableSync: @escaping @MainActor () -> Void
+        disableSync: @escaping @MainActor () -> Void,
+        handleCommand: @escaping @MainActor (LocalModelCommand) -> Void = { _ in },
+        resetControl: @escaping @MainActor () -> Void = {}
     ) {
         self.cloud = CompanionCloudSync(eligibility: eligibility)
         self.status = eligibility.isEligible ? .off : .localBuild
@@ -76,6 +84,8 @@ final class CompanionSyncController {
         self.recordNameProvider = recordNameProvider
         self.usageRefresher = usageRefresher
         self.disableSync = disableSync
+        self.handleCommand = handleCommand
+        self.resetControl = resetControl
     }
 
     var isEligible: Bool {
@@ -118,18 +128,25 @@ final class CompanionSyncController {
             timeZone: input.timeZone
         )
         if fingerprint != lastFingerprint {
+            let previous = lastFingerprint?.localModel
+            let current = fingerprint.localModel
+            let controlChanged = previous?.revision != current?.revision || previous?.state != current?.state
+                || previous?.remoteControlEnabled != current?.remoteControlEnabled
             lastFingerprint = fingerprint
-            policy.recordStateChange(alertLevel: fingerprint.alertLevel, at: now)
+            policy.recordStateChange(alertLevel: fingerprint.alertLevel, at: now, immediate: controlChanged)
+            reconcileControl()
         }
         scheduleNextBuild()
     }
 
     func systemWillSleep() {
         isSystemAsleep = true
+        reconcileControl()
     }
 
     func systemDidWake() {
         isSystemAsleep = false
+        reconcileControl()
     }
 
     func deleteCloudData() {
@@ -176,6 +193,8 @@ final class CompanionSyncController {
         scheduledBuildDate = nil
         accountCheckTask?.cancel()
         accountCheckTask = nil
+        controlTask?.cancel()
+        controlTask = nil
         usageRefreshTask?.cancel()
         usageRefreshTask = nil
         if let accountObserver {
@@ -202,6 +221,7 @@ final class CompanionSyncController {
     private func handleAccountChange() {
         guard isActive else { return }
         deactivate()
+        resetControl()
         activate()
     }
 
@@ -218,7 +238,10 @@ final class CompanionSyncController {
     }
 
     private func applyAccountState(_ state: CompanionCloudAccountState) {
+        let lostAccess = accountState == .available && state != .available
         accountState = state
+        if lostAccess { resetControl() }
+        reconcileControl()
         switch state {
         case .available:
             status = lastSyncedAt.map(CompanionSyncStatus.synced) ?? .waiting
@@ -301,6 +324,7 @@ final class CompanionSyncController {
             let now = nowProvider()
             policy.recordSuccess(signature: payload.signature, alertLevel: payload.alertLevel, builtAt: builtAt, at: now)
             lastSyncedAt = now
+            reconcileControl()
             status = .synced(now)
         } catch {
             guard isCurrent(expectedGeneration) else { return }
@@ -316,11 +340,55 @@ final class CompanionSyncController {
             return
         case .notAuthenticated:
             accountState = .noAccount
+            resetControl()
+            reconcileControl()
             status = .notSignedIn
-        case .network, .quotaExceeded, .temporarilyUnavailable, .accountRestricted, .configuration, .payloadRejected, .other:
+        case .accountRestricted:
+            applyAccountState(.restricted)
+        case .network, .quotaExceeded, .temporarilyUnavailable, .configuration, .payloadRejected, .other:
             status = .failed(error.failure)
         }
         policy.recordFailure(retryAfter: error.retryAfterSeconds, at: nowProvider())
+    }
+
+    private var canReceiveControl: Bool {
+        isActive && !isSystemAsleep && isEnabledProvider() && accountState == .available && lastSyncedAt != nil
+            && lastFingerprint?.localModel?.remoteControlEnabled == true
+    }
+
+    private func reconcileControl() {
+        guard canReceiveControl else {
+            controlTask?.cancel()
+            controlTask = nil
+            return
+        }
+        guard controlTask == nil, let cloud, let name = recordNameProvider(false) else { return }
+        let expected = generation
+        controlTask = Task { [weak self] in
+            var failures = 0
+            while !Task.isCancelled {
+                guard let self, self.isCurrent(expected), self.canReceiveControl else { return }
+                var delay: TimeInterval = ProcessInfo.processInfo.isLowPowerModeEnabled ? 25 : 12
+                do throws(CompanionSyncError) {
+                    let command = try await cloud.localModelCommand(named: name)
+                    guard !Task.isCancelled, self.isCurrent(expected), self.canReceiveControl else { return }
+                    failures = 0
+                    if let command, command.matches(self.inputProvider().snapshot.localModel?.summary, at: self.nowProvider()) {
+                        self.handleCommand(command)
+                    }
+                } catch {
+                    guard !Task.isCancelled, self.isCurrent(expected) else { return }
+                    if error.failure == .notAuthenticated || error.failure == .accountRestricted {
+                        self.handlePublishError(error)
+                        self.scheduleNextBuild()
+                        return
+                    }
+                    failures = min(failures + 1, 5)
+                    delay = max(min(300, 15 * pow(2, Double(failures))), error.retryAfterSeconds ?? 0)
+                }
+                try? await Task.sleep(for: .seconds(delay), tolerance: .seconds(1))
+            }
+        }
     }
 
     private func startUsageRefreshLoop() {

@@ -460,6 +460,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
     public var automaticallyInstallsUpdates: Bool
     public var disabledSources: Set<DataSourceKind>
     public var companionSyncEnabled: Bool
+    public var localModelRemoteControlEnabled: Bool
     public var companionDeviceID: String?
     public var appLanguage: AppLanguage
 
@@ -478,6 +479,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         automaticallyInstallsUpdates: Bool = true,
         disabledSources: Set<DataSourceKind> = [],
         companionSyncEnabled: Bool = true,
+        localModelRemoteControlEnabled: Bool = true,
         companionDeviceID: String? = nil,
         appLanguage: AppLanguage = .system
     ) {
@@ -495,6 +497,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.automaticallyInstallsUpdates = automaticallyInstallsUpdates
         self.disabledSources = disabledSources
         self.companionSyncEnabled = companionSyncEnabled
+        self.localModelRemoteControlEnabled = localModelRemoteControlEnabled
         self.companionDeviceID = companionDeviceID.flatMap(Self.normalizedCompanionDeviceID)
         self.appLanguage = appLanguage
     }
@@ -514,6 +517,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         case automaticallyInstallsUpdates
         case disabledSources
         case companionSyncEnabled
+        case localModelRemoteControlEnabled
         case companionDeviceID
         case appLanguage
     }
@@ -535,6 +539,7 @@ public struct UserPreferences: Equatable, Codable, Sendable {
         self.automaticallyInstallsUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .automaticallyInstallsUpdates)) ?? true
         self.disabledSources = Set((try? c.decodeIfPresent(LossyDecodableArray<DataSourceKind>.self, forKey: .disabledSources))?.elements ?? [])
         self.companionSyncEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .companionSyncEnabled)) ?? true
+        self.localModelRemoteControlEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .localModelRemoteControlEnabled)) ?? true
         self.companionDeviceID = ((try? c.decodeIfPresent(String.self, forKey: .companionDeviceID)) ?? nil)
             .flatMap(Self.normalizedCompanionDeviceID)
         if c.contains(.appLanguage) {

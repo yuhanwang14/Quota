@@ -8,7 +8,7 @@ Quota is a Swift Package with no third-party dependencies. The UI uses SwiftUI o
 | --- | --- |
 | `QuotaShared` | The iPhone companion contract. `CompanionSnapshot` and its parts, `CompanionSnapshotCodec` (JSON with LZFSE, size cap and text validation), `CompanionCloudSchema` (container, zone, record type, keys and bundle ids), demo data, `MetricFormatters` and `SaturatingMath`. It uses only Foundation and builds for macOS and iOS |
 | `QuotaCore` | Data collection, normalisation, cost calculation, merged reports, caching, refresh scheduling and the companion projection and sync policy. It depends on `QuotaShared` and re-exports it, does not depend on the UI, and holds the app's unit-tested logic |
-| `Quota` | App entry point, menu bar item, panel, detail window, settings and the iPhone sync adapter. It only reads the state that `QuotaCore` provides |
+| `Quota` | App entry point, menu bar item, panel, detail window, settings and the iPhone sync adapter. It also coordinates explicit changes to the managed local service |
 | `QuotaCoreTests` | Unit tests for `QuotaCore`, using synthetic fixtures |
 | `QuotaSharedTests` | Unit tests for the companion contract |
 
@@ -58,11 +58,15 @@ flowchart LR
     PROJ --> CK[(CloudKit private database)]
 ```
 
-1. `RefreshCoordinator` is an actor that runs all collection. By default ocx quota refreshes every 10 seconds and agy quota every 30 seconds. Settings offer 5, 10 or 30 seconds. A background loop checks once a second which source is due. ocx and agy refresh independently, and each source has at most one request in flight. In low power mode or while the screen sleeps, the intervals double. Usage refreshes on demand when the panel opens or when the tab or range changes, and every 5 minutes for all four ranges while iPhone sync is on. Local history for Codex, Claude Code and Antigravity loads lazily when the detail window opens or the all-time range is selected, and it is skipped when the file modification time has not changed. Failed ocx and agy quota polls back off independently from their poll intervals while other sources start at 60 seconds, doubling on each retry up to 15 minutes. The panel does not show a warning for a single failure until the cached data passes its stale threshold.
+1. `RefreshCoordinator` is an actor that runs coding tool collection. By default ocx quota refreshes every 10 seconds and agy quota every 30 seconds. Settings offer 5, 10 or 30 seconds. A background loop checks once a second which source is due. ocx and agy refresh independently, and each source has at most one request in flight. In low power mode or while the screen sleeps, the intervals double. Usage refreshes on demand when the panel opens or when the tab or range changes, and every 5 minutes for all four ranges while iPhone sync is on. Local history for Codex, Claude Code and Antigravity loads lazily when the detail window opens or the all-time range is selected, and it is skipped when the file modification time has not changed. Failed ocx and agy quota polls back off independently from their poll intervals while other sources start at 60 seconds, doubling on each retry up to 15 minutes. The panel does not show a warning for a single failure until the cached data passes its stale threshold.
 2. Reader output goes through `Normalization` and becomes unified models. When ocx usage is mapped, Quota also computes cost supplements and DeepSeek actual spend. All external text goes through `TextSanitizer`, which removes emails, keys and local paths.
 3. Each collection result is written into `CoordinatorSnapshot` and persisted to `~/Library/Caches/com.yuhanwang.quota/snapshot.json`. The cache carries a schema version number. When an older version is read, migration rules keep the parts that are still usable. Preferences are stored in UserDefaults under `com.yuhanwang.quota.preferences`.
 4. `AppStore` holds the snapshot on the main thread. Each data source value carries a version number. When the snapshot changes, only the version numbers are compared.
 5. `OverviewReport.build` combines ocx, native Codex, Claude Code and agy into one report. The report contains totals, daily series, four breakdown tables and a coverage breakdown. Usage of the same model across account pools and providers is merged by the canonical name from `ModelCanonicalizer`.
+
+## Local Qwen
+
+`LocalModelController` runs discovery independently of coding tool availability. It composes the verified service state and usage history into `CoordinatorSnapshot.localModel` on the main actor. No control session is restored from the general snapshot cache. The service checks run through `LocalModelService` and the log reader uses its own serial utility executor. `SplashUsage` merges the selected native history with other sources and removes local-route duplicates. The overview cache key includes local history only for the All Sources and Splash filters.
 
 ## Report cache and concurrency
 
@@ -89,11 +93,13 @@ The overview, the five source pages and the usage tab of the panel all get their
 `CompanionSyncController` (app target, `@MainActor`) publishes the companion snapshot for the iPhone app. See [ADR 0022](adr/0022-iphone-companion-cloudkit.md).
 
 - At launch `CompanionSyncEligibility` reads the iCloud container entitlement of the running binary with `SecTask`. Without it the controller reports `Local build, sync unavailable` and does nothing else. `CompanionCloudSync` has a failable initializer, so no `CKContainer` exists in such builds.
-- `AppStore.applySnapshot` calls `stateDidChange()` on every coordinator broadcast. The controller compares a `CompanionStateFingerprint` and records a change in `CompanionSyncPolicy` only when quota, stars, alerts, usage versions, availability, multipliers or the local day differ.
+- `AppStore.applySnapshot` calls `stateDidChange()` on every coordinator broadcast. The controller compares a `CompanionStateFingerprint` and records a change in `CompanionSyncPolicy` only when quota, stars, alerts, usage versions, availability, local model state or metrics, multipliers or the local day differ.
 - Nothing is built until a broadcast reports `hasProbedSourceAvailability`, which the coordinator sets after its first source availability probe. The cached snapshot at launch does not have it.
 - When the policy's next build date arrives, a utility-priority task runs `CompanionSnapshotProjector` and `CompanionPayload`. The policy then decides to publish or to skip an unchanged payload, and `CompanionCloudSync` (an actor) saves the record with `savePolicy .allKeys`, creating the `QuotaCompanion` zone when needed.
 - A 5-minute loop calls `RefreshCoordinator.onUsageRangeSelected` for today, 7 days, 30 days and all time while the iCloud account is available. It pauses during system sleep and Low Power Mode.
 - `CKAccountChanged` restarts the session. The settings section `Sync to iPhone` shows the status and offers `Delete iCloud Data`.
+
+- A separate control zone receives short-lived desired states from the iPhone, including requests relayed from the paired watch. The Mac checks for a request every 12 seconds while eligible, every 25 seconds in Low Power Mode, and backs off on errors. Control state changes bypass the normal publish debounce. See [ADR 0029](adr/0029-local-splash.md).
 
 ## Debugging
 

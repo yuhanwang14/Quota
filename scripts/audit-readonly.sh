@@ -343,11 +343,55 @@ EOF
 )"
 check_exact_text "subprocess allow-list: environment overrides" "$EXPECTED_ENVIRONMENT_BLOCK" "$(extract_block "    public var environmentOverrides: [String: String] {" "    }")"
 
+LOCAL_MODEL_FILE="$SEARCH_DIR/QuotaCore/Providers/LocalModelService.swift"
+LOCAL_MODEL_OUTSIDE="$(grep -rnE -- 'qwen4-service|runLocalModel\>|\bLocalModelService\.Invocation\b' "$SEARCH_DIR" | grep -vF -e "$COMMAND_RUNNER_FILE:" -e "$LOCAL_MODEL_FILE:" || true)"
+check_exact_text "subprocess allow-list: Qwen service restricted to LocalModelService and CommandRunner" "" "$LOCAL_MODEL_OUTSIDE"
+
+EXPECTED_LOCAL_MODEL_COMMANDS="$(cat <<'EOF'
+extension LocalModelService.Invocation {
+    var arguments: [String] {
+        switch action {
+        case .status: ["status", "--json"]
+        case .start: ["start", "--no-wait", "--json"]
+        case .stop: ["stop", "--json"]
+        }
+    }
+
+    var timeoutSeconds: Int {
+        switch action {
+        case .status: 10
+        case .start, .stop: 75
+        }
+    }
+}
+EOF
+)"
+check_exact_text "subprocess allow-list: Qwen commands" "$EXPECTED_LOCAL_MODEL_COMMANDS" "$(extract_block "extension LocalModelService.Invocation {" "}")"
+
+EXPECTED_LOCAL_MODEL_RUNNER="$(cat <<'EOF'
+    static func runLocalModel(_ invocation: LocalModelService.Invocation) async throws -> ProcessOutput? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        guard LocalModelInstallation(home: home).isValid() else { return nil }
+        if invocation.action != .status {
+            guard await invocation.authorize() else { throw LocalModelActionError.expired }
+        }
+        return try await ProcessExecutor.run(
+            executablePath: "\(home)/.local/bin/qwen4-service",
+            arguments: invocation.arguments,
+            environment: ["HOME": home, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"],
+            timeoutSeconds: invocation.timeoutSeconds,
+            outputLimit: LocalModelService.maximumOutputBytes + 1
+        )
+    }
+EOF
+)"
+check_exact_text "subprocess allow-list: validated Qwen executable and environment" "$EXPECTED_LOCAL_MODEL_RUNNER" "$(extract_block "    static func runLocalModel(_ invocation: LocalModelService.Invocation) async throws -> ProcessOutput? {" "    }")"
+
 RUNNER_SPAWN_CALLS="$(grep -cE -- "ProcessExecutor\.run\(" "$COMMAND_RUNNER_FILE" || true)"
 RUNNER_ARGUMENT_SOURCE="$(grep -cE -- "^[[:space:]]+arguments: invocation\.arguments,$" "$COMMAND_RUNNER_FILE" || true)"
 RUNNER_ENVIRONMENT_SOURCE="$(grep -cE -- "let env = Self\.buildEnvironment\(forExecutablePath: validatedPath, invocation: invocation\)$" "$COMMAND_RUNNER_FILE" || true)"
 RUNNER_HDIUTIL_CHECK="$(grep -cF 'fixedPath == "/usr/bin/hdiutil"' "$COMMAND_RUNNER_FILE" || true)"
-if [[ "$RUNNER_SPAWN_CALLS" -eq 1 && "$RUNNER_ARGUMENT_SOURCE" -eq 1 && "$RUNNER_ENVIRONMENT_SOURCE" -eq 1 && "$RUNNER_HDIUTIL_CHECK" -eq 1 ]]; then
+if [[ "$RUNNER_SPAWN_CALLS" -eq 2 && "$RUNNER_ARGUMENT_SOURCE" -eq 2 && "$RUNNER_ENVIRONMENT_SOURCE" -eq 1 && "$RUNNER_HDIUTIL_CHECK" -eq 1 ]]; then
     echo "PASS [CommandRunner spawns only allow-listed arguments and environment]"
 else
     echo "FAIL [CommandRunner spawn verification failed: calls=$RUNNER_SPAWN_CALLS arguments=$RUNNER_ARGUMENT_SOURCE environment=$RUNNER_ENVIRONMENT_SOURCE hdiutil=$RUNNER_HDIUTIL_CHECK]"

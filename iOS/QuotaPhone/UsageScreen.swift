@@ -16,7 +16,9 @@ struct UsageScreen: View {
             }
             .pickerStyle(.segmented)
             .sensoryFeedback(.selection, trigger: range)
-            if let summary = snapshot.usage(for: range, at: now) {
+            let localUsage = snapshot.localModelUsage(for: range, at: now)
+            let summary = snapshot.usage(for: range, at: now)
+            if let summary {
                 UsageSummaryCard(
                     summary: summary,
                     range: range,
@@ -27,12 +29,17 @@ struct UsageScreen: View {
                         timeZone: TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
                     )
                 )
+            }
+            if let localUsage {
+                LocalModelUsageCard(metrics: localUsage)
+            }
+            if let summary {
                 let rank = CompanionModelRanking(models: summary.allModels)
                 if !rank.top.isEmpty || !rank.unclassified.isEmpty {
-                    ModelUsageSection(rank: rank)
+                    ModelUsageSection(rank: rank, hasLocalUsage: localUsage != nil)
                         .id(range)
                 }
-            } else {
+            } else if localUsage == nil {
                 ContentUnavailableView("phone.usage.empty", systemImage: "chart.bar")
             }
         }
@@ -55,6 +62,7 @@ private enum UsageText {
         guard let amount else {
             return "—"
         }
+        if amount == 0 { return String(localized: "phone.local_model.fee_value") }
         return "~\(MetricFormatters.formatCostUsd(amount))"
     }
 }
@@ -382,6 +390,7 @@ private struct FamilyLegend: View {
 
 private struct ModelUsageSection: View {
     let rank: CompanionModelRanking
+    let hasLocalUsage: Bool
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -421,7 +430,8 @@ private struct ModelUsageSection: View {
                     title: Text(verbatim: model.localizedDisplayName(locale: locale)),
                     requests: model.requests,
                     tokens: model.totalTokens,
-                    estimatedCostUsd: model.estimatedCostUsd
+                    estimatedCostUsd: model.estimatedCostUsd,
+                    isLocal: hasLocalUsage && model.displayName == LocalModelSummary.displayName && model.estimatedCostUsd == 0
                 )
                 if let maximum, maximum > 0 {
                     QuotaBar(fraction: Double(model.totalTokens) / Double(maximum), tint: model.family.color, height: 4)
@@ -468,6 +478,7 @@ private struct ModelUsageMetrics: View {
     let requests: Int
     let tokens: Int64
     let estimatedCostUsd: Double?
+    var isLocal = false
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -484,10 +495,17 @@ private struct ModelUsageMetrics: View {
                 Text(MetricFormatters.formatTokens(tokens))
                     .font(QuotaStyle.number(.body))
                     .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.tokens", defaultValue: "\(tokens) tokens")))
-                let cost = UsageText.estimatedCost(estimatedCostUsd)
-                Text(cost)
-                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                    .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.api_estimate", defaultValue: "API estimate \(cost)")))
+                if isLocal {
+                    Text("phone.local_model.fee_value")
+                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        .accessibilityLabel(Text("phone.local_model.api_fee"))
+                        .accessibilityValue(Text("phone.local_model.fee_value"))
+                } else {
+                    let cost = UsageText.estimatedCost(estimatedCostUsd)
+                    Text(cost)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.api_estimate", defaultValue: "API estimate \(cost)")))
+                }
             }
             .layoutPriority(1)
         }

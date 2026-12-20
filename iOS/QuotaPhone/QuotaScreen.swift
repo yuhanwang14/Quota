@@ -7,7 +7,17 @@ struct QuotaScreen: View {
 
     var body: some View {
         SnapshotScreen(title: "phone.quota.title", store: store, freshnessMetric: .quota) { snapshot, now in
-            FamilyRingsCard(snapshot: snapshot, now: now)
+            if snapshot.localModel == nil || !snapshot.rings.isEmpty {
+                FamilyRingsCard(snapshot: snapshot, now: now)
+            }
+            if let model = snapshot.localModel {
+                LocalModelCard(
+                    store: store,
+                    model: model,
+                    today: snapshot.localModelUsage(for: .today, at: now),
+                    stale: now.timeIntervalSince(snapshot.generatedAt) >= CompanionSnapshot.staleAge
+                )
+            }
             ForEach(snapshot.groups.filter { !$0.accounts.isEmpty }, id: \.group) { group in
                 AccountGroupSection(group: group, now: now)
             }

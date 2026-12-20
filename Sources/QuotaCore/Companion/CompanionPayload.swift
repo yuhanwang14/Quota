@@ -17,7 +17,8 @@ public struct CompanionPayload: Equatable, Sendable {
             rings: snapshot.rings,
             overallAlertLevel: snapshot.overallAlertLevel,
             groups: snapshot.groups,
-            usage: snapshot.usage
+            usage: snapshot.usage,
+            localModel: snapshot.localModel
         )
         self.data = try CompanionSnapshotCodec.encode(snapshot)
         self.signature = try CompanionSnapshotCodec.encode(unstamped)
@@ -39,6 +40,7 @@ public struct CompanionStateFingerprint: Equatable, Sendable {
     }
 
     public let alertLevel: CompanionAlertLevel
+    public let localModel: LocalModelSummary?
     private let quotaAccounts: [QuotaAccount]
     private let starredAccountIDs: Set<String>
     private let usageStamps: [UsageStateStamp]
@@ -51,6 +53,7 @@ public struct CompanionStateFingerprint: Equatable, Sendable {
     public init(snapshot: CoordinatorSnapshot, preferences: UserPreferences, now: Date, timeZone: TimeZone) {
         let focus = snapshot.focusStatus(preferences: preferences)
         self.alertLevel = CompanionAlertLevel(focus.alertLevel)
+        self.localModel = snapshot.localModel?.summary
         self.quotaAccounts = CompanionSnapshotProjector.activeQuotaAccounts(in: snapshot, preferences: preferences)
             .map { $0.withoutFetchTimestamp() }
         self.starredAccountIDs = focus.resolvedPinnedIDs

@@ -362,7 +362,7 @@ public struct MergedProviderUsage: Identifiable, Equatable, Codable, Sendable {
 
 public enum UsageMerger {
     public static func mergeModels(_ rows: [UsageModelRow]) -> [MergedModelUsage] {
-        let grouped = Dictionary(grouping: rows) { ModelCanonicalizer.canonicalID($0.model) }
+        let grouped = Dictionary(grouping: rows) { ModelCanonicalizer.canonicalID($0.model, provider: $0.provider) }
         let merged = grouped.map { canonicalID, group in
             let sources = group
                 .map {

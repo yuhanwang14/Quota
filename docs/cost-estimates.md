@@ -2,6 +2,10 @@
 
 The amounts Quota shows are API-equivalent costs, meaning what the same tokens would cost at each provider's official API list prices. Subscription accounts actually pay according to their plan. This figure is for comparing the scale of usage and the cost differences between models.
 
+## Local inference
+
+Completed requests served by the managed Splash instance count as measured usage with **$0** API fees. Input, output, cache reads and speed still contribute to the selected period. There is no estimate for electricity or hardware. A hosted model with a similar name keeps its own provider's pricing. See [Splash](data-sources.md#splash).
+
 ## Price table
 
 The price table is `Sources/QuotaCore/Pricing/ModelPriceCatalog+Entries.swift`. `scripts/gen-price-catalog.py` generates it from the research data under `pricing/`. Each row is a `ModelPrice`.

@@ -60,6 +60,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     public let remainingModelTokens: Int64?
     public let isExample: Bool
     public let languageCode: String?
+    public let localModel: LocalModelSummary?
 
     public init(snapshot: CompanionSnapshot, isExample: Bool, languageCode: String? = nil) {
         let today = snapshot.usage(for: .today)
@@ -79,6 +80,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         remainingModelCount = ranking?.remaining.count
         remainingModelTokens = ranking?.remainingTokens
         self.isExample = isExample
+        localModel = snapshot.localModel?.watchProjection
         self.languageCode = languageCode
     }
 
@@ -98,6 +100,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         guard let data = context[contextKey] as? Data, !data.isEmpty, data.count <= maximumPayloadBytes,
               let summary = try? JSONDecoder().decode(Self.self, from: data),
               !summary.isExample,
+              summary.localModel?.isValid != false,
               (summary.topModels?.count ?? 0) <= CompanionModelRanking.visibleCount,
               summary.topModels?.allSatisfy(\.isValid) != false else { return nil }
         return summary

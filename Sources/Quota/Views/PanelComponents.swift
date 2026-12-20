@@ -308,7 +308,7 @@ enum CostDisplayHelper {
         if isPureActualSpend(totalCost: totalCost, actualSpend: actualSpend, supplementedCost: supplementedCost) {
             return QuotaL10n.format("usage.cost.actual_amount", locale: locale, MetricFormatters.formatCostUsd(actualSpend))
         }
-        return MetricFormatters.formatCostUsd(totalCost)
+        return totalCost == 0 ? "$0" : MetricFormatters.formatCostUsd(totalCost)
     }
 
     static func panelModelCostLabel(totalCost: Double?, actualSpend: Double?, supplementedCost: Double, locale: Locale = .current) -> String {
@@ -316,6 +316,7 @@ enum CostDisplayHelper {
             return QuotaL10n.format("usage.cost.actual_amount", locale: locale, MetricFormatters.formatCostUsd(actualSpend))
         }
         guard let totalCost, totalCost.isFinite else { return "—" }
+        if totalCost == 0 { return "$0" }
         return "~\(MetricFormatters.formatCostUsd(totalCost))"
     }
 
@@ -334,6 +335,7 @@ enum CostDisplayHelper {
 
     static func panelSummaryCostText(_ summary: OverviewSummary) -> String {
         guard let total = summary.estimatedCostUsd, total.isFinite else { return "—" }
+        if total == 0 && summary.unpricedTokens == 0 { return "$0" }
         if isPureActualOverviewSpend(summary) {
             return MetricFormatters.formatCostUsd(total)
         }

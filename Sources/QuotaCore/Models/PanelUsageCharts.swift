@@ -597,7 +597,7 @@ public enum PanelUsageStatusHelper {
         report: OverviewReport?,
         snapshot: CoordinatorSnapshot
     ) -> Date? {
-        guard let report, !report.participatingSources.isEmpty else {
+        guard let report, report.hasUsage else {
             return nil
         }
         var times: [Date] = []
@@ -621,7 +621,7 @@ public enum PanelUsageStatusHelper {
            let claudeTime = snapshot.claudeHistory.fetchedAt {
             times.append(claudeTime)
         }
-        return times.min()
+        return times.min() ?? snapshot.localModel?.updatedAt
     }
 
     public static func isTabRefreshing(

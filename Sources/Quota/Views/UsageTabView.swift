@@ -34,7 +34,7 @@ struct UsageTabView: View {
         let targetKey = store.panelOverviewCacheKey(for: range)
         let entry = store.panelOverviewEntry(for: range, expectedKey: targetKey)
         let activeReport: OverviewReport? = {
-            guard let report = entry?.report, !report.participatingSources.isEmpty else {
+            guard let report = entry?.report, report.hasUsage else {
                 return nil
             }
             return report

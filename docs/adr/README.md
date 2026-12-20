@@ -30,3 +30,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0026](0026-localization.md) | Bilingual localization and in-app language switching |
 | [0027](0027-companion-model-ranking.md) | Compatible model lists and a bounded Apple Watch summary |
 | [0028](0028-iphone-provider-art-and-previews.md) | Offline iPhone provider icons and isolated previews |
+| [0029](0029-local-splash.md) | Native Splash accounting and local Qwen controls |

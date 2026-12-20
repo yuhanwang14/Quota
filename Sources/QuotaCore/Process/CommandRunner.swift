@@ -84,6 +84,23 @@ public enum WhitelistedInvocation: Sendable {
     }
 }
 
+extension LocalModelService.Invocation {
+    var arguments: [String] {
+        switch action {
+        case .status: ["status", "--json"]
+        case .start: ["start", "--no-wait", "--json"]
+        case .stop: ["stop", "--json"]
+        }
+    }
+
+    var timeoutSeconds: Int {
+        switch action {
+        case .status: 10
+        case .start, .stop: 75
+        }
+    }
+}
+
 enum ProcessExecutorError: Error, Equatable {
     case launchFailed(errno: Int32, description: String)
     case timedOut(seconds: Int)
@@ -113,14 +130,16 @@ private final class PipeStreamCollector: @unchecked Sendable {
     private let fd: Int32
     private let queue: DispatchQueue
     private let ioGroup: DispatchGroup
+    private let outputLimit: Int
     private var source: DispatchSourceRead?
     private var buffer = Data()
     private var stopped = false
 
-    init(fd: Int32, label: String, ioGroup: DispatchGroup) {
+    init(fd: Int32, label: String, ioGroup: DispatchGroup, outputLimit: Int) {
         self.fd = fd
         self.queue = DispatchQueue(label: label)
         self.ioGroup = ioGroup
+        self.outputLimit = max(0, outputLimit)
     }
 
     func start() {
@@ -179,7 +198,8 @@ private final class PipeStreamCollector: @unchecked Sendable {
             }
             if bytesRead > 0 {
                 lock.withLock {
-                    buffer.append(chunk, count: bytesRead)
+                    let count = min(bytesRead, outputLimit - buffer.count)
+                    if count > 0 { buffer.append(chunk, count: count) }
                 }
             } else if bytesRead == 0 {
                 stop()
@@ -322,6 +342,7 @@ enum ProcessExecutor {
         arguments: [String],
         environment: [String: String],
         timeoutSeconds: Int,
+        outputLimit: Int = .max,
         timeoutGraceNanoseconds: UInt64? = nil,
         postExitReadMaxWaitSeconds: TimeInterval = 1.5
     ) async throws -> ProcessOutput {
@@ -431,12 +452,14 @@ enum ProcessExecutor {
         let stdoutCollector = PipeStreamCollector(
             fd: stdoutReadFD,
             label: "com.yuhanwang.quota.stdout-\(pid)",
-            ioGroup: ioGroup
+            ioGroup: ioGroup,
+            outputLimit: outputLimit
         )
         let stderrCollector = PipeStreamCollector(
             fd: stderrReadFD,
             label: "com.yuhanwang.quota.stderr-\(pid)",
-            ioGroup: ioGroup
+            ioGroup: ioGroup,
+            outputLimit: outputLimit
         )
         stdoutCollector.start()
         stderrCollector.start()
@@ -606,6 +629,21 @@ public actor CommandRunner {
 
     public func redetectTool(_ tool: ManagedTool) async -> ToolDiscoveryInfo {
         await locator.redetect(tool, customPath: customPath(for: tool))
+    }
+
+    static func runLocalModel(_ invocation: LocalModelService.Invocation) async throws -> ProcessOutput? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        guard LocalModelInstallation(home: home).isValid() else { return nil }
+        if invocation.action != .status {
+            guard await invocation.authorize() else { throw LocalModelActionError.expired }
+        }
+        return try await ProcessExecutor.run(
+            executablePath: "\(home)/.local/bin/qwen4-service",
+            arguments: invocation.arguments,
+            environment: ["HOME": home, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"],
+            timeoutSeconds: invocation.timeoutSeconds,
+            outputLimit: LocalModelService.maximumOutputBytes + 1
+        )
     }
 
     public func run(_ invocation: WhitelistedInvocation) async throws -> ProcessOutput {

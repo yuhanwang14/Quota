@@ -7,7 +7,7 @@ public struct CompanionSnapshotSelection: Sendable {
 
     public private(set) var snapshot: CompanionSnapshot?
     public private(set) var payload: Data?
-    private var recordName = ""
+    public private(set) var recordName = ""
     private var unsupportedAt: Date?
     private var unreadableAt: Date?
 

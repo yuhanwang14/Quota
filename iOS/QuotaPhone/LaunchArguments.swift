@@ -5,7 +5,7 @@ enum LaunchArguments {
     static var previewSnapshot: CompanionSnapshot? {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--demo-data") {
-            return .demo()
+            return .simulatedDashboard()
         }
         #endif
         return nil

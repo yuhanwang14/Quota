@@ -15,6 +15,7 @@ public struct CompanionSyncPolicy: Equatable, Sendable {
 
     public private(set) var pendingChangeSince: Date?
     public private(set) var latestChangeAt: Date?
+    private var urgentChangeAt: Date?
     public private(set) var currentAlertLevel: CompanionAlertLevel = .none
     public private(set) var lastPublishedAt: Date?
     public private(set) var lastPublishedSignature: Data?
@@ -33,7 +34,8 @@ public struct CompanionSyncPolicy: Equatable, Sendable {
         isSourceAvailabilityConfirmed = true
     }
 
-    public mutating func recordStateChange(alertLevel: CompanionAlertLevel, at now: Date) {
+    public mutating func recordStateChange(alertLevel: CompanionAlertLevel, at now: Date, immediate: Bool = false) {
+        if immediate { urgentChangeAt = now }
         currentAlertLevel = alertLevel
         latestChangeAt = now
         if pendingChangeSince == nil {
@@ -100,7 +102,7 @@ public struct CompanionSyncPolicy: Equatable, Sendable {
 
     private var changeDueDate: Date? {
         guard let pendingChangeSince else { return nil }
-        if hasAlertEscalation || consecutiveFailures > 0 {
+        if urgentChangeAt != nil || hasAlertEscalation || consecutiveFailures > 0 {
             return pendingChangeSince
         }
         return pendingChangeSince.addingTimeInterval(Self.debounceInterval)
@@ -111,6 +113,7 @@ public struct CompanionSyncPolicy: Equatable, Sendable {
     }
 
     private mutating func clearPendingChange(ifNotAfter builtAt: Date) {
+        if let urgentChangeAt, urgentChangeAt <= builtAt { self.urgentChangeAt = nil }
         if let latestChangeAt, latestChangeAt > builtAt {
             pendingChangeSince = latestChangeAt
         } else {

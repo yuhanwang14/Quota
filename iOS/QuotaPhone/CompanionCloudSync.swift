@@ -70,6 +70,52 @@ enum CompanionCloudSync {
         }
     }
 
+    static func send(_ command: LocalModelCommand, to mac: String, userHash: String) async -> LocalModelResult {
+        guard !userHash.isEmpty, CompanionCloudSchema.acceptsMacRecordName(mac),
+              command.isFresh(at: Date()) else { return .expired }
+        let container = CKContainer(identifier: CompanionCloudSchema.containerIdentifier)
+        let database = container.privateCloudDatabase
+        let zone = CKRecordZone.ID(zoneName: CompanionCloudSchema.controlZoneName, ownerName: CKCurrentUserDefaultName)
+        let id = CKRecord.ID(recordName: mac, zoneID: zone)
+        do {
+            guard try await identity(in: container) == userHash else { return .offline }
+            let record: CKRecord
+            do {
+                record = try await database.record(for: id)
+                guard record.recordType == CompanionCloudSchema.recordType else { return .unavailable }
+                if let bytes = record.encryptedValues[CompanionCloudSchema.payloadKey] as? Data,
+                   let other = try? LocalModelCommand.decode(bytes),
+                   other.revision == command.revision, other.isFresh(at: Date()) {
+                    return other == command ? .accepted : .busy
+                }
+            } catch {
+                switch underlyingCode(of: error) {
+                case .zoneNotFound:
+                    let zones = try await database.modifyRecordZones(saving: [CKRecordZone(zoneID: zone)], deleting: [])
+                    _ = try zones.saveResults[zone]?.get()
+                case .unknownItem: break
+                default: throw error
+                }
+                record = CKRecord(recordType: CompanionCloudSchema.recordType, recordID: id)
+            }
+            guard try await identity(in: container) == userHash else { return .offline }
+            try Task.checkCancellation()
+            guard command.isFresh(at: Date()) else { return .expired }
+            record.encryptedValues[CompanionCloudSchema.payloadKey] = try command.encoded()
+            record[CompanionCloudSchema.generatedAtKey] = command.issuedAt
+            record[CompanionCloudSchema.schemaVersionKey] = CompanionCloudSchema.controlVersion
+            let result = try await database.modifyRecords(
+                saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: true
+            )
+            guard let saved = result.saveResults[id] else { return .unavailable }
+            _ = try saved.get()
+            return .accepted
+        } catch {
+            if underlyingCode(of: error) == .serverRecordChanged { return .busy }
+            return status(for: error) == .offline ? .offline : .unavailable
+        }
+    }
+
     static func isZoneChangeNotification(_ userInfo: [AnyHashable: Any]) -> Bool {
         CKNotification(fromRemoteNotificationDictionary: userInfo)?.subscriptionID == CompanionCloudSchema.subscriptionIdentifier
     }

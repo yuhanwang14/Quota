@@ -47,7 +47,8 @@ public enum CompanionSnapshotProjector {
             groups: accountGroups(accounts: accounts, starredIDs: focus.resolvedPinnedIDs),
             usage: UsageRange.allCases.compactMap { range in
                 usageReports[range].flatMap { usageSummary(from: $0, range: range) }
-            }
+            },
+            localModel: snapshot.localModel?.summary
         )
     }
 
@@ -74,7 +75,8 @@ public enum CompanionSnapshotProjector {
                 timeZone: timeZone,
                 ocxFallbackWindowStart: ocxActive ? snapshot.ocxUsageToday.value?.snapshotWindowStart : nil,
                 ocxAllReport: ocxActive ? snapshot.ocxUsageAll.value : nil,
-                fallbackCodexCutoff: ocxActive ? snapshot.lastKnownCodexCutoff : nil
+                fallbackCodexCutoff: ocxActive ? snapshot.lastKnownCodexCutoff : nil,
+                localHistory: snapshot.localModel?.history
             )
             return (range, report)
         }
@@ -109,7 +111,7 @@ public enum CompanionSnapshotProjector {
     ) -> Date? {
         var dates: [Date] = []
         for range in UsageRange.allCases {
-            guard let report = usageReports[range], !report.participatingSources.isEmpty else {
+            guard let report = usageReports[range], report.hasUsage else {
                 continue
             }
             if report.participatingSources.contains(.ocx),
@@ -133,7 +135,7 @@ public enum CompanionSnapshotProjector {
                 dates.append(fetchedAt)
             }
         }
-        return dates.min()
+        return dates.min() ?? snapshot.localModel?.updatedAt
     }
 
     private static func rings(
@@ -347,7 +349,7 @@ public enum CompanionSnapshotProjector {
     }
 
     private static func usageSummary(from report: OverviewReport, range: UsageRange) -> CompanionUsageSummary? {
-        guard !report.participatingSources.isEmpty else { return nil }
+        guard report.hasUsage else { return nil }
         let summary = report.summary
         return CompanionUsageSummary(
             range: CompanionUsageRange(range),

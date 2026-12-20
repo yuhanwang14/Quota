@@ -463,8 +463,8 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
             return QuotaL10n.format("usage.summary.daily_avg", locale: locale, "—")
         }
         let avg = cost / Double(summary.activeDays)
-        let formatted = MetricFormatters.formatCostUsd(avg)
-        let avgDisplay = CostDisplayHelper.isPureActualOverviewSpend(summary) ? formatted : "~\(formatted)"
+        let formatted = avg == 0 ? "$0" : MetricFormatters.formatCostUsd(avg)
+        let avgDisplay = avg == 0 || CostDisplayHelper.isPureActualOverviewSpend(summary) ? formatted : "~\(formatted)"
         return QuotaL10n.format("usage.summary.daily_avg", locale: locale, avgDisplay)
     }
 
@@ -601,6 +601,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
     }
 
     private func overviewCostTooltip(summary: OverviewSummary, sourceFilter: OverviewSourceFilter) -> String {
+        if sourceFilter == .splash { return QuotaL10n.string("local_model.fee", locale: locale) }
         var lines: [String] = [QuotaL10n.string("usage.cost_tooltip.api_estimate_header", locale: locale)]
         if sourceFilter.includesOcx {
             lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_native", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
