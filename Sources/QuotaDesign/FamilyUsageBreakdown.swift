@@ -12,6 +12,16 @@ private enum FamilyUsageMode: String, CaseIterable {
         }
     }
 
+    #if os(watchOS)
+    var shortTitle: LocalizedStringKey {
+        switch self {
+        case .ranking: "design.families.ranking.short"
+        case .share: "design.families.share.short"
+        case .cards: "design.families.cards.short"
+        }
+    }
+    #endif
+
     var symbol: String {
         switch self {
         case .ranking: "list.number"
@@ -27,6 +37,9 @@ public struct FamilyUsageBreakdown: View {
     private let open: ((FamilyUsage) -> Void)?
     private let showsCardBar: Bool
 
+    #if os(watchOS)
+    @State private var choosingMode = false
+    #endif
     @AppStorage("familyUsageMode") private var mode: FamilyUsageMode = .ranking
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -44,8 +57,10 @@ public struct FamilyUsageBreakdown: View {
     }
 
     public var body: some View {
-        if !distribution.ranked.isEmpty {
-            VStack(alignment: .leading, spacing: QuotaStyle.small) {
+        if distribution.cards.count == 1, let item = distribution.cards.first {
+            singleFamily(item)
+        } else if !distribution.ranked.isEmpty {
+            VStack(alignment: .leading, spacing: headerSpacing) {
                 header
                 switch mode {
                 case .ranking:
@@ -64,70 +79,128 @@ public struct FamilyUsageBreakdown: View {
         }
     }
 
-    @ViewBuilder
+    private var headerSpacing: CGFloat {
+        #if os(watchOS)
+        4
+        #else
+        QuotaStyle.small
+        #endif
+    }
+
+    private func singleFamily(_ item: FamilyUsage) -> some View {
+        let name = item.family.displayName(locale: locale)
+        let selected = selection == item.family
+        let tokens = Text(verbatim: MetricFormatters.formatTokens(item.tokens)).font(QuotaStyle.number(.body))
+        return FamilyUsageAction(item: item, selected: selected, open: open) {
+            HStack(spacing: 6) {
+                ModelBrandMark(item.family, size: 20)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: name).fixedSize()
+                        Spacer(minLength: 0)
+                        tokens.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: name)
+                        tokens
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if open != nil {
+                    Image(systemName: selected ? "checkmark" : "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.body.weight(.medium))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AppLocalization.format(
+                "design.families.single", bundle: .module, locale: locale, name, MetricFormatters.formatTokensExact(item.tokens)
+            ))
+        }
+    }
+
     private var header: some View {
         #if os(watchOS)
-        HStack(spacing: 2) {
-            ForEach(FamilyUsageMode.allCases, id: \.self) { option in
-                Button {
-                    mode = option
-                } label: {
-                    Image(systemName: option.symbol)
-                        .font(.body.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(mode == option ? Color.accentColor : .clear, in: Capsule())
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(option.title, bundle: .module))
-                .accessibilityAddTraits(mode == option ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(.quaternary, in: Capsule())
-        #else
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                heading.fixedSize()
-                Spacer(minLength: 0)
-                picker
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                heading
-                picker
-            }
-        }
-        #endif
-    }
-
-    #if !os(watchOS)
-    private var heading: some View {
-        Text(mode.title, bundle: .module)
-            .font(.headline)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    private var picker: some View {
-        Picker(selection: $mode) {
-            ForEach(FamilyUsageMode.allCases, id: \.self) { option in
-                Image(systemName: option.symbol)
-                    .accessibilityLabel(Text(option.title, bundle: .module))
-                    .help(Text(option.title, bundle: .module))
-                    .tag(option)
-            }
+        Button {
+            choosingMode = true
         } label: {
-            Text("design.families.layout", bundle: .module)
+            HStack(spacing: 6) {
+                Image(systemName: mode.symbol)
+                Text(mode.shortTitle, bundle: .module)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+            }
+            .font(.footnote.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .background(.quaternary, in: Capsule())
+            .contentShape(Capsule())
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("design.families.layout", bundle: .module))
+        .accessibilityValue(Text(mode.title, bundle: .module))
+        .sheet(isPresented: $choosingMode) {
+            NavigationStack {
+                List(FamilyUsageMode.allCases, id: \.self) { option in
+                    Button {
+                        mode = option
+                        choosingMode = false
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: option.symbol)
+                            Text(option.shortTitle, bundle: .module)
+                            Spacer(minLength: 0)
+                            if mode == option { Image(systemName: "checkmark") }
+                        }
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(Text(option.title, bundle: .module))
+                    .accessibilityAddTraits(mode == option ? .isSelected : [])
+                }
+                .navigationTitle(Text("design.families.layout.short", bundle: .module))
+            }
+        }
+        #else
+        Menu {
+            Picker(selection: $mode) {
+                ForEach(FamilyUsageMode.allCases, id: \.self) { option in
+                    Label { Text(option.title, bundle: .module) } icon: { Image(systemName: option.symbol) }
+                        .tag(option)
+                }
+            } label: {
+                Text("design.families.layout", bundle: .module)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            #if os(macOS)
+            Text(mode.title, bundle: .module).font(.headline)
+            #else
+            HStack(spacing: 6) {
+                Text(mode.title, bundle: .module)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            #endif
+        }
         #if os(macOS)
-        .controlSize(.regular)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
         .fixedSize()
         #else
-        .frame(width: 148)
+        .menuIndicator(.hidden)
+        #endif
+        .accessibilityLabel(Text("design.families.layout", bundle: .module))
+        .accessibilityValue(Text(mode.title, bundle: .module))
+        .accessibilityAddTraits(.isHeader)
         #endif
     }
-    #endif
 
     private var shareBar: some View {
         GeometryReader { proxy in
@@ -285,7 +358,12 @@ private struct FamilyShareView: View {
     let open: ((FamilyUsage) -> Void)?
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var size
     @State private var inspected: CompanionModelFamily?
+
+    private var current: FamilyUsageDistribution.Entry? {
+        distribution.ranked.first { $0.id == focus } ?? distribution.ranked.first
+    }
 
     private var focus: CompanionModelFamily? {
         let current = inspected ?? selection
@@ -295,10 +373,22 @@ private struct FamilyShareView: View {
     var body: some View {
         #if os(watchOS)
         VStack(spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                ring(diameter: 126).frame(minWidth: 192)
-                ring(diameter: 110).frame(minWidth: 170)
-                ring(diameter: 94)
+            if size >= .xxLarge, let current {
+                VStack(spacing: 0) {
+                    Text(verbatim: current.id.displayName(locale: locale))
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: current.percentage).font(QuotaStyle.number(.headline))
+                }
+                .multilineTextAlignment(.center)
+                .accessibilityElement(children: .combine)
+                ring(diameter: 78, showsReading: false)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    ring(diameter: 126).frame(minWidth: 192)
+                    ring(diameter: 110).frame(minWidth: 170)
+                    ring(diameter: 88)
+                }
             }
             legend
         }
@@ -327,9 +417,8 @@ private struct FamilyShareView: View {
         }
     }
 
-    private func ring(diameter: CGFloat) -> some View {
-        let current = distribution.ranked.first { $0.id == focus } ?? distribution.ranked.first
-        return ZStack {
+    private func ring(diameter: CGFloat, showsReading: Bool = true) -> some View {
+        ZStack {
             Canvas { context, size in
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
                 let radius = size.width * 0.411
@@ -346,18 +435,20 @@ private struct FamilyShareView: View {
                     context.stroke(arc, with: .color(entry.id.color), lineWidth: width)
                 }
             }
-            if let current {
+            if let current, showsReading {
                 VStack(spacing: 2) {
                     ModelBrandMark(current.id, size: diameter * 0.15)
                     Text(verbatim: current.percentage)
                         .font(.system(size: diameter * 0.15, weight: .semibold, design: .rounded).monospacedDigit())
                     Text(verbatim: current.id.displayName(locale: locale))
-                        .font(.system(size: diameter * 0.095))
+                        .font(.system(size: max(11, diameter * 0.095)))
                         .foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(width: diameter * 0.59, height: diameter * 0.59)
+            } else if let current {
+                ModelBrandMark(current.id, size: diameter * 0.32)
             }
         }
         .frame(width: diameter, height: diameter)

@@ -35,6 +35,23 @@
         }
       }
     },
+    "design.families.cards.short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cards"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卡片"
+          }
+        }
+      }
+    },
     "design.families.layout" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -52,6 +69,23 @@
         }
       }
     },
+    "design.families.layout.short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视图"
+          }
+        }
+      }
+    },
     "design.families.ranking" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65,6 +99,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "系列排行"
+          }
+        }
+      }
+    },
+    "design.families.ranking.short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ranking"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "排行"
           }
         }
       }
@@ -103,6 +154,40 @@
         }
       }
     },
+    "design.families.share.short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "占比"
+          }
+        }
+      }
+    },
+    "design.families.single" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ tokens"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，%2$@ Token"
+          }
+        }
+      }
+    },
     "design.instrument.accessibility.dual" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -133,6 +218,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ %2$@%3$@"
+          }
+        }
+      }
+    },
+    "design.instrument.both_windows" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双周期"
           }
         }
       }

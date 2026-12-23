@@ -133,6 +133,12 @@ final class AppStore {
 
     var selectedTab: PanelTabKind = .quota
     var selectedUsageRange: UsageRange = .today
+    var panelModelFamily: ModelFamily?
+    var overviewRevision: UInt64 { detailState.overviewRevision }
+    var overviewModelFamily: ModelFamily? {
+        get { detailState.overviewModelFamily }
+        set { detailState.overviewModelFamily = newValue }
+    }
     var isPanelVisible: Bool = false
     var panelContentOffsetY: CGFloat = 0
     var panelPresentationCount: Int = 0
@@ -158,6 +164,7 @@ final class AppStore {
     var detailOverviewSourceFilter: OverviewSourceFilter {
         get { detailState.detailOverviewSourceFilter }
         set {
+            if newValue != detailState.detailOverviewSourceFilter { overviewModelFamily = nil }
             detailState.detailOverviewSourceFilter = newValue
             if isDetailWindowOpen && selectedDetailSidebar == .overview {
                 ensureActiveDetailReportCurrent()
@@ -403,22 +410,26 @@ final class AppStore {
 
     func onPanelWillOpen() {
         localController.refresh(ifOlderThan: 4)
-        selectedTab = .quota
+        let initialTab = snapshot.preferredPanelTab
+        selectedTab = initialTab
+        panelModelFamily = nil
         isPanelVisible = true
         panelPresentationCount &+= 1
         refreshAccessibilityFlags()
-        ensurePanelOverviewCurrent(for: .today)
         let range = selectedUsageRange
+        ensurePanelOverviewCurrent(for: initialTab == .usage ? range : .today)
         Task { [coordinator] in
-            await coordinator.onPanelOpened(activeTab: .quota, usageRange: range)
+            await coordinator.onPanelOpened(activeTab: initialTab, usageRange: range)
         }
     }
 
     func onPanelDidClose() {
         isPanelVisible = false
+        panelModelFamily = nil
     }
 
     func selectTab(_ tab: PanelTabKind) {
+        if tab != selectedTab { panelModelFamily = nil }
         selectedTab = tab
         let range = selectedUsageRange
         if tab == .quota {
@@ -432,6 +443,7 @@ final class AppStore {
     }
 
     func selectUsageRange(_ range: UsageRange) {
+        if range != selectedUsageRange { panelModelFamily = nil }
         selectedUsageRange = range
         ensurePanelOverviewCurrent(for: range)
         Task { [coordinator] in
@@ -488,6 +500,15 @@ final class AppStore {
         }
     }
 
+    func openPanelDetails() {
+        guard selectedTab == .usage else {
+            openDetailWindow()
+            return
+        }
+        detailState.showPanelUsage(range: selectedUsageRange, family: panelModelFamily)
+        openDetailWindow(selecting: .overview)
+    }
+
     func openDetailWindow(selecting item: DetailSidebarItem? = nil) {
         onOpenDetailWindow?(item)
     }
@@ -501,11 +522,13 @@ final class AppStore {
 
     func onDetailWindowClosed() {
         isDetailWindowOpen = false
+        overviewModelFamily = nil
         overviewReportCache.reset()
         detailState.onDetailWindowClosed()
     }
 
     func selectDetailOverviewRange(_ range: UsageRange) {
+        if range != detailOverviewRange { overviewModelFamily = nil }
         detailState.selectDetailOverviewRange(range)
         if isDetailWindowOpen && selectedDetailSidebar == .overview {
             ensureActiveDetailReportCurrent()
@@ -745,6 +768,7 @@ final class AppStore {
     func visibleOverviewSourceFilters() -> [OverviewSourceFilter] {
         OverviewSourceFilter.allCases.filter { filter in
             if filter == .splash { return snapshot.localModel != nil }
+            if filter == .agy, !snapshot.sourceAvailability.agyHistoryRootInstalled { return false }
             guard let kind = filter.sourceKind else { return true }
             return isSourceVisible(kind)
         }
@@ -1235,7 +1259,8 @@ final class AppStore {
             detailOverviewSourceFilter = .all
         }
         if let filterSource = detailOverviewSourceFilter.sourceKind,
-           !resolved.sourceAvailability.isActive(filterSource) {
+           !resolved.sourceAvailability.isActive(filterSource)
+            || (filterSource == .agy && !resolved.sourceAvailability.agyHistoryRootInstalled) {
             detailOverviewSourceFilter = .all
         }
         focusStatus = resolved.focusStatus(preferences: preferences)

@@ -15,6 +15,13 @@ public enum GlanceDestination: String, Sendable {
     }
 }
 
+public struct GlanceDay: Identifiable, Sendable {
+    public let date: Date
+    public let total: Int64?
+    public let families: [CompanionModelFamily: Int64]
+    public var id: Date { date }
+}
+
 public extension CompanionSnapshot {
     static func isSameMacDay(_ timestamp: Date, as date: Date, timeZoneIdentifier: String) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
@@ -45,6 +52,40 @@ public extension CompanionSnapshot {
         return usage(for: .sevenDays)
     }
 
+    var glanceDayEnd: Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
+        return calendar.dateInterval(of: .day, for: generatedAt)?.end ?? generatedAt
+    }
+
+    func isGlanceUsageStale(at date: Date) -> Bool {
+        isUsageStale(now: date) || !Self.isSameMacDay(generatedAt, as: date, timeZoneIdentifier: timeZoneIdentifier)
+    }
+
+    func glanceDays(at date: Date) -> [GlanceDay] {
+        let zone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
+        let lastDay = CompanionActivity.day(for: generatedAt, timeZone: zone)
+        let firstDay = CompanionActivity.calendar.date(byAdding: .day, value: -6, to: lastDay) ?? lastDay
+        let week = usage(for: .sevenDays)
+        let today = usage(for: .today)
+        let buckets = CompanionActivity(
+            points: week?.daily ?? [], range: .sevenDays, asOf: date, timeZone: zone
+        ).days
+        return buckets.map { bucket in
+            if bucket.date == lastDay, let today, !bucket.hasReading {
+                let day = CompanionActivity(points: today.daily, range: .today, asOf: generatedAt, timeZone: zone).days.first
+                return GlanceDay(
+                    date: bucket.date, total: today.totalTokens,
+                    families: day?.total == today.totalTokens ? day?.families ?? [:] : [:]
+                )
+            }
+            guard (firstDay...lastDay).contains(bucket.date), bucket.hasReading || week?.totalTokens == 0 else {
+                return GlanceDay(date: bucket.date, total: nil, families: [:])
+            }
+            return GlanceDay(date: bucket.date, total: bucket.total, families: bucket.families)
+        }
+    }
+
     func desktopProjection() -> Self {
         let reports = usage.filter { $0.range == .today || $0.range == .sevenDays }.map {
             CompanionUsageSummary(
@@ -62,7 +103,7 @@ public extension CompanionSnapshot {
                         otherTokens: point.otherTokens
                     )
                 },
-                models: []
+                models: [], requestCountIncomplete: $0.requestCountIncomplete != false
             )
         }
         return Self(

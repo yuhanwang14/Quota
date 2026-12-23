@@ -46,7 +46,7 @@ enum UsageTemplateEmptyBehavior {
 
 struct UsageReportRangePicker: View {
     @Binding private var selection: UsageRange
-    private let selectableRanges: [UsageRange] = [.all, .thirtyDays, .sevenDays]
+    private let selectableRanges = UsageRange.allCases
 
     init?(selection: Binding<UsageRange>?) {
         guard let selection else { return nil }
@@ -81,7 +81,18 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
     @ViewBuilder let noticeBanners: NoticeBanners
     @ViewBuilder let belowTemplate: (OverviewReport?) -> BelowContent
 
-    @State private var activityMode: OverviewActivityMode = .calendar
+    @AppStorage("overview.chart.7d") private var weekChart: OverviewActivityMode = .bar
+    @AppStorage("overview.chart.30d") private var monthChart: OverviewActivityMode = .bar
+    @AppStorage("overview.chart.all") private var historyChart: OverviewActivityMode = .calendar
+    @State private var localFamilyFilter: ModelFamily?
+
+    private func chartMode(for range: UsageRange) -> Binding<OverviewActivityMode> {
+        switch range {
+        case .today, .sevenDays: $weekChart
+        case .thirtyDays: $monthChart
+        case .all: $historyChart
+        }
+    }
     @State private var breakdownTab: OverviewBreakdownTab = .models
     @State private var searchText: String = ""
     @Environment(\.locale) private var locale
@@ -126,7 +137,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
             HStack(spacing: 8) {
                 UsageReportRangePicker(selection: range)
 
-                if allowsSourceSelection {
+                if allowsSourceSelection, store.visibleOverviewSourceFilters().count > 2 || sourceFilter != .all {
                     Picker(selection: Binding(
                         get: { store.detailOverviewSourceFilter },
                         set: { store.detailOverviewSourceFilter = $0 }
@@ -152,9 +163,9 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                     } label: {
                         Text("detail.report.picker.surface", tableName: "Detail", bundle: .module)
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                     .labelsHidden()
-                    .fixedSize()
+                    .controlSize(.small)
                 }
 
                 Button(action: onRefresh) {
@@ -173,7 +184,6 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
             } else if let emptyBehavior {
                 switch emptyBehavior {
                 case .missingTokensLayout:
-                    emptyMetricCardsRow
                     collapsedNoTokenCard
                     belowTemplate(nil)
                 case .placeholder(let isRefreshing, let error, let emptyMessage, let onRetry):
@@ -190,27 +200,42 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                 let report = bundle.report
                 let chartData = bundle.chartData
 
-                metricCardsRow(report: report, chartData: chartData)
-                statsStrip(report: report)
-                OverviewDailyActivityCard(
-                    chartData: chartData,
-                    rangeTotalTokens: report.summary.totalTokens,
-                    range: report.range,
-                    sourceFilter: report.sourceFilter,
-                    timeZone: store.currentTimeZone(),
-                    reduceTransparency: store.reduceTransparency,
-                    activityMode: $activityMode
-                )
-                OverviewBreakdownSection(
-                    report: report,
-                    families: bundle.familyUsage,
-                    showAllTabs: showAllBreakdownTabs,
-                    hideEmptyColumns: !allowsSourceSelection,
-                    reduceTransparency: store.reduceTransparency,
-                    breakdownTab: $breakdownTab,
-                    searchText: $searchText
-                )
-                .id(currentSurface)
+                if report.hasUsage {
+                    metricCardsRow(report: report, chartData: chartData)
+                    if report.summary.totalTokens > 0 || report.summary.requests > 0 {
+                        statsStrip(report: report)
+                        if report.range != .today, report.singleHistoryDay == nil, !report.days.isEmpty {
+                            OverviewDailyActivityCard(
+                                chartData: chartData,
+                                rangeTotalTokens: report.summary.totalTokens,
+                                range: report.range,
+                                sourceFilter: report.sourceFilter,
+                                hideRequests: report.requestEvidence != .complete,
+                                timeZone: store.currentTimeZone(),
+                                reduceTransparency: store.reduceTransparency,
+                                activityMode: chartMode(for: report.range)
+                            )
+                        }
+                        if !report.models.isEmpty || !bundle.familyUsage.isEmpty || !report.providers.isEmpty
+                            || !report.apps.isEmpty || !report.accounts.isEmpty {
+                            OverviewBreakdownSection(
+                                report: report,
+                                families: bundle.familyUsage,
+                                showAllTabs: showAllBreakdownTabs,
+                                hideEmptyColumns: true,
+                                reduceTransparency: store.reduceTransparency,
+                                breakdownTab: $breakdownTab,
+                                searchText: $searchText,
+                                familyFilter: allowsSourceSelection
+                                    ? Binding(get: { store.overviewModelFamily }, set: { store.overviewModelFamily = $0 })
+                                    : $localFamilyFilter
+                            )
+                            .id(currentSurface)
+                        }
+                    }
+                } else {
+                    emptyPeriod(report.range)
+                }
                 belowTemplate(report)
             } else {
                 DetailCard(reduceTransparency: store.reduceTransparency) {
@@ -246,39 +271,26 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         }
     }
 
-    private var emptyMetricCardsRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(0..<4, id: \.self) { idx in
-                    emptyMetricCard(at: idx)
-                        .frame(minWidth: 160, maxWidth: .infinity)
-                }
-            }
-
-            VStack(spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
-                    emptyMetricCard(at: 0)
-                    emptyMetricCard(at: 1)
-                }
-                HStack(alignment: .top, spacing: 8) {
-                    emptyMetricCard(at: 2)
-                    emptyMetricCard(at: 3)
-                }
-            }
-        }
-    }
-
     @ViewBuilder
-    private func emptyMetricCard(at index: Int) -> some View {
-        switch index {
-        case 0:
-            metricCardWithSparkline(title: QuotaL10n.string("detail.report.metric.requests", table: "Detail", locale: locale), value: "—", subtitle: "—", points: [], tooltip: "")
-        case 1:
-            metricCardWithSparkline(title: QuotaL10n.string("detail.report.metric.total_tokens", table: "Detail", locale: locale), value: "—", subtitle: "—", points: [], tooltip: "")
-        case 2:
-            metricCardWithSparkline(title: QuotaL10n.string("usage.cost.api_estimate", locale: locale), value: "—", subtitle: "—", points: [], tooltip: "")
-        default:
-            cacheHitMetricCard(valueText: "—", ratio: 0, cacheReadTokens: nil, tooltip: "")
+    private func emptyPeriod(_ range: UsageRange) -> some View {
+        let status = allowsSourceSelection
+            ? store.snapshot.emptyUsageState(for: range, filter: sourceFilter)
+            : .noActivity
+        if status == .noActivity {
+            DetailCard(reduceTransparency: store.reduceTransparency) {
+                Label {
+                    Text("detail.report.no_period_data", tableName: "Detail", bundle: .module)
+                } icon: {
+                    Image(systemName: "chart.bar")
+                }
+                .foregroundStyle(.secondary)
+            }
+        } else if status == .loading,
+                  !(sourceFilter.includesOcx && store.isSourceVisible(.ocx) && store.snapshot.usageState(for: range).isRefreshing) {
+            ProgressView {
+                Text("detail.common.calculating", tableName: "Detail", bundle: .module)
+            }
+            .controlSize(.small)
         }
     }
 
@@ -319,10 +331,10 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
 
     private static func fourColumnMinCardWidth(report: OverviewReport, chartData: OverviewChartData, locale: Locale) -> CGFloat {
         let s = report.summary
-        let isClaudeOnly = (report.sourceFilter == .claude)
-        let reqValue = isClaudeOnly ? "—" : MetricFormatters.formatTokensExact(Int64(s.requests))
+        let requestsUnavailable = report.requestEvidence == .unavailable
+        let reqValue = requestsUnavailable ? "—" : MetricFormatters.formatTokensExact(Int64(s.requests))
         let activeKey = s.activeDays == 1 ? "detail.report.metric.active_days.one" : "detail.report.metric.active_days.other"
-        let reqSub = QuotaL10n.format(activeKey, table: "Detail", locale: locale, Int64(s.activeDays))
+        let reqSub = report.singleHistoryDay ?? QuotaL10n.format(activeKey, table: "Detail", locale: locale, Int64(s.activeDays))
         let tokValue = MetricFormatters.formatTokens(s.totalTokens)
         let tokSub = QuotaL10n.format(
             "detail.report.metric.input_output",
@@ -353,7 +365,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         }
 
         let card0 = max(
-            width(reqValue, font: valueFont) * 0.75 + (!isClaudeOnly && chartData.requestSparkline.count >= 2 ? sparklineSlot : 0),
+            width(reqValue, font: valueFont) * 0.75 + (!requestsUnavailable && chartData.requestSparkline.count >= 2 ? sparklineSlot : 0),
             width(reqSub, font: subFont) * 0.75
         ) + cardHorizontalPadding
         let card1 = max(
@@ -380,34 +392,21 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
     ) -> some View {
         let s = report.summary
         let activeKey = s.activeDays == 1 ? "detail.report.metric.active_days.one" : "detail.report.metric.active_days.other"
-        let activeDaysSub = QuotaL10n.format(activeKey, table: "Detail", locale: locale, Int64(s.activeDays))
-        let daysLabelKey = s.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
-        let daysLabel = QuotaL10n.format(daysLabelKey, locale: locale, Int64(s.activeDays))
-
+        let activeDaysSub = report.singleHistoryDay ?? QuotaL10n.format(activeKey, table: "Detail", locale: locale, Int64(s.activeDays))
         switch index {
         case 0:
-            if report.sourceFilter == .claude {
-                metricCardWithSparkline(
-                    title: QuotaL10n.string("detail.report.metric.requests", table: "Detail", locale: locale),
-                    value: "—",
-                    subtitle: activeDaysSub,
-                    points: [],
-                    tooltip: QuotaL10n.format("detail.report.metric.requests.claude_tooltip", table: "Detail", locale: locale, daysLabel)
-                )
-            } else {
-                let reqTooltip = [
-                    QuotaL10n.format("usage.tooltip.total_requests", locale: locale, MetricFormatters.formatTokensExact(Int64(s.requests))),
-                    QuotaL10n.format("usage.tooltip.metered_requests", locale: locale, MetricFormatters.formatTokensExact(Int64(s.measuredRequests))),
-                    QuotaL10n.format("usage.tooltip.active_days", locale: locale, daysLabel)
-                ].joined(separator: "\n")
-                metricCardWithSparkline(
-                    title: QuotaL10n.string("detail.report.metric.requests", table: "Detail", locale: locale),
-                    value: MetricFormatters.formatTokensExact(Int64(s.requests)),
-                    subtitle: activeDaysSub,
-                    points: chartData.requestSparkline,
-                    tooltip: reqTooltip
-                )
-            }
+            let requests = UsageRequestPresentation(report: report, locale: locale)
+            metricCardWithSparkline(
+                title: QuotaL10n.string(
+                    report.requestEvidence == .partial ? "usage.requests.known" : "detail.report.metric.requests",
+                    table: report.requestEvidence == .partial ? nil : "Detail",
+                    locale: locale
+                ),
+                value: requests.value,
+                subtitle: activeDaysSub,
+                points: report.requestEvidence == .unavailable ? [] : chartData.requestSparkline,
+                tooltip: requests.tooltip
+            )
         case 1:
             let tokTooltip = [
                 QuotaL10n.format("usage.tooltip.total_tokens", locale: locale, MetricFormatters.formatTokensTooltip(s.totalTokens)),
@@ -652,7 +651,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
     private func statsStrip(report: OverviewReport) -> some View {
         let summary = report.summary
         let sourceFilter = report.sourceFilter
-        let measuredText = sourceFilter == .claude
+        let measuredText = report.requestEvidence == .unavailable
             ? "—"
             : MetricFormatters.formatTokensExact(Int64(summary.measuredRequests))
         let coverageText = summary.requests > 0 ? MetricFormatters.formatPercent(summary.coverageRatio) : "—"
@@ -677,36 +676,41 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
             return QuotaL10n.string("detail.report.stats.includes_ttft", table: "Detail", locale: locale)
         }()
 
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
+        let counts = HStack(spacing: 18) {
+            statStripItem(
+                labelKey: "detail.report.stats.metered",
+                value: measuredText,
+                tooltip: report.requestEvidence == .complete ? nil : UsageRequestPresentation(report: report, locale: locale).tooltip
+            )
+            if report.participatingSources.contains(.ocx), report.requestEvidence != .unavailable {
                 statStripItem(
-                    labelKey: "detail.report.stats.metered",
-                    value: measuredText
+                    labelKey: "detail.report.stats.coverage",
+                    value: coverageText,
+                    tooltip: report.requestEvidence == .partial
+                        ? coverageTooltip + "\n" + QuotaL10n.string("usage.requests.partial_scope", locale: locale)
+                        : coverageTooltip
                 )
-                if sourceFilter.includesOcx {
-                    statStripItem(
-                        labelKey: "detail.report.stats.coverage",
-                        value: coverageText,
-                        tooltip: coverageTooltip
-                    )
-                }
-                statStripItem(
-                    labelKey: "detail.report.stats.cache_write",
-                    value: MetricFormatters.formatTokens(summary.cacheWriteTokens),
-                    tooltip: MetricFormatters.formatTokensTooltip(summary.cacheWriteTokens)
-                )
+            }
+        }
+        let performance = HStack(spacing: 18) {
+            statStripItem(
+                labelKey: "detail.report.stats.cache_write",
+                value: MetricFormatters.formatTokens(summary.cacheWriteTokens),
+                tooltip: MetricFormatters.formatTokensTooltip(summary.cacheWriteTokens)
+            )
+            if summary.throughputTokensPerSec != nil {
                 statStripItem(
                     labelKey: "detail.report.stats.output_speed",
                     value: speedText,
                     tooltip: speedTooltip
                 )
-                statStripItem(
-                    labelKey: "detail.report.stats.active_days",
-                    value: "\(summary.activeDays)"
-                )
             }
-            .padding(.horizontal, 2)
         }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) { counts; performance }.fixedSize()
+            VStack(alignment: .leading, spacing: 6) { counts; performance }
+        }
+        .padding(.horizontal, 2)
     }
 
     private func statStripItem(labelKey: String, value: String, tooltip: String? = nil) -> some View {
@@ -780,6 +784,7 @@ private struct OverviewDailyActivityCard: View {
     let rangeTotalTokens: Int64
     let range: UsageRange
     let sourceFilter: OverviewSourceFilter
+    let hideRequests: Bool
     let timeZone: TimeZone
     let reduceTransparency: Bool
     @Binding var activityMode: OverviewActivityMode
@@ -789,8 +794,22 @@ private struct OverviewDailyActivityCard: View {
     @State private var chartPlotWidth: CGFloat = 600
     @Environment(\.locale) private var locale
 
+    private func stepSelection(_ distance: Int) {
+        if activityMode == .bar, range == .all {
+            hoveredActivityWeek = ActivitySelection.adjacent(
+                in: chartData.trendData.weeklyBuckets, selected: hoveredActivityWeek?.id, step: distance
+            )
+        } else {
+            hoveredActivityDay = chartData.heatmap.adjacentDay(to: hoveredActivityDay?.date, step: distance)
+        }
+    }
+
+    private func clearSelection() {
+        hoveredActivityWeek = nil
+        hoveredActivityDay = nil
+    }
+
     var body: some View {
-        let hideRequests = (sourceFilter == .claude)
         let headerSummary: String = {
             if let week = hoveredActivityWeek, activityMode == .bar, range == .all {
                 let startYMD = TimestampNormalizer.dayString(from: week.weekStart, timeZone: timeZone)
@@ -841,8 +860,8 @@ private struct OverviewDailyActivityCard: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Spacer(minLength: 8)
 
@@ -865,35 +884,40 @@ private struct OverviewDailyActivityCard: View {
                     }
                 }
 
-                switch activityMode {
-                case .calendar:
-                    OverviewActivityHeatmap(
-                        model: chartData.heatmap,
-                        range: range,
-                        reduceTransparency: reduceTransparency,
-                        hideRequestCounts: hideRequests,
-                        hoveredDay: $hoveredActivityDay
-                    )
-                case .bar:
-                    if range == .all {
-                        weeklyBarChart(trend: chartData.trendData, hideRequests: hideRequests)
-                    } else {
-                        dailyBarChart(trend: chartData.trendData, range: range, hideRequests: hideRequests)
+                Group {
+                    switch activityMode {
+                    case .calendar:
+                        OverviewActivityHeatmap(
+                            model: chartData.heatmap,
+                            range: range,
+                            reduceTransparency: reduceTransparency,
+                            hideRequestCounts: hideRequests,
+                            hoveredDay: $hoveredActivityDay
+                        )
+                    case .bar:
+                        if range == .all {
+                            weeklyBarChart(trend: chartData.trendData, hideRequests: hideRequests)
+                        } else {
+                            dailyBarChart(trend: chartData.trendData, range: range, hideRequests: hideRequests)
+                        }
                     }
                 }
+                .modifier(ActivityInspection(
+                    value: headerSummary,
+                    hasSelection: hoveredActivityDay != nil || hoveredActivityWeek != nil,
+                    step: stepSelection,
+                    clear: clearSelection
+                ))
             }
         }
         .onChange(of: range) { _, _ in
-            hoveredActivityDay = nil
-            hoveredActivityWeek = nil
+            clearSelection()
         }
         .onChange(of: sourceFilter) { _, _ in
-            hoveredActivityDay = nil
-            hoveredActivityWeek = nil
+            clearSelection()
         }
         .onChange(of: activityMode) { _, _ in
-            hoveredActivityDay = nil
-            hoveredActivityWeek = nil
+            clearSelection()
         }
     }
 
@@ -1331,9 +1355,11 @@ private struct OverviewBreakdownSection: View {
     @Binding var searchText: String
 
     @State private var expandedModelIDs: Set<String> = []
-    @State private var familyFilter: ModelFamily?
+    @Binding var familyFilter: ModelFamily?
     @State private var collapsedSingleSearchIDs: Set<String> = []
     @State private var showsAllItems = false
+    @State private var tableWidth: CGFloat = 0
+    @State private var inspectedID: String?
     @Environment(\.locale) private var locale
 
     @State private var modelSortOrder = [KeyPathComparator(\OverviewTableItem.totalTokens, order: .reverse)]
@@ -1343,9 +1369,12 @@ private struct OverviewBreakdownSection: View {
 
     var body: some View {
         let tabs = (showAllTabs ? OverviewBreakdownTab.allCases : [.models, .families])
-            .filter { $0 != .families || !families.isEmpty }
-        let activeTab: OverviewBreakdownTab = tabs.contains(breakdownTab) ? breakdownTab : .models
-        let family = families.first { $0.family == familyFilter }?.family
+            .filter { rowCount(for: $0) > 0 }
+        let activeTab = tabs.contains(breakdownTab) ? breakdownTab : (tabs.first ?? .models)
+        let selection = familyFilter.flatMap { filter in
+            FamilyUsageDistribution(families).ranked.first { $0.usage.family == filter }
+        }
+        let family = selection?.usage.family
 
         DetailCard(reduceTransparency: reduceTransparency) {
             VStack(alignment: .leading, spacing: 10) {
@@ -1358,26 +1387,31 @@ private struct OverviewBreakdownSection: View {
                         } label: {
                             Text("detail.report.breakdown.picker_label", tableName: "Detail", bundle: .module)
                         }
-                        .pickerStyle(.segmented)
+                        .pickerStyle(.menu)
                         .labelsHidden()
                         .fixedSize()
                     } else {
-                        Text("detail.report.breakdown.tab.models", tableName: "Detail", bundle: .module)
+                        Text(activeTab.localizedTitle)
                             .font(.system(size: 14, weight: .semibold))
                     }
 
                     Spacer()
 
-                    if activeTab != .families { searchField }
+                    if activeTab != .families, rowCount(for: activeTab) > 1 || !searchText.isEmpty {
+                        searchField
+                    }
                 }
 
                 switch activeTab {
                 case .models:
-                    if let family {
+                    if let family, let selection {
                         Button { familyFilter = nil } label: {
                             HStack(spacing: 5) {
                                 ModelBrandMark(family, size: 15)
                                 Text(verbatim: family.displayName(locale: locale))
+                                Text(verbatim: "\(MetricFormatters.formatTokens(selection.usage.tokens)) · \(selection.percentage)")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                             }
                         }
@@ -1431,14 +1465,29 @@ private struct OverviewBreakdownSection: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 - 28 }
         .onChange(of: searchText) { _, _ in
             collapsedSingleSearchIDs.removeAll()
+            showsAllItems = false
         }
+        .onChange(of: familyFilter) { _, _ in showsAllItems = false }
         .onChange(of: breakdownTab) { _, tab in
             if tab != .models { familyFilter = nil }
+            searchText = ""
+            showsAllItems = false
         }
         .onChange(of: report.range) { _, _ in familyFilter = nil }
         .onChange(of: report.sourceFilter) { _, _ in familyFilter = nil }
+    }
+
+    private func rowCount(for tab: OverviewBreakdownTab) -> Int {
+        switch tab {
+        case .models: report.models.count
+        case .families: families.count
+        case .providers: report.providers.count
+        case .accounts: report.accounts.count
+        case .apps: report.apps.count
+        }
     }
 
     private var searchField: some View {
@@ -1482,11 +1531,12 @@ private struct OverviewBreakdownSection: View {
     ) -> some View {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let currentSort = sortOrder.wrappedValue
-        let columnVisibility = BreakdownColumnVisibility.resolve(
+        let available = BreakdownColumnVisibility.resolve(
             report: report,
             rows: rows,
             hideEmptyColumns: hideEmptyColumns
         )
+        let columnVisibility = available.fitting(width: tableWidth)
         let items = rows
             .map { OverviewTableItem.make(from: $0, sortOrder: currentSort, locale: locale) }
             .filter { item in
@@ -1519,12 +1569,17 @@ private struct OverviewBreakdownSection: View {
             VStack(spacing: 6) {
                 Table(of: OverviewTableItem.self, sortOrder: sortOrder) {
                     TableColumn(QuotaL10n.string("detail.report.table.col.name", table: "Detail", locale: locale), value: \.displayName) { row in
-                        breakdownNameCell(row: row, showLogos: showLogos, query: query)
-                            .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
+                        HStack(spacing: 4) {
+                            breakdownNameCell(row: row, showLogos: showLogos, query: query)
+                            if columnVisibility != available {
+                                extraMetricsButton(row, columns: available)
+                            }
+                        }
+                        .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
                     }
-                    .width(min: 108, ideal: 126, max: 210)
+                    .width(min: 145, ideal: tableWidth >= 540 ? 235 : 170, max: .infinity)
 
-                    TableColumn(QuotaL10n.string("detail.report.table.col.share", table: "Detail", locale: locale), value: \.shareRatio) { row in
+                    TableColumn(QuotaL10n.string(familyFilter == nil ? "detail.report.table.col.share" : "detail.report.table.col.of_total", table: "Detail", locale: locale), value: \.shareRatio) { row in
                         HStack(spacing: 3) {
                             GeometryReader { proxy in
                                 let w = max(0, proxy.size.width)
@@ -1553,7 +1608,7 @@ private struct OverviewBreakdownSection: View {
                         }
                         .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
                     }
-                    .width(min: 52, ideal: 54, max: 62)
+                    .width(min: 58, ideal: 64, max: 80)
 
                     TableColumn(QuotaL10n.string("detail.report.table.col.tokens", table: "Detail", locale: locale), value: \.totalTokens) { row in
                         Text(verbatim: MetricFormatters.formatTokens(row.totalTokens))
@@ -1588,7 +1643,7 @@ private struct OverviewBreakdownSection: View {
 
                     if columnVisibility.showRequests {
                         TableColumn(QuotaL10n.string("detail.report.table.col.requests", table: "Detail", locale: locale), value: \.requests) { row in
-                            Text(verbatim: formatRequestCellValue(count: row.requests, totalTokens: row.totalTokens, row: row))
+                            Text(verbatim: formatRequestCellValue(count: row.requests, row: row))
                                 .monospacedDigit()
                                 .lineLimit(1)
                                 .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
@@ -1598,7 +1653,7 @@ private struct OverviewBreakdownSection: View {
 
                     if columnVisibility.showMeasuredRequests {
                         TableColumn(QuotaL10n.string("detail.report.table.col.metered", table: "Detail", locale: locale), value: \.measuredRequests) { row in
-                            Text(verbatim: formatRequestCellValue(count: row.measuredRequests, totalTokens: row.totalTokens, row: row))
+                            Text(verbatim: formatRequestCellValue(count: row.measuredRequests, row: row))
                                 .monospacedDigit()
                                 .lineLimit(1)
                                 .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
@@ -1674,14 +1729,10 @@ private struct OverviewBreakdownSection: View {
         }
     }
 
-    private func formatRequestCellValue(count: Int, totalTokens: Int64, row: OverviewTableItem) -> String {
-        if report.sourceFilter == .claude {
-            return "—"
-        }
-        if count == 0 && totalTokens > 0 && row.requests == 0 {
-            return "—"
-        }
-        return MetricFormatters.formatTokensExact(Int64(count))
+    private func formatRequestCellValue(count: Int, row: OverviewTableItem) -> String {
+        guard row.requestEvidence != .unavailable else { return "—" }
+        let value = MetricFormatters.formatTokensExact(Int64(count))
+        return row.requestEvidence == .partial ? "≥" + value : value
     }
 
     private func supportsDisclosure(
@@ -1747,7 +1798,7 @@ private struct OverviewBreakdownSection: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                if row.children.count > 1 {
+                if row.children.count > 1, tableWidth >= 545 {
                     Text(verbatim: AppLocalization.string(
                         QuotaL10n.resource("usage.models.source_count", defaultValue: "\(Int64(row.children.count)) sources"),
                         locale: locale
@@ -1775,7 +1826,61 @@ private struct OverviewBreakdownSection: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(verbatim: row.displayName))
         .hoverCard(breakdownNameTooltip(for: row))
+    }
+
+    private func extraMetricsButton(_ row: OverviewTableItem, columns: BreakdownColumnVisibility) -> some View {
+        Button {
+            inspectedID = row.id
+        } label: {
+            Image(systemName: "info.circle")
+                .foregroundStyle(.secondary)
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(QuotaL10n.resource("detail.report.metrics_for", defaultValue: "Metrics for \(row.displayName)", table: "Detail")))
+        .popover(isPresented: Binding(
+            get: { inspectedID == row.id },
+            set: { if !$0 && inspectedID == row.id { inspectedID = nil } }
+        )) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: row.displayName).font(.headline)
+                if columns.showRequests {
+                    LabeledContent {
+                        Text(verbatim: formatRequestCellValue(count: row.requests, row: row))
+                    } label: {
+                        Text("detail.report.table.col.requests", tableName: "Detail", bundle: .module)
+                    }
+                }
+                if columns.showMeasuredRequests {
+                    LabeledContent {
+                        Text(verbatim: formatRequestCellValue(count: row.measuredRequests, row: row))
+                    } label: {
+                        Text("detail.report.table.col.metered", tableName: "Detail", bundle: .module)
+                    }
+                }
+                if columns.showCacheHitRate {
+                    LabeledContent {
+                        Text(verbatim: MetricFormatters.formatPercent(row.cacheHitRate))
+                    } label: {
+                        Text("detail.report.table.col.hit_rate", tableName: "Detail", bundle: .module)
+                    }
+                }
+                if columns.showThroughput {
+                    LabeledContent {
+                        Text(verbatim: row.throughputTokensPerSec.map { String(format: "%.1f tok/s", $0) } ?? "—")
+                    } label: {
+                        Text("detail.report.table.col.output_speed", tableName: "Detail", bundle: .module)
+                    }
+                }
+            }
+            .monospacedDigit()
+            .frame(width: 228)
+            .padding()
+        }
     }
 
     private func breakdownNameTooltip(for row: OverviewTableItem) -> String {
@@ -1786,7 +1891,10 @@ private struct OverviewBreakdownSection: View {
         if row.isAmbiguous {
             lines.append(QuotaL10n.string("detail.report.breakdown.tooltip.ambiguous", table: "Detail", locale: locale))
         }
-        if report.sourceFilter == .claude || (row.requests == 0 && row.totalTokens > 0) {
+        if row.requestEvidence == .partial {
+            lines.append(QuotaL10n.format("usage.requests.known_count", locale: locale, MetricFormatters.formatTokensExact(Int64(row.requests))))
+            lines.append(QuotaL10n.format("usage.tooltip.total_tokens", locale: locale, MetricFormatters.formatTokensTooltip(row.totalTokens)))
+        } else if row.requestEvidence == .unavailable {
             lines.append(QuotaL10n.format("detail.report.breakdown.tooltip.tokens_only", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(row.totalTokens)))
         } else {
             let key = row.requests == 1 ? "detail.report.breakdown.tooltip.req_tokens.one" : "detail.report.breakdown.tooltip.req_tokens.other"
@@ -1846,6 +1954,7 @@ private struct OverviewTableItem: Identifiable {
     let unpricedTokens: Int64
     let excludedRequests: Int
     let requests: Int
+    let requestEvidence: RequestEvidence
     let measuredRequests: Int
     let throughputTokensPerSec: Double?
     let isChild: Bool
@@ -1890,6 +1999,7 @@ private struct OverviewTableItem: Identifiable {
                 unpricedTokens: src.unpricedTokens,
                 excludedRequests: src.excludedRequests,
                 requests: src.requests,
+                requestEvidence: src.requests == 0 && src.totalTokens > 0 ? .unavailable : .complete,
                 measuredRequests: src.measuredRequests,
                 throughputTokensPerSec: src.throughputTokensPerSec,
                 isChild: true,
@@ -1919,6 +2029,7 @@ private struct OverviewTableItem: Identifiable {
             unpricedTokens: row.unpricedTokens,
             excludedRequests: row.excludedRequests,
             requests: row.requests,
+            requestEvidence: row.requestEvidence,
             measuredRequests: row.measuredRequests,
             throughputTokensPerSec: row.throughputTokensPerSec,
             isChild: false,

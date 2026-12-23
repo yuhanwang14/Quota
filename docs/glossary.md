@@ -10,14 +10,14 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 立即刷新 | Refresh Now | Status bar menu |
 | 深度探测上游 | Deep Probe Upstream | Status bar menu and panel `…` menu |
 | 深度探测上游（冷却 %llds） | Deep Probe Upstream (Cooldown %llds) | Menu item during cooldown |
-| 打开详情 | Open Details | Status bar menu |
+| 设置… | Settings… | Status bar and panel menus, ⌘, |
 | 打开详情窗口 | Open Details Window | Window menu |
 | 检查更新… | Check for Updates… | Panel `…` menu |
 | 退出 | Quit Quota | Status bar menu and panel `…` menu |
 | 退出 Quota | Quit Quota | App menu |
 | AI 额度剩余 | AI Quota Remaining | Menu bar hover card title (remaining mode) |
 | AI 额度已用 | AI Quota Used | Menu bar hover card title (used mode) |
-| 三家平均 | 3-Provider Average | Menu bar hover card summary row |
+| 三家平均 / 两家平均 | 3-Provider Average / 2-Provider Average | Menu bar hover card, based on available readings |
 | 代理池离线 | Proxy Pool Offline | Menu bar hover card and accessibility summary |
 | Antigravity 离线 | Antigravity Offline | Menu bar hover card and accessibility summary |
 
@@ -27,7 +27,10 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | --- | --- | --- |
 | 额度 | Quota | Panel tab |
 | 用量 | Usage | Panel tab |
-| 详情 | Details | Panel header button |
+| 详情 | Details | Panel footer button |
+| 用量详情 | Usage Details | Open the selected range and family |
+| 已知请求 | Known requests | Partial request count |
+| 按系列 | By family | Watch Models link |
 | 更新于 / 更新于 %@ | Updated / Updated %@ | Freshness prefix with relative age |
 | 刚刚更新 | Updated just now | Freshness banner under 60 seconds |
 | 正在更新… | Updating… | Panel header status |
@@ -79,7 +82,7 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 无公开标价 | No Public Price | Model hover card cost note |
 | 价目表补算 | Price List Estimate | Cost supplement breakdown |
 | 其他 | Other | Model family and provider group |
-| 模型系列 | Families | Mac detail tab |
+| 模型系列 | Families | Mac report breakdown menu |
 | 模型系列视图 | Model family view | Usage view picker |
 | 系列排行 | Family ranking | Family list sorted by tokens |
 | 用量占比 | Token share | Family donut chart and legend |
@@ -176,7 +179,8 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 开机启动 | Open at Login | Launch at login toggle |
 | 同步到 iPhone | Sync to iPhone | CloudKit sync section |
 | 自动同步 | Automatic Sync | CloudKit sync toggle |
-| 删除云端数据 | Delete iCloud Data | Delete Mac CloudKit record button |
+| 删除此 Mac 的云端快照… | Delete This Mac’s iCloud Snapshot… | Current Mac only |
+| 停用同步并删除 | Turn Off Sync and Delete | Confirm cloud snapshot removal |
 | 已同步 · %@ | Synced · %@ | Sync status with relative age |
 | 等待同步 | Waiting to Sync | Sync status before first publish |
 | 未登录 iCloud | Not Signed In to iCloud | Sync and iPhone status |

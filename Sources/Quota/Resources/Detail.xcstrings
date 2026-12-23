@@ -1021,6 +1021,40 @@
         }
       }
     },
+    "detail.diagnostics.issues": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs Attention"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要处理"
+          }
+        }
+      }
+    },
+    "detail.diagnostics.last_success": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last success · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次成功 · %@"
+          }
+        }
+      }
+    },
     "detail.diagnostics.not_loaded": {
       "extractionState": "manual",
       "localizations": {
@@ -1051,6 +1085,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新检查"
+          }
+        }
+      }
+    },
+    "detail.diagnostics.retry_source": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试%@"
           }
         }
       }
@@ -1327,6 +1378,23 @@
         }
       }
     },
+    "detail.overview.coverage.all_time": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data coverage · All history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据覆盖 · 全部历史"
+          }
+        }
+      }
+    },
     "detail.overview.gantt.cutoff": {
       "extractionState": "manual",
       "localizations": {
@@ -1374,6 +1442,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "时间覆盖"
+          }
+        }
+      }
+    },
+    "detail.overview.local": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地"
           }
         }
       }
@@ -1952,6 +2037,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "非缓存 %@"
+          }
+        }
+      }
+    },
+    "detail.overview.view_activity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Activity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看记录"
+          }
+        }
+      }
+    },
+    "detail.overview.view_quota": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Quota"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看额度"
           }
         }
       }
@@ -2909,13 +3028,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No API request count\nActive Days: %@"
+            "value": "Claude Code’s statistics cache has no API request count.\nActive Days: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无 API 请求计数\n活跃天数：%@"
+            "value": "Claude Code 统计缓存未提供 API 请求数。\n活跃天数：%@"
           }
         }
       }
@@ -2933,6 +3052,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Token 总数"
+          }
+        }
+      }
+    },
+    "detail.report.metrics_for": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metrics for %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的指标"
+          }
+        }
+      }
+    },
+    "detail.report.no_period_data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usage in this period"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个时段暂无用量"
           }
         }
       }
@@ -3340,6 +3493,23 @@
         }
       }
     },
+    "detail.report.table.col.of_total": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Of total"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占总量"
+          }
+        }
+      }
+    },
     "detail.report.table.col.output_speed": {
       "extractionState": "manual",
       "localizations": {
@@ -3455,6 +3625,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "系统"
+          }
+        }
+      }
+    },
+    "detail.source.all_history_activity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity · All history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活动记录 · 全部历史"
           }
         }
       }

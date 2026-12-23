@@ -109,7 +109,8 @@ Claude Code history comes from `~/.claude/stats-cache.json`.
 - `modelUsage` holds each model's totals for input, output, cache reads and cache writes. Cost is computed from these totals.
 - `dailyModelTokens` has only non-cached tokens per model per day. To chart daily data, each model's cache tokens and cost are allocated to days in proportion to that model's daily non-cached tokens. Integers use the largest remainder method, so the daily values add up exactly to the totals. Allocation happens by raw model name first, and the results are then merged by canonical name.
 - Session count, message count, tool calls and the 24-hour distribution come from `totalSessions`, `totalMessages`, `dailyActivity` and `hourCounts`.
-- The file has no API request count. Claude Code requests are recorded as 0 and are left out of the request totals and coverage. Days with tokens still count as active days.
+- This cache has no count of all API requests. Messages, tool calls and web searches each count different events. Days with tokens still count as active days. Quota shows a dash for missing counts and labels a subtotal from other sources **Known requests**. Request coverage only includes sources with request counts.
+- Project transcripts can contain a request ID and a message ID. Multiple records can describe the same response. Their dates can differ from the cache and the proxy may have already measured the request. Quota reads the cache alone for this source. See [Claude’s guidance on duplicate usage](https://code.claude.com/docs/en/agent-sdk/cost-tracking) and [ADR 0039](adr/0039-request-completeness.md).
 
 ## Grok Build (Cursor)
 

@@ -9,9 +9,11 @@ public struct WatchModelUsage: Codable, Equatable, Sendable {
     public var family: CompanionModelFamily { usageBrand ?? usageFamily ?? legacyFamily }
     public let totalTokens: Int64
     public let requests: Int
+    public let requestCountIncomplete: Bool?
+    public var completeRequests: Int? { requestCountIncomplete == false ? requests : nil }
 
     private enum CodingKeys: String, CodingKey {
-        case displayName, usageFamily, usageBrand, requests, totalTokens
+        case displayName, usageFamily, usageBrand, requests, requestCountIncomplete, totalTokens
         case legacyFamily = "family"
     }
 
@@ -22,6 +24,7 @@ public struct WatchModelUsage: Codable, Equatable, Sendable {
         usageFamily = row.family == .qwen ? row.family : nil
         totalTokens = row.totalTokens
         requests = row.requests
+        requestCountIncomplete = row.requestCountIncomplete
     }
 
     private static func compactName(_ name: String) -> String {
@@ -61,6 +64,8 @@ public struct WatchSummary: Codable, Equatable, Sendable {
     public let rings: [CompanionRing]
     public let todayTokens: Int64?
     public let requests: Int?
+    public let requestCountIncomplete: Bool?
+    public var completeRequests: Int? { requestCountIncomplete == false ? requests : nil }
     public let cacheHitRate: Double?
     public let inputTokens: Int64?
     public let outputTokens: Int64?
@@ -76,7 +81,7 @@ public struct WatchSummary: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case generatedAt, quotaUpdatedAt, usageUpdatedAt, timeZoneIdentifier, rings
-        case todayTokens, requests, cacheHitRate, inputTokens, outputTokens, estimatedCostUsd
+        case todayTokens, requests, requestCountIncomplete, cacheHitRate, inputTokens, outputTokens, estimatedCostUsd
         case topModels, remainingModelCount, remainingModelTokens, isExample, languageCode, extraFamilyTokens
         case legacyFamilies = "families"
     }
@@ -89,7 +94,8 @@ public struct WatchSummary: Codable, Equatable, Sendable {
         timeZoneIdentifier = snapshot.timeZoneIdentifier
         rings = snapshot.rings.filter { CompanionModelFamily.ringFamilies.contains($0.family) }
         todayTokens = today?.totalTokens
-        requests = today?.requests
+        requests = today?.completeRequests
+        requestCountIncomplete = today?.requestCountIncomplete
         cacheHitRate = today?.cacheHitRate
         inputTokens = today?.inputTokens
         outputTokens = today?.outputTokens

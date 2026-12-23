@@ -44,8 +44,10 @@ struct DetailClaudeView: View {
             }
         } belowTemplate: { _ in
             if let claude = state.value {
-                activityCardsRow(claude: claude)
-                hourCountsCard(claude: claude)
+                AllHistoryActivity {
+                    activityCardsRow(claude: claude)
+                    hourCountsCard(claude: claude)
+                }
             }
         }
     }

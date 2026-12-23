@@ -14,7 +14,7 @@ struct QuotaActivityWidget: Widget {
                 .activityBackgroundTint(.black.opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
                 .foregroundStyle(.white)
-                .widgetURL(GlanceDestination.quota.url)
+                .widgetURL(context.state.lowestFamily == nil ? GlanceDestination.usage.url : GlanceDestination.quota.url)
                 .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
         } dynamicIsland: { context in
             DynamicIsland {
@@ -22,14 +22,17 @@ struct QuotaActivityWidget: Widget {
                     Group {
                         if context.attributes.example {
                             Label("widget.activity.sample", systemImage: "gauge.with.dots.needle.67percent")
+                        } else if context.state.lowestFamily == nil {
+                            Label("control.usage.button", systemImage: "chart.bar.fill")
                         } else {
                             ViewThatFits(in: .horizontal) {
                                 Label("widget.quota.remaining_title", systemImage: "gauge.with.dots.needle.67percent")
-                                Label("widget.quota.title", systemImage: "gauge.with.dots.needle.67percent")
+                                Label("widget.quota.remaining_short", systemImage: "gauge.with.dots.needle.67percent")
                             }
                         }
                     }
                     .font(.subheadline.bold())
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .padding(.leading, 4)
@@ -41,7 +44,7 @@ struct QuotaActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 10) {
-                        LiveDials(state: context.state)
+                        LiveDials(state: context.state, isStale: context.isStale)
                         LiveNumbers(context: context)
                     }
                     .padding(.horizontal, 6)
@@ -52,24 +55,43 @@ struct QuotaActivityWidget: Widget {
                 CompactIslandLeading(context: context)
                     .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
             } compactTrailing: {
-                Group {
-                    if context.isStale {
-                        Image(systemName: "clock").accessibilityLabel(Text("widget.activity.awaiting_update"))
-                    } else {
-                        Text(MetricFormatters.formatOptionalTokens(context.state.tokens))
-                            .font(QuotaStyle.number(.caption))
-                            .lineLimit(1).minimumScaleFactor(0.65).privacySensitive()
-                    }
-                }
-                .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
+                CompactIslandTrailing(context: context)
+                    .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
             } minimal: {
-                Image(systemName: context.isStale ? "clock" : "gauge.with.dots.needle.67percent")
-                    .foregroundStyle(.mint)
+                MinimalIsland(context: context)
                     .modifier(WidgetLocaleModifier(languageCode: WidgetOptions.appLanguage))
             }
-            .widgetURL(GlanceDestination.quota.url)
+            .widgetURL(context.state.lowestFamily == nil ? GlanceDestination.usage.url : GlanceDestination.quota.url)
             .keylineTint(.mint)
         }
+    }
+}
+
+private extension QuotaActivity.ContentState {
+    var lowestFamily: CompanionModelFamily? {
+        CompanionModelFamily.ringFamilies
+            .filter { remaining($0) != nil }
+            .min { (remaining($0) ?? 1) < (remaining($1) ?? 1) }
+    }
+}
+
+private struct MinimalIsland: View {
+    let context: ActivityViewContext<QuotaActivity>
+
+    var body: some View {
+        Group {
+            if context.isStale {
+                Image(systemName: "clock").accessibilityLabel(Text("widget.activity.awaiting_update"))
+            } else if context.state.lowestFamily == nil {
+                Image(systemName: "chart.bar.fill").accessibilityLabel(Text("control.usage.button"))
+            } else {
+                Image(systemName: "gauge.with.dots.needle.67percent")
+                    .accessibilityLabel(Text("widget.quota.remaining_title"))
+            }
+        }
+        .font(.headline)
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .foregroundStyle(.mint)
     }
 }
 
@@ -78,24 +100,69 @@ private struct CompactIslandLeading: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        if context.attributes.example {
-            Image(systemName: "sparkles").foregroundStyle(.mint)
-        } else {
-            HStack(spacing: 2) {
-                ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
-                    QuotaRing(fraction: context.state.remaining(family), tint: family.color, lineWidth: 2.5)
+        if context.isStale {
+            MinimalIsland(context: context)
+        } else if context.attributes.example {
+            Image(systemName: "sparkles").foregroundStyle(.mint).accessibilityLabel(Text("widget.activity.sample"))
+        } else if let lowest = context.state.lowestFamily {
+            let labels = WidgetAccessibility(locale: locale)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 2) {
+                    ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
+                        let fraction = context.state.remaining(family)
+                        Group {
+                            if fraction == 0 {
+                                Image(systemName: "0.circle.fill").resizable().scaledToFit()
+                            } else if let fraction {
+                                QuotaRing(fraction: fraction, tint: family.color, lineWidth: 2.5)
+                            } else {
+                                Image(systemName: "minus").font(.caption2.weight(.bold))
+                            }
+                        }
                         .frame(width: 12, height: 12)
-                        .accessibilityLabel(
-                            AppLocalization.format(
-                                "widget.quota.ring.accessibility",
-                                bundle: .main,
-                                locale: locale,
-                                family.displayName(locale: locale),
-                                MetricFormatters.formatPercent(context.state.remaining(family))
-                            )
-                        )
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(labels.quota(family, fraction: fraction))
+                    }
                 }
+                .fixedSize()
+                let fraction = context.state.remaining(lowest)
+                QuotaRing(fraction: fraction, tint: lowest.color, lineWidth: 2)
+                    .frame(width: 25, height: 25)
+                    .overlay {
+                        Text(MetricFormatters.formatPercent(fraction))
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .frame(width: 19)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(labels.quota(lowest, fraction: fraction, lowest: true))
+                MinimalIsland(context: context)
             }
+            .privacySensitive()
+        } else {
+            MinimalIsland(context: context)
+        }
+    }
+}
+
+private struct CompactIslandTrailing: View {
+    let context: ActivityViewContext<QuotaActivity>
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        if !context.isStale, let count = context.state.tokens {
+            ViewThatFits(in: .horizontal) {
+                Text(MetricFormatters.formatTokens(count))
+                    .font(QuotaStyle.number(.caption))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 2)
+                    .frame(minWidth: 36)
+                    .accessibilityLabel(WidgetAccessibility(locale: locale).usage(count, weekly: false, isStale: false))
+                Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .privacySensitive()
         }
     }
@@ -110,7 +177,7 @@ private struct ActivityPanel: View {
                 LiveNumbers(context: context)
                 StopActivityButton()
             }
-            LiveDials(state: context.state)
+            LiveDials(state: context.state, isStale: context.isStale)
         }
     }
 }
@@ -118,22 +185,23 @@ private struct ActivityPanel: View {
 private struct LiveDials: View {
     let state: QuotaActivity.ContentState
 
+    let isStale: Bool
+
     var body: some View {
-        HStack(spacing: 14) {
-            ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
-                let dual = state.dualLayerRemaining(family)
-                QuotaInstrument(
-                    family: family,
-                    fraction: state.remaining(family),
-                    fiveHourFraction: dual?.fiveHour,
-                    weeklyFraction: dual?.weekly,
-                    compact: true
-                )
-                .frame(maxWidth: .infinity)
+        if state.lowestFamily != nil {
+            HStack(spacing: 14) {
+                ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
+                    WidgetInstrument(
+                        family: family, fraction: state.remaining(family),
+                        dual: state.dualLayerRemaining(family), isStale: isStale
+                    )
+                }
             }
+            .frame(height: 78)
+            .dynamicTypeSize(...DynamicTypeSize.large)
+            .opacity(isStale ? 0.8 : 1)
+            .privacySensitive()
         }
-        .frame(height: 78)
-        .privacySensitive()
     }
 }
 
@@ -146,16 +214,34 @@ private struct LiveNumbers: View {
             HStack(spacing: 6) {
                 if context.attributes.example { Text("widget.activity.sample").foregroundStyle(.mint) }
                 if context.isStale {
-                    Label("widget.activity.awaiting_update", systemImage: "clock")
+                    let updated = context.state.updatedAt ?? context.state.generatedAt
+                    ViewThatFits(in: .horizontal) {
+                        Label("widget.activity.awaiting_update", systemImage: "clock")
+                        Text("widget.activity.awaiting_update")
+                    }
                     Spacer(minLength: 0)
-                    Text(context.state.updatedAt ?? context.state.generatedAt, style: .time)
+                    ViewThatFits(in: .horizontal) {
+                        Text(updated, format: .dateTime.month().day().hour().minute())
+                        Text(updated, format: .dateTime.month(.twoDigits).day(.twoDigits).hour().minute())
+                            .font(.caption)
+                    }
+                    .accessibilityLabel(Text(updated, format: .dateTime.month().day().hour().minute()))
                 } else {
-                    Text("widget.usage.period.today_short").foregroundStyle(.secondary)
-                    Text(MetricFormatters.formatOptionalTokens(context.state.tokens))
-                        .font(QuotaStyle.number(.headline))
-                    Text(context.state.tokens == 1 ? "widget.usage.tokens_unit.one" : "widget.usage.tokens_unit").foregroundStyle(.secondary)
+                    HStack(spacing: 5) {
+                        Text("widget.usage.period.today_short").foregroundStyle(.secondary)
+                        Text(MetricFormatters.formatOptionalTokens(context.state.tokens))
+                            .font(QuotaStyle.number(.headline))
+                            .layoutPriority(1)
+                        if let count = context.state.tokens {
+                            Text(count == 1 ? "widget.usage.tokens_unit.one" : "widget.usage.tokens_unit")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .layoutPriority(1)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(WidgetAccessibility(locale: locale).usage(context.state.tokens, weekly: false, isStale: false))
                     Spacer(minLength: 0)
-                    if let requests = context.state.requests {
+                    if let requests = context.state.completeRequests {
                         ViewThatFits(in: .horizontal) {
                             Text(
                                 AppLocalization.string(
@@ -171,13 +257,13 @@ private struct LiveNumbers: View {
                                     requests.formatted(.number.locale(locale))
                                 )
                             )
+                            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
                         }
-                    } else {
-                        Text("widget.activity.requests_missing")
                     }
                 }
             }
             .font(.subheadline.monospacedDigit())
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .lineLimit(1).minimumScaleFactor(0.7)
             .privacySensitive()
         }
@@ -187,10 +273,11 @@ private struct LiveNumbers: View {
 private struct StopActivityButton: View {
     var body: some View {
         Button(intent: StopQuotaActivity()) {
-            Image(systemName: "stop.fill").font(.caption).frame(width: 26, height: 26)
+            Image(systemName: "stop.fill").font(.caption).frame(width: 30, height: 30)
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityLabel(Text("widget.activity.stop"))
     }
 }

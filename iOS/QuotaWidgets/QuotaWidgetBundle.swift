@@ -54,8 +54,13 @@ struct GlanceView: View {
     var body: some View {
         Group {
             if entry.hidden {
-                Label("widget.state.hidden", systemImage: "eye.slash")
-                    .font(.caption)
+                ViewThatFits(in: .horizontal) {
+                    Label("widget.state.hidden", systemImage: "eye.slash")
+                    Image(systemName: "eye.slash").accessibilityLabel(Text("widget.state.hidden"))
+                }
+                .font(.caption)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .lineLimit(1)
             } else if let snapshot = entry.snapshot {
                 Group {
                     if destination == .quota {

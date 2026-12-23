@@ -41,13 +41,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Mac has a newer version of Quota. Update the app on your iPhone."
+            "value": "Update Quota in TestFlight on this iPhone."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 上的 Quota 版本较新，请更新 iPhone 上的 Quota。"
+            "value": "请在 iPhone 的 TestFlight 中更新 Quota。"
           }
         }
       }
@@ -116,23 +116,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法连接 iCloud"
-          }
-        }
-      }
-    },
-    "phone.empty.pull_to_retry": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull down to try again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下拉重试"
           }
         }
       }
@@ -517,13 +500,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Quota on your Mac, go to Settings → Sync to iPhone and turn on Automatic Sync."
+            "value": "Click the Quota menu bar icon → Details → Settings → Sync to iPhone. Turn on Automatic Sync."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Mac 版 Quota 的「设置」→「同步到 iPhone」中打开「自动同步」。"
+            "value": "点按 Mac 菜单栏中的 Quota 图标 → 详情 → 设置 → 同步到 iPhone，开启「自动同步」。"
           }
         }
       }
@@ -568,13 +551,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in to iCloud with the same Apple Account on your Mac and iPhone."
+            "value": "In iPhone Settings, sign in to iCloud with the same Apple Account as on your Mac."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Mac 和 iPhone 上使用同一 Apple 账户登录 iCloud。"
+            "value": "在 iPhone 设置中，使用与 Mac 相同的 Apple 账户登录 iCloud。"
           }
         }
       }
@@ -660,6 +643,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置"
+          }
+        }
+      }
+    },
+    "phone.sync.action.after_sign_in": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check After Signing In"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录后重新检查"
+          }
+        }
+      }
+    },
+    "phone.sync.action.check_again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新检查"
           }
         }
       }
@@ -1174,6 +1191,210 @@
         }
       }
     },
+    "phone.usage.inspect.all_totals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All-Time Totals"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部汇总"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.daily": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Breakdown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日明细"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.month_totals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30-Day Totals"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 天汇总"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.next_day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后一天"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.next_week": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Week"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后一周"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.no_data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无数据"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.previous_day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前一天"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.previous_week": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Week"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前一周"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.tokens": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Tokens"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Token"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.tokens.one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Token"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Token"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.week_totals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7-Day Totals"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 天汇总"
+          }
+        }
+      }
+    },
+    "phone.usage.inspect.weekly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly Breakdown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周明细"
+          }
+        }
+      }
+    },
     "phone.usage.metric.api_estimate": {
       "extractionState": "manual",
       "localizations": {
@@ -1204,6 +1425,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "缓存命中"
+          }
+        }
+      }
+    },
+    "phone.usage.metric.known_requests": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Known requests"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已知请求"
           }
         }
       }

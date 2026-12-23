@@ -122,44 +122,99 @@ private struct WatchReadings: View {
 
     private var quotaDate: Date { summary.quotaUpdatedAt ?? summary.generatedAt }
     private var usageDate: Date { summary.usageUpdatedAt ?? summary.generatedAt }
-    private var tokenTitle: LocalizedStringKey {
-        summary.isToday(at: now) ? "watch.tokens.today" : "watch.tokens.last_day"
+    private var usageStale: Bool { now.timeIntervalSince(usageDate) >= CompanionSnapshot.staleAge }
+
+    private var usageDay: String {
+        if summary.isToday(at: now) {
+            return AppLocalization.string("watch.day.today", bundle: .main, locale: locale)
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: summary.timeZoneIdentifier) ?? .gmt
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .month(.abbreviated).day()
+        if !calendar.isDate(summary.generatedAt, equalTo: now, toGranularity: .year) {
+            style = style.year()
+        }
+        return summary.generatedAt.formatted(style)
+    }
+
+    private var tokenTitle: String {
+        if summary.isToday(at: now) {
+            return AppLocalization.string("watch.tokens.today", bundle: .main, locale: locale)
+        }
+        return AppLocalization.format("watch.tokens.dated", bundle: .main, locale: locale, usageDay)
     }
 
     private var quota: some View {
         let hasWindows = summary.rings.contains { $0.dualLayerRemaining != nil }
+        let stale = now.timeIntervalSince(quotaDate) >= CompanionSnapshot.staleAge
         return ScrollView {
             VStack(spacing: 4) {
-                ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
-                    let ring = summary.rings.first { $0.family == family }
-                    let reading = WatchGauge(
-                        title: family.displayName(locale: locale),
-                        family: family,
-                        fraction: ring?.remainingFraction,
-                        alert: ring?.alertLevel ?? .none,
-                        stale: now.timeIntervalSince(quotaDate) >= CompanionSnapshot.staleAge
-                    )
-                    if ring?.dualLayerRemaining != nil {
-                        NavigationLink(value: WatchDetail.windows(family)) {
-                            HStack(spacing: 3) {
-                                reading
-                                Image(systemName: "chevron.forward")
-                                    .font(.caption2.weight(.semibold))
-                                    .frame(width: 10)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
+                if summary.rings.isEmpty {
+                    emptyMessage("watch.quota.empty")
+                    freshness(summary.generatedAt)
+                } else {
+                    if stale { quotaStatus }
+                    ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
+                        let ring = summary.rings.first { $0.family == family }
+                        let reading = WatchGauge(
+                            title: family.displayName(locale: locale),
+                            family: family,
+                            fraction: ring?.remainingFraction,
+                            alert: ring?.alertLevel ?? .none,
+                            stale: stale,
+                            window: QuotaInstrument.windowLabel(
+                                fraction: ring?.remainingFraction, fiveHourFraction: ring?.fiveHourRemaining,
+                                weeklyFraction: ring?.weeklyRemaining, locale: locale
+                            )
+                        )
+                        if ring?.dualLayerRemaining != nil {
+                            NavigationLink(value: WatchDetail.windows(family)) {
+                                HStack(spacing: 2) {
+                                    reading
+                                    disclosure.frame(width: 9)
+                                }
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                        } else {
+                            reading.padding(.trailing, hasWindows ? 11 : 0)
                         }
-                        .buttonStyle(.plain)
-                    } else {
-                        reading.padding(.trailing, hasWindows ? 13 : 0)
                     }
+                    if !stale { quotaStatus }
                 }
-                freshness(quotaDate)
             }
+            .padding(.trailing, 10)
         }
         .defaultScrollAnchor(.center, for: .alignment)
+    }
+
+    private var quotaStatus: some View {
+        let scope = Text("watch.quota.scope")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                scope.fixedSize()
+                freshness(quotaDate).fixedSize()
+            }
+            HStack(spacing: 6) {
+                Text("watch.quota.scope.short").fixedSize().accessibilityLabel(scope)
+                freshness(quotaDate).fixedSize()
+            }
+            VStack(spacing: 2) {
+                freshness(quotaDate)
+                scope
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var disclosure: some View {
+        Image(systemName: "chevron.forward")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
     }
 
     private func windows(for family: CompanionModelFamily) -> some View {
@@ -167,6 +222,7 @@ private struct WatchReadings: View {
         let stale = now.timeIntervalSince(quotaDate) >= CompanionSnapshot.staleAge
         return ScrollView {
             VStack(spacing: QuotaStyle.small) {
+                Text("watch.quota.title").font(.footnote.weight(.medium)).accessibilityAddTraits(.isHeader)
                 ForEach([CompanionWindowKind.fiveHour, .weekly], id: \.self) { kind in
                     WatchGauge(
                         title: kind.localizedLabel(fallback: "", locale: locale),
@@ -184,35 +240,52 @@ private struct WatchReadings: View {
     }
 
     private var usage: some View {
-        ScrollView {
+        let hasDetails = WatchDetail.tokens.isAvailable(in: summary)
+        let hasMetrics = summary.todayTokens != nil || summary.completeRequests != nil || summary.cacheHitRate != nil
+            || summary.estimatedCostUsd != nil || hasDetails
+        return ScrollView {
             VStack(spacing: 4) {
-                if summary.inputTokens != nil || summary.outputTokens != nil {
-                    NavigationLink(value: WatchDetail.tokens) {
-                        tokenHeadline
-                            .overlay(alignment: .trailing) {
-                                Image(systemName: "chevron.forward")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                            }
+                if hasMetrics {
+                    if hasDetails {
+                        NavigationLink(value: WatchDetail.tokens) {
+                            tokenHeadline(linked: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Text("watch.tokens.details"))
+                    } else {
+                        tokenHeadline(linked: false)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(Text("watch.tokens.details"))
+                    metric("watch.metrics.requests", summary.completeRequests.map { MetricFormatters.formatTokensExact(Int64($0)) })
+                    metric("watch.metrics.cache_hit", summary.cacheHitRate.map { MetricFormatters.formatPercent($0) })
+                    metric("watch.metrics.api_estimate", summary.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" })
+                    if !usageStale { freshness(usageDate) }
                 } else {
-                    tokenHeadline
+                    emptyMessage("watch.usage.empty")
+                    freshness(summary.generatedAt)
                 }
-                metric("watch.metrics.requests", summary.requests.map { MetricFormatters.formatTokensExact(Int64($0)) })
-                metric("watch.metrics.cache_hit", summary.cacheHitRate.map { MetricFormatters.formatPercent($0) })
-                metric("watch.metrics.api_estimate", summary.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" })
-                freshness(usageDate)
             }
+            .padding(.horizontal, 10)
         }
         .defaultScrollAnchor(.center, for: .alignment)
     }
 
-    private var tokenHeadline: some View {
+    private func usageHeading(linked: Bool) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 4) {
+                Text(verbatim: tokenTitle)
+                    .font(.footnote.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                if linked { disclosure }
+            }
+            .foregroundStyle(.secondary)
+            if usageStale { freshness(usageDate) }
+        }
+    }
+
+    private func tokenHeadline(linked: Bool) -> some View {
         VStack(spacing: 0) {
-            Text(tokenTitle).font(.footnote).foregroundStyle(.secondary)
+            usageHeading(linked: linked)
             WatchTokens(count: summary.todayTokens)
                 .font(QuotaStyle.number(.title))
                 .lineLimit(1)
@@ -220,7 +293,6 @@ private struct WatchReadings: View {
                 .contentTransition(reduceMotion ? .identity : .numericText())
                 .animation(reduceMotion ? nil : QuotaStyle.transition, value: summary.todayTokens)
         }
-        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -229,11 +301,13 @@ private struct WatchReadings: View {
     private var tokenDetails: some View {
         ScrollView {
             VStack(spacing: QuotaStyle.small) {
-                tokenHeadline
+                tokenHeadline(linked: false)
                 metric("watch.metrics.input", summary.inputTokens.map(MetricFormatters.formatTokens))
                 metric("watch.metrics.output", summary.outputTokens.map(MetricFormatters.formatTokens))
-                freshness(usageDate)
+                if !usageStale { freshness(usageDate) }
             }
+            .padding(.top, 6)
+            .padding(.horizontal, 6)
         }
         .defaultScrollAnchor(.center, for: .alignment)
         .navigationTitle("watch.tokens.details")
@@ -251,18 +325,14 @@ private struct WatchReadings: View {
     }
 
     private var models: some View {
-        ScrollView {
+        let hasFamilies = WatchDetail.families.isAvailable(in: summary)
+        let hasModels = WatchDetail.models.isAvailable(in: summary)
+        return ScrollView {
             VStack(spacing: 4) {
                 if let rows = summary.topModels, !rows.isEmpty {
                     NavigationLink(value: WatchDetail.models) {
                         VStack(spacing: 5) {
-                            HStack(spacing: 4) {
-                                Text(tokenTitle).font(.footnote.weight(.medium))
-                                Image(systemName: "chevron.forward")
-                                    .font(.caption2.weight(.semibold))
-                                    .accessibilityHidden(true)
-                            }
-                            .foregroundStyle(.secondary)
+                            usageHeading(linked: true)
                             ForEach(Array(rows.prefix(3).enumerated()), id: \.offset) { _, model in
                                 WatchModelRow(model: model, detailed: false)
                             }
@@ -272,52 +342,33 @@ private struct WatchReadings: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(Text("watch.models.details"))
                 } else {
-                    modelsEmpty
+                    if hasFamilies {
+                        usageHeading(linked: false)
+                    }
+                    emptyMessage("watch.models.empty")
                 }
-                if let families = summary.families, !families.isEmpty {
+                if hasFamilies {
                     NavigationLink(value: WatchDetail.families) {
-                        HStack(spacing: 3) {
-                            if families.count <= 3 {
-                                Text("watch.models.by_family")
-                                    .font(.caption2)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
-                            ViewThatFits(in: .horizontal) {
-                                familyMarks(families, limit: 9)
-                                familyMarks(families, limit: 6)
-                                familyMarks(families, limit: 4)
-                            }
-                            Image(systemName: "chevron.forward")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.secondary)
+                        HStack(spacing: 5) {
+                            Text("watch.models.by_family")
+                                .font(.footnote.weight(.semibold))
+                                .fixedSize(horizontal: false, vertical: true)
+                            disclosure
                         }
-                        .frame(maxWidth: .infinity, minHeight: 31)
+                        .frame(maxWidth: .infinity, minHeight: 36)
                         .background(.quaternary, in: Capsule())
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("watch.models.by_family"))
                 }
-                freshness(usageDate)
+                if !usageStale || (!hasModels && !hasFamilies) {
+                    freshness(usageDate)
+                }
             }
+            .padding(.horizontal, 9)
         }
         .defaultScrollAnchor(.center, for: .alignment)
-    }
-
-    private func familyMarks(_ families: [FamilyUsage], limit: Int) -> some View {
-        let visible = families.count > limit ? max(1, limit - 2) : families.count
-        return HStack(spacing: 3) {
-            ForEach(families.prefix(visible)) { item in
-                ModelBrandMark(item.family, size: 13)
-            }
-            if families.count > visible {
-                Text(verbatim: "+\(families.count - visible)")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .fixedSize()
     }
 
     private var modelList: some View {
@@ -337,10 +388,10 @@ private struct WatchReadings: View {
                         .accessibilityElement(children: .combine)
                     }
                 } else {
-                    modelsEmpty
+                    emptyMessage("watch.models.empty")
                 }
             } header: {
-                modelsHeader
+                datedHeader(tokenTitle)
             }
         }
         .navigationTitle("watch.models.title")
@@ -349,24 +400,36 @@ private struct WatchReadings: View {
     private var familyList: some View {
         ScrollView {
             if let families = summary.families, !families.isEmpty {
-                FamilyUsageBreakdown(totals: families)
-                freshness(usageDate)
+                VStack(spacing: 4) {
+                    datedHeader(usageDay)
+                    FamilyUsageBreakdown(totals: families)
+                }
+                .padding(.top, 4)
             }
         }
         .navigationTitle("watch.models.by_family")
     }
 
-    private var modelsHeader: some View {
-        VStack(spacing: 2) {
-            Text(tokenTitle).font(.footnote).accessibilityAddTraits(.isHeader)
-            freshness(usageDate)
+    private func datedHeader(_ title: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                Text(verbatim: title).fixedSize()
+                freshness(usageDate).fixedSize()
+            }
+            VStack(spacing: 2) {
+                Text(verbatim: title)
+                freshness(usageDate)
+            }
         }
+        .font(.caption2.weight(.medium))
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
-    private var modelsEmpty: some View {
-        Text("watch.models.empty")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+    private func emptyMessage(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.body.weight(.medium))
             .multilineTextAlignment(.center)
     }
 
@@ -393,37 +456,71 @@ private struct WatchGauge: View {
     let fraction: Double?
     let alert: CompanionAlertLevel
     let stale: Bool
+    var window: String? = nil
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let percent = MetricFormatters.formatPercent(fraction)
-        WatchPair {
-            HStack(spacing: 5) {
-                QuotaDial(fraction: fraction, tint: family.color)
-                    .frame(width: 23, height: 23)
-                    .opacity(stale ? 0.45 : 1)
-                    .animation(reduceMotion ? nil : QuotaStyle.transition, value: fraction)
-                    .accessibilityHidden(true)
-                Text(title).font(.body.weight(.medium))
-            }
-        } value: {
-            HStack(spacing: 3) {
-                if let symbol = alert.symbolName {
-                    Image(systemName: symbol)
-                        .font(.caption2)
-                        .foregroundStyle(alert.color ?? .primary)
-                        .accessibilityLabel(Text("watch.accessibility.low_quota"))
+        let number = Text(percent)
+            .font(QuotaStyle.number(.headline))
+            .accessibilityLabel(fraction == nil
+                ? Text("watch.accessibility.unavailable")
+                : Text(AppLocalization.format("watch.accessibility.remaining", bundle: .main, locale: locale, percent)))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                name.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    warning
+                    VStack(alignment: .trailing, spacing: 0) {
+                        number
+                        period
+                    }
                 }
-                Text(percent)
-                    .font(QuotaStyle.number(.headline))
-                    .accessibilityLabel(fraction == nil
-                        ? Text("watch.accessibility.unavailable")
-                        : Text(AppLocalization.format("watch.accessibility.remaining", bundle: .main, locale: locale, percent)))
+                .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    name
+                    warning
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    number
+                    period
+                }
             }
         }
-        .frame(minHeight: 36)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        HStack(spacing: 4) {
+            QuotaDial(fraction: fraction, tint: family.color)
+                .frame(width: 20, height: 20)
+                .opacity(stale ? 0.45 : 1)
+                .animation(reduceMotion ? nil : QuotaStyle.transition, value: fraction)
+            Text(title).font(.body.weight(.medium))
+        }
+    }
+
+    @ViewBuilder
+    private var warning: some View {
+        if let symbol = alert.symbolName {
+            Image(systemName: symbol)
+                .font(.caption2)
+                .foregroundStyle(alert.color ?? .primary)
+                .accessibilityLabel(Text("watch.accessibility.low_quota"))
+        }
+    }
+
+    @ViewBuilder
+    private var period: some View {
+        if let window {
+            Text(verbatim: window)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -440,12 +537,16 @@ private struct WatchModelRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if detailed {
                     name
-                    WatchPair {
+                    if model.completeRequests == nil {
                         tokens
-                    } value: {
-                        Text(LocalizedStringResource("watch.models.requests", defaultValue: "\(model.requests) requests", locale: locale))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                    } else {
+                        WatchPair {
+                            tokens
+                        } value: {
+                            Text(LocalizedStringResource("watch.models.requests", defaultValue: "\(model.requests) requests", locale: locale))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 } else if size >= .xxLarge {
                     name
@@ -498,8 +599,7 @@ private struct WatchPair<Label: View, Value: View>: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 4) {
-                label.fixedSize()
-                Spacer(minLength: 0)
+                label.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
                 value.fixedSize()
             }
             VStack(alignment: .leading, spacing: 2) {

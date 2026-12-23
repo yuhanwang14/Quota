@@ -45,6 +45,8 @@ struct QuotaTabView: View {
                     PanelDials(readings: readings, direction: store.preferences.displayDirection)
                 }
                 providerGroups(ocxState: ocxState, agyState: agyState, now: now)
+            } else if !store.hasAnyActiveQuotaSource() {
+                SourceAccessCard(store: store)
             } else {
                 emptyOrLoadingCard(ocxState: ocxState, agyState: mergedAgyState)
             }
@@ -131,26 +133,9 @@ struct QuotaTabView: View {
         ocxState: SourceFetchState<[QuotaAccount]>,
         agyState: SourceFetchState<[QuotaAccount]>
     ) -> some View {
-        let hasActiveQuota = store.hasAnyActiveQuotaSource()
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
-                if !hasActiveQuota {
-                    HStack(spacing: 6) {
-                        Image(systemName: "tray")
-                            .foregroundStyle(.secondary)
-                        Text("quota.empty.no_sources", bundle: .module)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Button {
-                        store.openDetailWindow(selecting: .settings)
-                    } label: {
-                        Text("quota.empty.open_settings", bundle: .module)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
-                } else if ocxState.isRefreshing || agyState.isRefreshing {
+                if ocxState.isRefreshing || agyState.isRefreshing {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)

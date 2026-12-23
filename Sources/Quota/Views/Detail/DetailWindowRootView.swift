@@ -88,6 +88,7 @@ struct DetailWindowRootView: View {
         switch store.selectedDetailSidebar {
         case .overview:
             DetailOverviewView(store: store)
+                .id(store.overviewRevision)
         case .ocx:
             DetailOcxView(store: store)
         case .codex:

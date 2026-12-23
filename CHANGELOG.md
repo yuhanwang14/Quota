@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
+### Added
+
+- Compare model families on Mac, iPhone and Apple Watch. Ranking shows token counts and percentages by default. The title menu switches to a donut or cards and remembers the choice on each device.
+- Open Usage Details from the Mac panel with the same period and family. Inspect activity by date with the keyboard or VoiceOver on Mac and select a day or week on iPhone.
+
+### Changed
+
+- Mac starts on the tab with available readings, keeps settings close at hand and shows the sources that need attention first. Reports adapt to narrow windows.
+- iPhone puts the next sync action in the status card. Apple Watch adds clearer window labels and direct links to today's families.
+- Widgets and Live Activities adapt to space, text size and the age of each reading. The Dynamic Island prioritises the tightest available quota when space is limited.
+
+### Fixed
+
+- A missing API request count no longer appears as zero. Reports distinguish known requests from complete totals, including when Claude Code's statistics cache contributes tokens.
+- A single day of history shows its date and totals. Switching periods no longer carries an unrelated chart selection into the new report.
+
 ## [1.8.0] - 2026-12-20
 
 ### Changed
@@ -290,6 +308,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.9.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.9.0
 [1.8.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.8.0
 [1.7.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.7.3
 [1.7.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.7.2

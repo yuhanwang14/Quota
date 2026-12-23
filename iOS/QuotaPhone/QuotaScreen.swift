@@ -7,7 +7,15 @@ struct QuotaScreen: View {
 
     var body: some View {
         SnapshotScreen(title: "phone.quota.title", store: store, freshnessMetric: .quota) { snapshot, now in
-            FamilyRingsCard(snapshot: snapshot, now: now)
+            let hasRings = snapshot.lowestRing != nil
+            let hasReadings = snapshot.groups.contains { group in
+                group.accounts.contains { account in
+                    account.windows.contains { $0.value != nil || $0.remainingFraction != nil || $0.isDisabled }
+                }
+            }
+            if hasRings || !hasReadings {
+                FamilyRingsCard(snapshot: snapshot, hasRings: hasRings)
+            }
             ForEach(snapshot.groups.filter { !$0.accounts.isEmpty }, id: \.group) { group in
                 if group.group == .other {
                     let sections = QuotaService.sections(for: group.accounts, service: \.displayedService)
@@ -28,38 +36,26 @@ struct QuotaScreen: View {
 
 private struct FamilyRingsCard: View {
     let snapshot: CompanionSnapshot
-    let now: Date
+    let hasRings: Bool
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("phone.quota.remaining_title").font(.headline)
-                Spacer()
-                if let date = snapshot.quotaUpdatedAt {
-                    let stale = now.timeIntervalSince(date) >= CompanionSnapshot.staleAge
-                    Label {
-                        if stale {
-                            Text(MetricFormatters.formatRelativeAge(since: date, now: now, locale: locale))
-                        } else {
-                            Text(date, format: .dateTime.hour().minute().locale(locale))
-                        }
-                    } icon: {
-                        Image(systemName: stale ? "clock.badge.exclamationmark" : "clock")
-                    }
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(stale ? Color.orange : .secondary)
-                }
-            }
+            Text(hasRings ? "phone.quota.remaining_title" : "phone.quota.account.empty")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
             if size >= .xxLarge {
                 ForEach(CompanionModelFamily.ringFamilies, id: \.self) { family in
                     let ring = snapshot.ring(for: family)
                     let dual = ring?.dualLayerRemaining
-                    let valueText: String = if let dual {
-                        "\(CompanionWindowKind.fiveHour.localizedLabel(fallback: "", locale: locale)) \(MetricFormatters.formatPercent(dual.fiveHour)) · \(CompanionWindowKind.weekly.localizedLabel(fallback: "", locale: locale)) \(MetricFormatters.formatPercent(dual.weekly))"
+                    let values = if let dual {
+                        [
+                            "\(CompanionWindowKind.fiveHour.localizedLabel(fallback: "", locale: locale)) \(MetricFormatters.formatPercent(dual.fiveHour))",
+                            "\(CompanionWindowKind.weekly.localizedLabel(fallback: "", locale: locale)) \(MetricFormatters.formatPercent(dual.weekly))"
+                        ]
                     } else {
-                        MetricFormatters.formatPercent(ring?.remainingFraction)
+                        [MetricFormatters.formatPercent(ring?.remainingFraction)]
                     }
                     let accessibilityValueText: String = if let dual {
                         AppLocalization.format(
@@ -93,9 +89,9 @@ private struct FamilyRingsCard: View {
                             if let symbol = ring?.alertLevel.symbolName {
                                 Image(systemName: symbol).foregroundStyle(ring?.alertLevel.color ?? .secondary)
                             }
-                            Text(valueText)
+                            Text(values.joined(separator: " · "))
                                 .font(QuotaStyle.number(.headline))
-                                .lineLimit(1)
+                                .fixedSize()
                         }
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
@@ -111,9 +107,16 @@ private struct FamilyRingsCard: View {
                                     Image(systemName: symbol).foregroundStyle(ring?.alertLevel.color ?? .secondary)
                                 }
                             }
-                            Text(valueText)
-                                .font(QuotaStyle.number(.headline))
-                                .padding(.leading, 44)
+                            ViewThatFits(in: .horizontal) {
+                                Text(values.joined(separator: " · ")).fixedSize()
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ForEach(values, id: \.self) { value in
+                                        Text(value).lineLimit(1).minimumScaleFactor(0.8)
+                                    }
+                                }
+                            }
+                            .font(QuotaStyle.number(.headline))
+                            .padding(.leading, 44)
                         }
                     }
                     .accessibilityElement(children: .ignore)

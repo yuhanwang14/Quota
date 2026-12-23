@@ -4,30 +4,35 @@ import SwiftUI
 
 struct SettingsScreen: View {
     let store: CompanionStore
+    @State private var showsGuide = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    SyncCard(store: store)
+                    SyncCard(store: store) { showsGuide = true }
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
 
-                Section("phone.settings.devices.title") {
-                    if store.watch.state != .absent {
-                        LabeledContent {
-                            Text(store.watch.state.title)
-                                .foregroundStyle(store.watch.state == .failed ? Color.orange : Color.secondary)
-                        } label: {
-                            SettingsLabel("Apple Watch", systemImage: "applewatch", tint: .gray)
+                if store.status != .noAccount || store.watch.state != .absent {
+                    Section("phone.settings.devices.title") {
+                        if store.watch.state != .absent {
+                            LabeledContent {
+                                Text(store.watch.state.title)
+                                    .foregroundStyle(store.watch.state == .failed ? Color.orange : Color.secondary)
+                            } label: {
+                                SettingsLabel("Apple Watch", systemImage: "applewatch", tint: .gray)
+                            }
                         }
-                    }
-                    NavigationLink {
-                        ConnectionGuide()
-                    } label: {
-                        SettingsLabel("phone.settings.guide.title", systemImage: "macbook.and.iphone", tint: .blue)
+                        if store.status != .noAccount {
+                            NavigationLink {
+                                ConnectionGuide()
+                            } label: {
+                                SettingsLabel("phone.settings.guide.title", systemImage: "macbook.and.iphone", tint: .blue)
+                            }
+                        }
                     }
                 }
 
@@ -65,6 +70,7 @@ struct SettingsScreen: View {
             .scrollContentBackground(.hidden)
             .background { ScreenBackground() }
             .refreshable { await store.refresh() }
+            .navigationDestination(isPresented: $showsGuide) { ConnectionGuide() }
             .navigationTitle("phone.settings.title")
         }
     }
@@ -103,6 +109,7 @@ struct SettingsLabel: View {
 
 private struct SyncCard: View {
     let store: CompanionStore
+    let showGuide: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
@@ -144,20 +151,15 @@ private struct SyncCard: View {
             }
             .multilineTextAlignment(.center)
             .accessibilityElement(children: .combine)
-            Button {
-                Task { await store.refresh() }
-            } label: {
-                HStack {
-                    if store.isSyncing { ProgressView().controlSize(.small) }
-                    else { Image(systemName: "arrow.clockwise") }
-                    Text("phone.sync.action.sync_now")
-                }
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 32)
+            if store.status == .needsAppUpdate {
+                Text("phone.empty.needs_update.description")
+                    .multilineTextAlignment(.center)
             }
-            .buttonStyle(.glassProminent)
+            VStack(spacing: 12) {
+                SyncActions(store: store, fullWidth: true, showGuide: showGuide)
+            }
+            .font(.headline)
             .controlSize(.large)
-            .disabled(store.isSyncing)
         }
         .frame(maxWidth: .infinity)
         .cardSurface(vertical: 24)
@@ -187,7 +189,7 @@ private struct SyncCard: View {
     }
 }
 
-private struct ConnectionGuide: View {
+struct ConnectionGuide: View {
     var body: some View {
         List {
             Section("phone.settings.guide.devices") {
@@ -200,6 +202,7 @@ private struct ConnectionGuide: View {
             }
         }
         .environment(\.defaultMinListRowHeight, 56)
+        .toolbar(.visible, for: .navigationBar)
         .navigationTitle("phone.settings.guide.title")
         .navigationBarTitleDisplayMode(.inline)
     }

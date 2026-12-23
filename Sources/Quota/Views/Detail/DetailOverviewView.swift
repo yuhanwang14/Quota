@@ -6,6 +6,16 @@ struct DetailOverviewView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
+        if store.snapshot.usageSourceAccess == .ready {
+            usageReport.id(store.detailOverviewSourceFilter)
+        } else {
+            DetailPageScaffold(title: QuotaL10n.resource("sidebar.overview")) {
+                SourceAccessCard(store: store)
+            }
+        }
+    }
+
+    private var usageReport: some View {
         let range = store.detailOverviewRange
         let sourceFilter = store.detailOverviewSourceFilter
         let ocxState = store.snapshot.usageState(for: range)
@@ -13,7 +23,7 @@ struct DetailOverviewView: View {
         let claudeState = store.snapshot.claudeHistory
         let agyState = store.snapshot.agyTokenHistory
 
-        UsageReportTemplateView(
+        return UsageReportTemplateView(
             store: store,
             title: QuotaL10n.resource("sidebar.overview"),
             sourceFilter: sourceFilter,
@@ -40,8 +50,10 @@ struct DetailOverviewView: View {
                 claudeState: claudeState,
                 agyState: agyState
             )
-        } belowTemplate: { _ in
-            if sourceFilter != .splash { DetailOverviewDataSourcesSection(store: store) }
+        } belowTemplate: { report in
+            if sourceFilter == .all, let report {
+                DetailOverviewDataSourcesSection(store: store, report: report)
+            }
         }
     }
 

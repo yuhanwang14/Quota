@@ -15,7 +15,12 @@ struct QuotaTimelineProvider: TimelineProvider {
 
     func placeholder(in context: Context) -> QuotaEntry {
         let now = Date()
-        return QuotaEntry(date: now, snapshot: .demo(now: now))
+        let sample = CompanionSnapshot.demo(now: now)
+        #if os(macOS)
+        return QuotaEntry(date: now, snapshot: sample.desktopProjection())
+        #else
+        return QuotaEntry(date: now, snapshot: sample)
+        #endif
     }
 
     func getSnapshot(in context: Context, completion: @escaping (QuotaEntry) -> Void) {
@@ -46,7 +51,7 @@ struct QuotaTimelineProvider: TimelineProvider {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
             if let midnight = calendar.dateInterval(of: .day, for: now)?.end,
-               midnight < now.addingTimeInterval(Self.refreshInterval) {
+               midnight <= now.addingTimeInterval(Self.refreshInterval) {
                 entryDates.append(midnight)
             }
         }

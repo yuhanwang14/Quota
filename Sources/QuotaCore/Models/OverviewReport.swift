@@ -651,6 +651,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
     public let hasLowCoverage: Bool
     public let mayBeTruncated: Bool
     public let participatingSources: [DataSourceKind]
+    public let sourceTotals: [SourceUsageTotal]?
     public let codexCutoffDate: Date?
 
     public var familyUsage: [FamilyUsage] {
@@ -675,6 +676,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         hasLowCoverage: Bool,
         mayBeTruncated: Bool,
         participatingSources: [DataSourceKind],
+        sourceTotals: [SourceUsageTotal]? = nil,
         codexCutoffDate: Date? = nil
     ) {
         self.range = range
@@ -689,6 +691,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         self.hasLowCoverage = hasLowCoverage
         self.mayBeTruncated = mayBeTruncated
         self.participatingSources = participatingSources
+        self.sourceTotals = sourceTotals
         self.codexCutoffDate = codexCutoffDate
     }
 
@@ -1017,6 +1020,38 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             grandTotalTokens: grandTotalTokens
         )
 
+        var sourceTotals: [SourceUsageTotal] = []
+        if let ocxSummary {
+            sourceTotals.append(SourceUsageTotal(
+                .ocx,
+                requests: splash.adjustedCount(max(0, ocxSummary.requests), removing: \.requests, adding: 0),
+                tokens: splash.adjusted(max(0, ocxSummary.totalTokens), removing: \.totalTokens, adding: 0),
+                cost: ocxSummary.estimatedCostUsd,
+                actualSpend: ocxSummary.actualSpendUsd,
+                supplement: ocxSummary.supplementedCostUsd
+            ))
+        }
+        if participating.contains(.codex) {
+            sourceTotals.append(SourceUsageTotal(
+                .codex, requests: codexRequests, tokens: codexAgg.totalTokens, cost: codexAgg.estimatedCostUsd
+            ))
+        }
+        if participating.contains(.claude) {
+            sourceTotals.append(SourceUsageTotal(
+                .claude, requests: nil, tokens: claudeAgg.totalTokens, cost: claudeAgg.estimatedCostUsd
+            ))
+        }
+        if participating.contains(.agy) {
+            sourceTotals.append(SourceUsageTotal(
+                .agy, requests: agySteps, tokens: agyAgg.totalTokens, cost: agyAgg.estimatedCostUsd
+            ))
+        }
+        if splash.hasNative {
+            sourceTotals.append(SourceUsageTotal(
+                .splash, requests: native.requests, tokens: native.totalTokens, cost: 0
+            ))
+        }
+
         return OverviewReport(
             range: range,
             sourceFilter: sourceFilter,
@@ -1030,6 +1065,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             hasLowCoverage: !splash.onlyProxyCopies && (effectiveOcx?.hasLowCoverage ?? false),
             mayBeTruncated: (effectiveOcx?.mayBeTruncated ?? false) || splash.hasUndatedUsage,
             participatingSources: participating,
+            sourceTotals: sourceTotals,
             codexCutoffDate: reportedCutoff
         )
     }

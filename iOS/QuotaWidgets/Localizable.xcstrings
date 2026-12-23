@@ -7,13 +7,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch Usage widgets between Today and Last 7 Days."
+            "value": "Switch all Usage widgets on this device between Today and Last 7 Days."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在今日与近 7 天之间切换用量小组件。"
+            "value": "在今日与近 7 天之间切换本机所有用量小组件。"
           }
         }
       }
@@ -239,6 +239,23 @@
         }
       }
     },
+    "widget.accessibility.missing_value": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, no data yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，尚无数据"
+          }
+        }
+      }
+    },
     "widget.accessibility.stale": {
       "extractionState": "manual",
       "localizations": {
@@ -252,6 +269,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "数据已过期"
+          }
+        }
+      }
+    },
+    "widget.accessibility.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无数据"
           }
         }
       }
@@ -393,6 +427,23 @@
         }
       }
     },
+    "widget.not_synced.local": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Local Data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无本机数据"
+          }
+        }
+      }
+    },
     "widget.not_synced.subtitle": {
       "extractionState": "manual",
       "localizations": {
@@ -491,6 +542,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "最低 %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "widget.quota.low": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low quota"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "额度不足"
+          }
+        }
+      }
+    },
+    "widget.quota.lowest_remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lowest remaining quota, %1$@ %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低剩余额度，%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "widget.quota.lowest_windows": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lowest Windows"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低窗口"
+          }
+        }
+      }
+    },
+    "widget.quota.no_gauges": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Gauge Data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无仪表读数"
+          }
+        }
+      }
+    },
+    "widget.quota.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Quota"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看额度"
+          }
+        }
+      }
+    },
+    "widget.quota.remaining_short": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remaining"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余"
           }
         }
       }
@@ -648,6 +801,23 @@
         }
       }
     },
+    "widget.usage.daily": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Usage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日用量"
+          }
+        }
+      }
+    },
     "widget.usage.day_accessibility": {
       "extractionState": "manual",
       "localizations": {
@@ -763,6 +933,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "请求"
+          }
+        }
+      }
+    },
+    "widget.usage.hit_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "命中 %@"
           }
         }
       }
@@ -886,6 +1073,23 @@
         }
       }
     },
+    "widget.usage.no_daily_data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Daily Usage Data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无每日用量数据"
+          }
+        }
+      }
+    },
     "widget.usage.output": {
       "extractionState": "manual",
       "localizations": {
@@ -933,6 +1137,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "近 7 天"
+          }
+        }
+      }
+    },
+    "widget.usage.period.weekly_circle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 Days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 天"
           }
         }
       }

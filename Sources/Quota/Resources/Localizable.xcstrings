@@ -698,6 +698,23 @@
         }
       }
     },
+    "menubar.card.avg_two": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2-Provider Avg: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两家平均：%@"
+          }
+        }
+      }
+    },
     "menubar.card.dual_line": {
       "extractionState": "manual",
       "localizations": {
@@ -715,6 +732,57 @@
         }
       }
     },
+    "menubar.card.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No quota readings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无额度读数"
+          }
+        }
+      }
+    },
+    "menubar.card.other_remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outside the Rings · Remaining:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三环以外 · 剩余："
+          }
+        }
+      }
+    },
+    "menubar.card.other_used": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outside the Rings · Used:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三环以外 · 已用："
+          }
+        }
+      }
+    },
     "menubar.card.pair_line": {
       "extractionState": "manual",
       "localizations": {
@@ -728,6 +796,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@：%2$@"
+          }
+        }
+      }
+    },
+    "menubar.card.single_remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ Remaining: %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 剩余：%2$@"
+          }
+        }
+      }
+    },
+    "menubar.card.single_used": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ Used: %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已用：%2$@"
           }
         }
       }
@@ -949,6 +1051,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在更新…"
+          }
+        }
+      }
+    },
+    "panel.footer.usage_details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用量详情"
           }
         }
       }
@@ -1707,13 +1826,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No accounts loaded yet"
+            "value": "No quota accounts available"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未加载账号列表"
+            "value": "暂无可用的额度账号"
           }
         }
       }
@@ -1735,6 +1854,23 @@
         }
       }
     },
+    "settings.accounts.outside_rings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other Accounts · Excluded from Rings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他账号 · 不计入三环"
+          }
+        }
+      }
+    },
     "settings.accounts.reset_default": {
       "extractionState": "manual",
       "localizations": {
@@ -1748,6 +1884,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "恢复默认规则"
+          }
+        }
+      }
+    },
+    "settings.accounts.rings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quota Rings · Claude, GPT, Gemini"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "额度三环 · Claude、GPT、Gemini"
           }
         }
       }
@@ -1816,6 +1969,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "默认规则：主力在用 + Gemini"
+          }
+        }
+      }
+    },
+    "settings.advanced.summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Intervals & Tool Paths"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后台刷新间隔与工具路径"
           }
         }
       }
@@ -2075,6 +2245,23 @@
         }
       }
     },
+    "settings.paths.edit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑路径"
+          }
+        }
+      }
+    },
     "settings.paths.ocx": {
       "extractionState": "manual",
       "localizations": {
@@ -2156,6 +2343,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "ocx 额度"
+          }
+        }
+      }
+    },
+    "settings.section.advanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级"
           }
         }
       }
@@ -2364,19 +2568,155 @@
         }
       }
     },
+    "settings.sync.cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "settings.sync.confirm_delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off Sync and Delete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用同步并删除"
+          }
+        }
+      }
+    },
+    "settings.sync.confirm_message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic sync will turn off on this Mac, even if deletion fails. Only this Mac’s snapshot in iCloud will be deleted. Local data and other Macs’ snapshots will stay intact."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Mac 将停用自动同步，即使删除失败也会保持关闭。只会删除此 Mac 在 iCloud 中的快照，本地数据和其他 Mac 的快照不受影响。"
+          }
+        }
+      }
+    },
+    "settings.sync.confirm_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this Mac’s iCloud snapshot?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要删除此 Mac 的云端快照吗？"
+          }
+        }
+      }
+    },
     "settings.sync.delete_cloud": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete iCloud Data"
+            "value": "Delete This Mac’s iCloud Snapshot…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除云端数据"
+            "value": "删除此 Mac 的云端快照…"
+          }
+        }
+      }
+    },
+    "settings.sync.deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapshot deleted. Automatic sync is off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快照已删除，自动同步已关闭。"
+          }
+        }
+      }
+    },
+    "settings.sync.failed_and_off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic sync is off. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动同步已关闭。%@"
+          }
+        }
+      }
+    },
+    "settings.sync.preference": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic Sync Preference"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动同步偏好"
+          }
+        }
+      }
+    },
+    "settings.sync.retry_deletion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry Snapshot Deletion…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试删除云端快照…"
           }
         }
       }
@@ -2717,6 +3057,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quota AI 额度"
+          }
+        }
+      }
+    },
+    "usage.access.checking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking data sources…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检测数据来源…"
+          }
+        }
+      }
+    },
+    "usage.access.configure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Data Sources"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置数据来源"
+          }
+        }
+      }
+    },
+    "usage.access.disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage sources are turned off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用量来源已关闭"
+          }
+        }
+      }
+    },
+    "usage.access.missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data sources found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未检测到数据来源"
+          }
+        }
+      }
+    },
+    "usage.access.open_activity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Grok Build Activity"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看 Grok Build 活动"
+          }
+        }
+      }
+    },
+    "usage.access.quota_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quota available · No usage history yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可查看额度，暂无用量历史"
+          }
+        }
+      }
+    },
+    "usage.access.records_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok Build reports activity only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grok Build 仅提供活动记录"
+          }
+        }
+      }
+    },
+    "usage.access.view_usage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Usage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看用量"
           }
         }
       }
@@ -3991,6 +4467,57 @@
         }
       }
     },
+    "usage.requests.known": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Known requests"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已知请求"
+          }
+        }
+      }
+    },
+    "usage.requests.known_count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Known requests: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已知请求：%@"
+          }
+        }
+      }
+    },
+    "usage.requests.partial_scope": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request counts and coverage exclude Claude Code’s statistics cache."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求数与覆盖率不含 Claude Code 统计缓存。"
+          }
+        }
+      }
+    },
     "usage.summary.active_days_count.one": {
       "extractionState": "manual",
       "localizations": {
@@ -4395,6 +4922,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "4 周均值"
+          }
+        }
+      }
+    },
+    "usage.trend.inspect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the arrow keys to compare dates. Press Escape to return to the total."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用左右方向键比较日期，按退出键返回总计。"
           }
         }
       }

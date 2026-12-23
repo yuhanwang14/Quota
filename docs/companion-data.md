@@ -19,11 +19,12 @@ The Mac encodes a validated `CompanionSnapshot` as JSON with ISO 8601 dates and 
 - **Identity.** Account IDs become short opaque hashes. Display names can include a masked email, plan, service, pool or short disambiguation code. Services use a catalog identifier. The phone resolves the artwork and title locally.
 - **Allowance.** Windows carry a remaining fraction or an amount, a credit count or unlimited status. Monetary values include a currency symbol or code. A time can be a reset or expiry. A reference window may be displayed but cannot trigger a quota alert. The shared quota timestamp is the oldest successful visible reading.
 - **Usage.** Today, seven days, 30 days and all time share a format. Cost is an API-equivalent estimate. Model names may reveal which products you use. An extra family map stores token counts by family identifier. Local Splash contributes to the same totals at zero API cost.
+- **Request counts.** An optional completeness flag separates unavailable counts from measured zeros. The phone labels a partial count as known requests. Small surfaces omit incomplete counts. In older snapshots without the flag, a positive count is a known subtotal. A zero without evidence of completeness is unavailable.
 - **Exclusions.** The projector omits disabled sources, full email addresses, API keys, raw account identifiers, local account folder names, paths, prompts, responses, raw logs, diagnostics and preference files. No commands or model controls travel through this channel.
 
 ## Stopping sync and removing data
 
-In Mac Settings, open **Sync to iPhone** and turn off **Automatic Sync** to stop publishing. A write already sent may complete. **Delete iCloud Data** also removes this Mac's record. Other Macs have independent records. Removing the phone app alone leaves the cloud record in place. An account change invalidates the phone cache and queues an empty Watch context. An offline watch can retain its last reading until delivery.
+In Mac Settings, open **Sync to iPhone** and turn off **Automatic Sync** to stop publishing. A write already sent may complete. **Delete This Mac’s iCloud Snapshot…** asks for confirmation. **Turn Off Sync and Delete** disables automatic sync before removing this Mac’s record. Automatic sync stays off if the request fails. Other Macs have independent records. Removing the phone app alone leaves the cloud record in place. An account change invalidates the phone cache and queues an empty Watch context. An offline watch can retain its last reading until delivery.
 
 ## Field reference
 
@@ -37,16 +38,16 @@ The table uses serialized names, including compatibility keys. Optional values m
 | `CompanionAccount` | `id`, `isStarred`, `isUnclassifiedName`, `isUnclassifiedPoolLabel`, `name`, `planLevel`, `planTitle`, `poolKind`, `poolLabel`, `providerBrand`, `quotaService`, `slotKind`, `slotTag`, `status`, `windows` |
 | `CompanionAccountGroup` | `accounts`, `group` |
 | `CompanionDailyPoint` | `claudeTokens`, `date`, `estimatedCostUsd`, `extraFamilyTokens`, `geminiTokens`, `glmTokens`, `gptTokens`, `grokTokens`, `kimiTokens`, `minimaxTokens`, `otherTokens`, `qwenTokens`, `totalTokens` |
-| `CompanionModelRow` | `displayName`, `estimatedCostUsd`, `family`, `isUnclassified`, `requests`, `totalTokens`, `usageBrand`, `usageFamily` |
-| `CompanionUsageSummary` | `additionalModels`, `cacheHitRate`, `cacheReadTokens`, `daily`, `estimatedCostUsd`, `extraFamilyTokens`, `fullFamilyUsage`, `inputTokens`, `models`, `outputTokens`, `range`, `requests`, `totalTokens`, `unpricedTokens` |
+| `CompanionModelRow` | `displayName`, `estimatedCostUsd`, `family`, `isUnclassified`, `requestCountIncomplete`, `requests`, `totalTokens`, `usageBrand`, `usageFamily` |
+| `CompanionUsageSummary` | `additionalModels`, `cacheHitRate`, `cacheReadTokens`, `daily`, `estimatedCostUsd`, `extraFamilyTokens`, `fullFamilyUsage`, `inputTokens`, `models`, `outputTokens`, `range`, `requestCountIncomplete`, `requests`, `totalTokens`, `unpricedTokens` |
 | `CompanionSnapshot` | `generatedAt`, `groups`, `overallAlertLevel`, `quotaUpdatedAt`, `rings`, `schemaVersion`, `timeZoneIdentifier`, `usage`, `usageUpdatedAt` |
 | `FamilyUsage` | `family`, `tokens` |
-| `WatchModelUsage` | `displayName`, `family`, `requests`, `totalTokens`, `usageBrand`, `usageFamily` |
-| `WatchSummary` | `cacheHitRate`, `estimatedCostUsd`, `extraFamilyTokens`, `families`, `generatedAt`, `inputTokens`, `isExample`, `languageCode`, `outputTokens`, `quotaUpdatedAt`, `remainingModelCount`, `remainingModelTokens`, `requests`, `rings`, `timeZoneIdentifier`, `todayTokens`, `topModels`, `usageUpdatedAt` |
+| `WatchModelUsage` | `displayName`, `family`, `requestCountIncomplete`, `requests`, `totalTokens`, `usageBrand`, `usageFamily` |
+| `WatchSummary` | `cacheHitRate`, `estimatedCostUsd`, `extraFamilyTokens`, `families`, `generatedAt`, `inputTokens`, `isExample`, `languageCode`, `outputTokens`, `quotaUpdatedAt`, `remainingModelCount`, `remainingModelTokens`, `requestCountIncomplete`, `requests`, `rings`, `timeZoneIdentifier`, `todayTokens`, `topModels`, `usageUpdatedAt` |
 | `CompanionCacheEntry` | `payload`, `userHash` |
 | `CompanionWindowValue` | `credits`, `money`, `unlimited` |
 | `QuotaActivity` | `example` |
-| `QuotaActivity.ContentState` | `claude`, `claudeFiveHour`, `claudeWeekly`, `gemini`, `geminiFiveHour`, `geminiWeekly`, `generatedAt`, `gpt`, `gptFiveHour`, `gptWeekly`, `requests`, `tokens`, `updatedAt` |
+| `QuotaActivity.ContentState` | `claude`, `claudeFiveHour`, `claudeWeekly`, `gemini`, `geminiFiveHour`, `geminiWeekly`, `generatedAt`, `gpt`, `gptFiveHour`, `gptWeekly`, `requestCountIncomplete`, `requests`, `tokens`, `updatedAt` |
 
 ## Maintaining the contract
 

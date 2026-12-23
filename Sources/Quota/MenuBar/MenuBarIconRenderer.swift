@@ -91,6 +91,7 @@ enum MenuBarIconRenderer {
     static func accessibilityValue(
         content: MenuBarContent,
         focus: FocusStatus,
+        otherAccounts: [QuotaAccount] = [],
         updatedAt: Date?,
         now: Date = Date(),
         locale: Locale = .current
@@ -118,6 +119,7 @@ enum MenuBarIconRenderer {
                 lines.append(QuotaL10n.format("menubar.accessibility.provider_no_data", locale: locale, provider.label))
             }
         }
+        lines += summaryLines(content: content, otherAccounts: otherAccounts, locale: locale)
         if focus.ocxTrack.isOffline {
             lines.append(QuotaL10n.string("menubar.accessibility.proxy_offline", locale: locale))
         }
@@ -141,6 +143,7 @@ enum MenuBarIconRenderer {
     static func statusCardText(
         content: MenuBarContent,
         backupHints: [String],
+        otherAccounts: [QuotaAccount] = [],
         updatedAt: Date?,
         now: Date = Date(),
         locale: Locale = .current
@@ -149,19 +152,66 @@ enum MenuBarIconRenderer {
             ? "menubar.card.title.remaining"
             : "menubar.card.title.used"
         var lines = [QuotaL10n.string(titleKey, locale: locale)]
-        for provider in providerGroups {
-            lines.append(providerStatusLine(label: provider.label, group: provider.group, content: content, locale: locale))
+        if !content.providerFractions.isEmpty {
+            for provider in providerGroups {
+                lines.append(providerStatusLine(label: provider.label, group: provider.group, content: content, locale: locale))
+            }
+        } else if otherAccounts.isEmpty {
+            lines.append(QuotaL10n.string("menubar.card.empty", locale: locale))
         }
-        lines.append(QuotaL10n.format("menubar.card.avg", locale: locale, MetricFormatters.formatPercent(content.averageFraction)))
-        if let todayTokens = content.todayTokens {
-            lines.append(QuotaL10n.format("menubar.card.today_tokens", locale: locale, MetricFormatters.formatTokens(todayTokens)))
-        }
+        lines += summaryLines(content: content, otherAccounts: otherAccounts, locale: locale)
         lines.append(contentsOf: backupHints.map { QuotaL10n.localizeSanitized($0, locale: locale) })
         if let updatedAt {
             let age = MetricFormatters.formatRelativeAge(since: updatedAt, now: now, locale: locale)
             lines.append(QuotaL10n.format("menubar.card.updated", locale: locale, age))
         }
         return lines.joined(separator: "\n")
+    }
+
+    static func ringLabel(for account: QuotaAccount) -> String? {
+        let group = account.quotaProvider.visualGroup
+        guard group != .antigravity || AgyQuotaMapper.isGeminiPool(account) else { return nil }
+        return providerGroups.first { $0.group == group }?.label
+    }
+
+    private static func summaryLines(
+        content: MenuBarContent,
+        otherAccounts: [QuotaAccount],
+        locale: Locale
+    ) -> [String] {
+        let rings = providerGroups.filter { content.providerFractions[$0.group] != nil }
+        var lines: [String] = []
+        if rings.count == 1, let ring = rings.first {
+            let key = content.direction == .remaining ? "menubar.card.single_remaining" : "menubar.card.single_used"
+            let value = MetricFormatters.formatPercent(content.providerFractions[ring.group])
+            lines.append(QuotaL10n.format(key, locale: locale, ring.label, value))
+        } else if rings.count > 1, let average = content.averageFraction {
+            let key = rings.count == 2 ? "menubar.card.avg_two" : "menubar.card.avg"
+            lines.append(QuotaL10n.format(key, locale: locale, MetricFormatters.formatPercent(average)))
+        }
+        if !otherAccounts.isEmpty {
+            let key = content.direction == .remaining ? "menubar.card.other_remaining" : "menubar.card.other_used"
+            lines.append(QuotaL10n.string(key, locale: locale))
+            for account in otherAccounts {
+                let name = [account.localizedDisplayName(locale: locale), account.localizedDisambiguator(locale: locale)]
+                    .compactMap { $0 }.joined(separator: " · ")
+                let label = QuotaL10n.sanitizeDisplay(name, locale: locale)
+                let windows = account.primaryWindows.compactMap { window -> (QuotaWindow, Double)? in
+                    account.activeRemainingFraction(for: window).map { (window, $0) }
+                }
+                if let (window, remaining) = windows.min(by: { $0.1 < $1.1 }) {
+                    let kind = QuotaL10n.sanitizeDisplay(window.localizedLabel(locale: locale), locale: locale)
+                    let value = MetricFormatters.formatPercent(content.direction == .remaining ? remaining : 1 - remaining)
+                    lines.append(QuotaL10n.format("menubar.card.window_line", locale: locale, label, kind, value))
+                } else {
+                    lines.append(QuotaL10n.format("menubar.card.pair_line", locale: locale, label, "—"))
+                }
+            }
+        }
+        if let todayTokens = content.todayTokens {
+            lines.append(QuotaL10n.format("menubar.card.today_tokens", locale: locale, MetricFormatters.formatTokens(todayTokens)))
+        }
+        return lines
     }
 
     private static func providerStatusLine(

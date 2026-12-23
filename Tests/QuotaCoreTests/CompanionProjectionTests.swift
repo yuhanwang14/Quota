@@ -119,8 +119,7 @@ struct CompanionProjectionTests {
         TimestampNormalizer.dayString(from: now.addingTimeInterval(-Double(daysAgo) * 86_400), timeZone: utc)
     }
 
-    private func agyHistory(daysAgo: [Int]) -> AgyTokenHistorySummary {
-        let model = "gemini-4-hydrogen"
+    private func agyHistory(daysAgo: [Int], model: String = "gemini-4-hydrogen") -> AgyTokenHistorySummary {
         let points = daysAgo.enumerated().map { index, offset in
             let scale = Int64(1) << Int64(index)
             let row = AgyTokenModelRow(
@@ -487,6 +486,81 @@ struct CompanionProjectionTests {
         #expect(today.geminiTokens > 0)
         #expect(today.claudeTokens + today.geminiTokens + today.gptTokens + today.otherTokens == today.totalTokens)
         #expect(Set(companion.usage(for: .all)?.models.map(\.family) ?? []) == [.claude, .gemini])
+    }
+
+    @Test("Claude aggregate counts stay unknown, mixed counts stay partial, and local counts remain exact")
+    func requestEvidenceAndPeriodSourceTotals() throws {
+        let day = dayString(daysAgo: 0)
+        let claude = claudeHistory(day: day)
+        let local = LocalModelHistory(days: [
+            day: LocalModelMetrics(requests: 2, inputTokens: 100, outputTokens: 40),
+            dayString(daysAgo: 1): LocalModelMetrics(requests: 9, inputTokens: 900)
+        ], timeZone: utc)
+        func report(_ source: OverviewSourceFilter) -> OverviewReport {
+            OverviewReport.build(
+                ocx: nil, claude: claude, agy: nil, range: .today,
+                sourceFilter: source, now: now, timeZone: utc, localHistory: local
+            )
+        }
+        func companion(_ report: OverviewReport) -> CompanionSnapshot {
+            CompanionSnapshotProjector.project(
+                snapshot: CoordinatorSnapshot(), preferences: UserPreferences(),
+                usageReports: [.today: report], now: now, timeZone: utc
+            )
+        }
+        let archive = report(.claude)
+        #expect(archive.requestEvidence == .unavailable)
+        #expect(archive.singleHistoryDay == nil)
+        let single = OverviewReport.build(ocx: nil, claude: claude, agy: nil, range: .all, now: now, timeZone: utc)
+        #expect(single.singleHistoryDay == day)
+        #expect(archive.sourceTotals?.first?.requests == nil)
+        let archiveUsage = try #require(companion(archive).usage(for: .today))
+        #expect(archiveUsage.observedRequests == nil)
+        #expect(archiveUsage.requestCountIncomplete == true)
+        let combined = report(.all)
+        #expect(combined.requestEvidence == .partial)
+        let totals = try #require(combined.sourceTotals)
+        #expect(totals.map(\.source) == [.claude, .splash])
+        #expect(totals.map(\.tokens) == [3_000, 140])
+        #expect(totals.compactMap(\.requests) == [2])
+        #expect(totals.reduce(Int64(0)) { $0 + $1.tokens } == combined.summary.totalTokens)
+        let mixed = companion(combined)
+        let received = try #require(mixed.usage(for: .today))
+        #expect(received.observedRequests == 2)
+        #expect(received.completeRequests == nil)
+        #expect(WatchSummary(snapshot: mixed, isExample: false).requests == nil)
+        let native = report(.splash)
+        #expect(native.requestEvidence == .complete)
+        #expect(companion(native).usage(for: .today)?.completeRequests == 2)
+        #expect(native.sourceTotals?.first?.cost == 0)
+    }
+
+    @Test("A single model can have both observed requests and archive tokens without a complete count")
+    func partialModel() throws {
+        let report = OverviewReport.build(
+            ocx: nil, claude: claudeHistory(day: dayString(daysAgo: 0)),
+            agy: agyHistory(daysAgo: [0], model: "claude-opus-5-5"), range: .today, now: now, timeZone: utc
+        )
+        let row = try #require(report.models.first)
+        #expect(report.models.count == 1)
+        #expect(row.sources.count == 2)
+        #expect(row.requests == 1)
+        #expect(row.requestEvidence == .partial)
+        let companion = CompanionSnapshotProjector.project(
+            snapshot: CoordinatorSnapshot(), preferences: UserPreferences(), usageReports: [.today: report], now: now, timeZone: utc
+        )
+        let decoded = try CompanionSnapshotCodec.decode(CompanionSnapshotCodec.encode(companion))
+        let usage = try #require(decoded.usage(for: .today))
+        #expect(usage.observedRequests == 1)
+        #expect(usage.models.first?.requestCountIncomplete == true)
+        #expect(usage.models.first?.completeRequests == nil)
+        let watch = WatchSummary(snapshot: decoded, isExample: false)
+        #expect(watch.topModels?.first?.requestCountIncomplete == true)
+        #expect(watch.topModels?.first?.completeRequests == nil)
+        let chart = OverviewChartData.build(from: report, now: now, timeZone: utc)
+        #expect(chart.requestSparkline.isEmpty)
+        #expect(chart.tokenSparkline.isEmpty)
+        #expect(chart.costSparkline.isEmpty)
     }
 
     @Test("A projected snapshot round-trips through the codec")

@@ -22,10 +22,13 @@ struct UsageTabView: View {
     let scroll: ScrollViewProxy
     @Namespace private var modelList
 
-    private let selectableRanges: [UsageRange] = [.today, .sevenDays, .thirtyDays, .all]
+    private let selectableRanges = UsageRange.allCases
 
-    @State private var selectedFamily: ModelFamily?
-    @State private var allTrendMode: AllTrendMode = .calendar
+    private var selectedFamily: ModelFamily? {
+        get { store.panelModelFamily }
+        nonmutating set { store.panelModelFamily = newValue }
+    }
+    @AppStorage("overview.chart.all") private var allTrendMode: AllTrendMode = .calendar
     @State private var isRemainingModelsExpanded = false
     @State private var hoveredHeatmapDay: OverviewDayPoint?
     @Environment(\.locale) private var locale
@@ -59,13 +62,17 @@ struct UsageTabView: View {
                 let totals = entry.familyUsage
                 switch range {
                 case .today:
-                    todayProportionCard(totals: totals)
+                    familySummaryCard(totals: totals)
                 case .sevenDays:
                     dailyTrendCard(visual: entry.visualData, totals: totals, range: .sevenDays)
                 case .thirtyDays:
                     dailyTrendCard(visual: entry.visualData, totals: totals, range: .thirtyDays)
                 case .all:
-                    allTrendCard(visual: entry.visualData, totals: totals)
+                    if report.singleHistoryDay != nil {
+                        familySummaryCard(totals: totals)
+                    } else {
+                        allTrendCard(visual: entry.visualData, totals: totals)
+                    }
                 }
 
                 topModelsCard(report: report, family: totals.first { $0.family == selectedFamily }?.family)
@@ -190,7 +197,7 @@ struct UsageTabView: View {
             )
         }
 
-        if range == .all, report != nil {
+        if report != nil {
             if availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
                 SourceInlineBanner(
                     message: "Codex \(codexErr.displayShortDescription(locale: locale))",
@@ -244,12 +251,7 @@ struct UsageTabView: View {
 
         let cacheHitRate = s.cacheHitRate
 
-        let activeDaysKey = s.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
-        let reqTooltip = [
-            QuotaL10n.format("usage.tooltip.total_requests", locale: locale, MetricFormatters.formatTokensExact(Int64(s.requests))),
-            QuotaL10n.format("usage.tooltip.metered_requests", locale: locale, MetricFormatters.formatTokensExact(Int64(s.measuredRequests))),
-            QuotaL10n.format("usage.tooltip.active_days", locale: locale, QuotaL10n.format(activeDaysKey, locale: locale, Int64(s.activeDays)))
-        ].joined(separator: "\n")
+        let requests = UsageRequestPresentation(report: report, locale: locale)
 
         var tokTooltipLines = [
             QuotaL10n.format("usage.tooltip.total_tokens", locale: locale, MetricFormatters.formatTokensTooltip(s.totalTokens)),
@@ -279,6 +281,7 @@ struct UsageTabView: View {
         if let cost = s.estimatedCostUsd, cost.isFinite, s.activeDays > 0 {
             let avg = cost / Double(s.activeDays)
             let avgCost = isPureActual ? MetricFormatters.formatCostUsd(avg) : "~\(MetricFormatters.formatCostUsd(avg))"
+            let activeDaysKey = s.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
             let daysLabel = QuotaL10n.format(activeDaysKey, locale: locale, Int64(s.activeDays))
             costTooltip += "\n" + QuotaL10n.format("usage.tooltip.active_daily_avg", locale: locale, daysLabel, avgCost)
         }
@@ -292,7 +295,11 @@ struct UsageTabView: View {
                         .font(.headline)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    if range != .today {
+                    if let date = report.singleHistoryDay {
+                        Text(verbatim: date)
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    } else if range != .today {
                         VStack(alignment: .trailing, spacing: 2) {
                             let activeKey: StaticString = s.activeDays == 1
                                 ? "usage.summary.active_days_count.one"
@@ -312,7 +319,11 @@ struct UsageTabView: View {
                 .hoverCard(tokenTooltip)
                 HairlineDivider()
                 HStack(spacing: QuotaStyle.small) {
-                    metricCard(title: QuotaL10n.resource("usage.cost.requests"), value: MetricFormatters.formatTokens(Int64(s.requests)), tooltip: reqTooltip)
+                    metricCard(
+                        title: requests.title,
+                        value: report.requestEvidence == .unavailable ? "—" : MetricFormatters.formatTokens(Int64(s.requests)),
+                        tooltip: requests.tooltip
+                    )
                     metricCard(title: QuotaL10n.resource(isPureActual ? "usage.cost.actual_spend" : "usage.cost.api_estimate"), value: costValueText, tooltip: costTooltip)
                     metricCard(title: QuotaL10n.resource("usage.cost.cache_hit_short"), value: MetricFormatters.formatPercent(cacheHitRate), tooltip: tokenTooltip)
                 }
@@ -337,7 +348,7 @@ struct UsageTabView: View {
         .hoverCard(tooltip)
     }
 
-    private func todayProportionCard(totals: [FamilyUsage]) -> some View {
+    private func familySummaryCard(totals: [FamilyUsage]) -> some View {
         TonalCard(reduceTransparency: store.reduceTransparency) {
             if totals.isEmpty {
                 Text("usage.today_proportion.empty", bundle: .module)
@@ -778,7 +789,7 @@ struct UsageTabView: View {
                             locale: locale
                         )
                         let unclassifiedTitle: String = {
-                            if unclassified.requests > 0 {
+                            if unclassified.requestEvidence == .complete, unclassified.requests > 0 {
                                 let key = unclassified.requests == 1
                                     ? "usage.models.unclassified_with_requests.one"
                                     : "usage.models.unclassified_with_requests.other"
@@ -809,7 +820,8 @@ struct UsageTabView: View {
     }
 
     private func remainingModelsDisclosureRow(_ remaining: [OverviewBreakdownRow]) -> some View {
-        let restRequests = remaining.reduce(0) { SaturatingMath.addInt($0, $1.requests) }
+        let restRequests = remaining.allSatisfy { $0.requestEvidence == .complete }
+            ? remaining.reduce(0) { SaturatingMath.addInt($0, $1.requests) } : 0
         let restTokens = remaining.reduce(Int64(0)) { SaturatingMath.add($0, $1.totalTokens) }
         let restPresentCosts = remaining.compactMap(\.estimatedCostUsd).filter { $0.isFinite && $0 >= 0 }
         let restCost: Double? = restPresentCosts.isEmpty ? nil : restPresentCosts.reduce(0, +)
@@ -914,7 +926,7 @@ struct UsageTabView: View {
 
             HStack(spacing: 6) {
                 let secondaryText = PanelUsageStatusHelper.formatPanelModelSecondaryText(
-                    requests: model.requests,
+                    requests: model.requestEvidence == .complete ? model.requests : 0,
                     requestsLabel: MetricFormatters.formatTokens(Int64(model.requests)),
                     tokensLabel: MetricFormatters.formatTokens(model.totalTokens),
                     locale: locale
@@ -943,9 +955,8 @@ struct UsageTabView: View {
         let availability = store.snapshot.sourceAvailability
         let isOcxBusy = availability.isActive(.ocx) && ocxState.isRefreshing
         let isAgyBusy = availability.isActive(.agy) && agyState.isRefreshing
-        let isHistoryRefreshing = (range == .all)
-            && ((availability.isActive(.codex) && store.snapshot.codexTokenHistory.isRefreshing)
-                || (availability.isActive(.claude) && store.snapshot.claudeHistory.isRefreshing))
+        let isHistoryRefreshing = (availability.isActive(.codex) && store.snapshot.codexTokenHistory.isRefreshing)
+            || (availability.isActive(.claude) && store.snapshot.claudeHistory.isRefreshing)
 
         TonalCard(reduceTransparency: store.reduceTransparency) {
             HStack(spacing: 8) {
@@ -983,7 +994,7 @@ struct UsageTabView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                } else if range == .all, availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
+                } else if availability.isActive(.codex), let codexErr = store.snapshot.codexTokenHistory.lastError, codexErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Text(verbatim: "Codex \(codexErr.displayShortDescription(locale: locale))")
@@ -997,7 +1008,7 @@ struct UsageTabView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                } else if range == .all, availability.isActive(.claude), let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
+                } else if availability.isActive(.claude), let claudeErr = store.snapshot.claudeHistory.lastError, claudeErr != .fileMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Text(verbatim: "Claude Code \(claudeErr.displayShortDescription(locale: locale))")
@@ -1152,6 +1163,13 @@ private struct PanelUsageHeatmapView: View {
                 visibleLabels: visibleLabels
             )
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
+            .modifier(ActivityInspection(
+                value: hoveredDay.map { "\($0.date) · \(MetricFormatters.formatTokensExact($0.totalTokens))" }
+                    ?? MetricFormatters.formatTokensExact(model.visibleTotalTokens),
+                hasSelection: hoveredDay != nil,
+                step: { hoveredDay = model.adjacentDay(to: hoveredDay?.date, step: $0) },
+                clear: { hoveredDay = nil }
+            ))
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
                 if newWidth > 0 {
                     plotWidth = newWidth

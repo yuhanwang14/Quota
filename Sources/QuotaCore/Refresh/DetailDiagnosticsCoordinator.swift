@@ -41,6 +41,8 @@ public final class DetailDiagnosticsCoordinator {
     @ObservationIgnored
     private var toolDiscoveryTask: Task<Void, Never>?
 
+    public private(set) var overviewRevision: UInt64 = 0
+    public var overviewModelFamily: ModelFamily?
     public var detailOverviewRange: UsageRange = .all
     public var detailOverviewSourceFilter: OverviewSourceFilter = .all
     public var detailOcxRange: UsageRange = .all
@@ -229,6 +231,17 @@ public final class DetailDiagnosticsCoordinator {
         }
         detailSurfaceQueryTask = task
         return task
+    }
+
+    public func showPanelUsage(range: UsageRange, family: ModelFamily?) {
+        overviewRevision &+= 1
+        detailOverviewSourceFilter = .all
+        overviewModelFamily = family
+        if isDetailWindowOpen {
+            selectDetailOverviewRange(range)
+        } else {
+            detailOverviewRange = range
+        }
     }
 
     @discardableResult

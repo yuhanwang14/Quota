@@ -67,11 +67,19 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         HoverCardPresenter.shared.hoverEnded(ownerID: statusHoverID)
     }
 
+    private var otherFocusedAccounts: [QuotaAccount] {
+        let ids = store.focusStatus.resolvedPinnedIDs
+        return FocusAggregator.visibleQuotaAccounts(store.snapshot.allQuotaAccounts).filter {
+            ids.contains($0.id) && MenuBarIconRenderer.ringLabel(for: $0) == nil
+        }
+    }
+
     private func statusCardText() -> String {
         let locale = store.locale
         return MenuBarIconRenderer.statusCardText(
             content: store.menuBarContent(),
             backupHints: store.focusStatus.localizedBackupHints(locale: locale),
+            otherAccounts: otherFocusedAccounts,
             updatedAt: store.snapshot.lastQuotaUpdatedAt,
             locale: locale
         )
@@ -136,6 +144,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let summary = MenuBarIconRenderer.accessibilityValue(
             content: content,
             focus: focus,
+            otherAccounts: otherFocusedAccounts,
             updatedAt: store.snapshot.lastQuotaUpdatedAt,
             locale: locale
         )
@@ -207,14 +216,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        let detailItem = NSMenuItem(
-            title: AppLocalization.string("menu.status.open_details", bundle: .module, languageCode: languageCode),
-            action: #selector(openDetailSettings(_:)),
-            keyEquivalent: ","
-        )
-        detailItem.keyEquivalentModifierMask = [.command]
-        detailItem.target = self
-        menu.addItem(detailItem)
+        menu.addItem(settingsMenuItem())
 
         menu.addItem(NSMenuItem.separator())
 
@@ -228,6 +230,17 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(quitItem)
 
         return menu
+    }
+
+    private func settingsMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(
+            title: l("menu.app.settings"),
+            action: #selector(openDetailSettings(_:)),
+            keyEquivalent: ","
+        )
+        item.keyEquivalentModifierMask = [.command]
+        item.target = self
+        return item
     }
 
     func buildPanelMoreMenu() -> NSMenu {
@@ -258,6 +271,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(deepItem)
 
         menu.addItem(NSMenuItem.separator())
+
+        menu.addItem(settingsMenuItem())
 
         let checkUpdatesItem = NSMenuItem(
             title: QuotaL10n.string("menu.panel.check_for_updates", languageCode: languageCode),

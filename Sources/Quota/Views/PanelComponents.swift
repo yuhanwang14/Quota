@@ -33,16 +33,7 @@ extension OverviewHeatmapModel {
               rawRow >= 0, rawRow < 7 else {
             return nil
         }
-        let cell = weeks[Int(rawColumn)].cells[Int(rawRow)]
-        guard cell.inWindow else { return nil }
-        return cell.dayPoint ?? OverviewDayPoint(
-            date: cell.date,
-            requests: 0,
-            measuredRequests: 0,
-            totalTokens: 0,
-            estimatedCostUsd: nil,
-            tokensByFamily: [:]
-        )
+        return weeks[Int(rawColumn)].cells[Int(rawRow)].inspectedDay
     }
 
     func cellPosition(of date: String) -> (column: Int, row: Int)? {

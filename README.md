@@ -34,15 +34,15 @@ Quota collects data from every account behind the opencodex (ocx) proxy, Antigra
 ## Features
 
 - **Menu bar.** Remaining quota for Claude, GPT and Gemini across your starred accounts, weighted by plan capacity (a Claude Max account counts as five Pro accounts, and an Antigravity Google AI Ultra account counts as 20 Pro accounts for Gemini while Pro counts as one). Four styles: provider rings with the average, rings with each provider's percentage inside, dual rings showing five-hour and weekly windows with the bottleneck percentage inside, or the segmented logo gauge with today's token total. A coloured dot appears when an account is close to its limit.
-- **Panel.** Drops down from the menu bar in Liquid Glass. The quota tab groups accounts by service and shows the available windows and reset times. Signed-in accounts show masked email names and plan tier badges, and extra `agy` accounts under `~/.agy-accounts` appear alongside the primary account. The usage tab covers today, 7 days, 30 days and all time, with a 7-day average on the 30-day chart and a GitHub-style activity calendar for all time that switches to weekly bars with a 4-week average. Each bar is labelled with its total, and the `…` menu includes `Check for Updates…`.
-- **Detail window.** An overview across all sources with metric cards (requests, tokens, API estimate, cache hit rate), a stats strip, daily activity and sortable, searchable breakdowns by model, provider, account pool and app. Each source has its own page on the same template, plus source diagnostics and settings.
+- **Panel.** Open the menu bar icon to check quota by service or usage for today, 7 days, 30 days or all time. Account names are masked. Choose **Usage Details** to keep your period and model family in the larger report. Find **Settings** and **Check for Updates** in the `…` menu.
+- **Detail window.** Search and sort models, providers, account pools and apps. Choose **Models → Families** to compare families. The 7-day and 30-day reports open with bars and all time opens with a calendar. Select a date for its totals. If a source has tokens but lacks an API request count, the report shows **Known requests** for a partial count or a dash for an unavailable count. [How Quota counts usage](docs/data-sources.md#claude-code)
 - **Merged models.** The same model is merged across account pools and providers, for example Claude Opus 5.5 used through two Anthropic pools. Tokens use K, M and B.
 - **Hover cards.** Every tooltip is a Liquid Glass card that follows the cursor. Model rows open a card with a per-source breakdown of requests, tokens and cost.
 - **Languages.** English and Simplified Chinese. Switch in Settings on Mac, or use the system per-app language setting on iPhone.
 - **Automatic updates.** Official notarized releases check GitHub Releases automatically, verify SHA-256 checksums and Developer ID signatures, and install updates in the background once the panel and detail window are closed.
 - **iPhone companion.** The Mac publishes an encrypted summary to your own iCloud so the Quota iPhone app and its widgets can show the same rings, accounts and usage. See [iPhone](#iphone).
 - **[Quota by service.](docs/quota-services.md)** Each subscription or API provider gets its own section on Mac and iPhone when it reports a limit, balance or credits. For example, a Claude request through Cursor adds tokens to Claude and leaves the monthly limit under Cursor. OpenCode Go can report five-hour, weekly and monthly limits. Quota keeps currency balances separate from API cost estimates.
-- **Usage by family.** Quota recognises [24 model families](docs/design-system.md#model-families) by model ID. Switch between a ranking, a donut chart and the original cards. The ranking and chart list each active family's token count and share, including shares below 1%. Each device remembers its view. Select a family to filter the Mac model list or open its iPhone details. The three quota rings stay on Claude, GPT and Gemini.
+- **Usage by family.** Quota recognises [24 model families](docs/design-system.md#model-families) by model ID. When there is more than one, the ranking shows token counts and percentages. Open its title menu to switch to **Token share** or **Family cards**. Each device remembers the choice. Select a family to filter Mac models or open its iPhone details. The three quota rings stay on Claude, GPT and Gemini.
 - **Local Qwen.** On a Mac with the supported [Splash installation](docs/data-sources.md#splash), Qwen4 35B joins the same usage totals, charts and model rankings. Direct requests from Pi Agent count too.
 
 ## Install
@@ -77,7 +77,7 @@ Official releases with the iCloud profile sync to iPhone by default. Each Mac wr
 
 Accounts appear under the masked email names the panel shows, such as o***e. Where the panel tells accounts apart by part of an account id or a local account folder name, the iPhone shows the plan or provider with a short code derived from a hash instead. Emails, API keys, local paths and conversation content never leave the Mac, and sources you turned off in settings are left out.
 
-To stop publishing, turn off **Automatic Sync** in **Settings → Sync to iPhone** on Mac. **Delete iCloud Data** also removes this Mac’s record. An ad hoc build has no CloudKit access. See the [companion data inventory](docs/companion-data.md) for the fields sent to each device.
+To stop publishing, turn off **Automatic Sync** in **Settings → Sync to iPhone** on Mac. To remove just this Mac’s cloud record, choose **Delete This Mac’s iCloud Snapshot…** and confirm **Turn Off Sync and Delete**. Automatic sync stays off even if deletion fails. An ad hoc build has no CloudKit access. See the [companion data inventory](docs/companion-data.md) for the fields sent to each device.
 
 ## Apple Watch
 
@@ -85,7 +85,7 @@ The Watch app comes with the iPhone TestFlight build. On a paired Apple Watch ru
 
 - **Quota** shows remaining Claude, GPT and Gemini quotas. Tap a row with a chevron to compare its five-hour and weekly windows.
 - **Usage** shows today's tokens, requests, cache hit rate and estimated cost. Tap the token total for input and output counts.
-- **Models** previews today's three busiest models. Tap the list for the top five, their request counts and the remaining token total. Tap the logos for today's family ranking, token share or cards across all models.
+- **Models** previews today's three busiest models. Tap the list for the top five, available request counts and the remaining token total. **By family** includes every model used today.
 
 The phone sends a compact summary without account names or history. Watch updates can arrive later than phone updates. See [watch sync](docs/adr/0024-apple-watch-summary.md).
 

@@ -10,6 +10,7 @@ enum AppTab: String {
 struct RootView: View {
     let store: CompanionStore
     @State private var usageRange = LaunchArguments.initialUsageRange
+    @State private var usageEntry = UUID()
     @State private var selectedTab = LaunchArguments.initialTab
 
     var body: some View {
@@ -19,6 +20,7 @@ struct RootView: View {
             }
             Tab("phone.tab.usage", systemImage: "chart.bar.xaxis", value: AppTab.usage) {
                 UsageScreen(store: store, range: $usageRange)
+                    .id(usageEntry)
             }
             Tab("phone.tab.settings", systemImage: "gearshape", value: AppTab.settings) {
                 SettingsScreen(store: store)
@@ -40,6 +42,7 @@ struct RootView: View {
     private func navigate(to destination: GlanceDestination) {
         if destination != .quota {
             usageRange = destination == .week ? .sevenDays : .today
+            usageEntry = UUID()
         }
         selectedTab = destination == .quota ? .quota : .usage
     }

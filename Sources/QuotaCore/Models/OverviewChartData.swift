@@ -317,8 +317,7 @@ public struct OverviewChartData: Equatable, Sendable {
             startDate = calendar.date(byAdding: .day, value: -29, to: today) ?? today
             endDate = today
         case .today:
-            startDate = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-            endDate = today
+            return ([], [], [])
         case .all:
             let parsedFirst = days.first.flatMap { parseLocalYMD($0.date, timeZone: timeZone) }
             let parsedLast = days.last.flatMap { parseLocalYMD($0.date, timeZone: timeZone) }

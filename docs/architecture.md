@@ -90,7 +90,7 @@ The overview, the five source pages and the usage tab of the panel all get their
 
 - `StatusBarController` draws the status bar item. A left click opens the panel. The right-click menu has Refresh Now, Deep Probe Upstream, Open Details and Quit Quota.
 - The panel is a borderless `NSPanel`. Its content sits in an `NSGlassEffectView` clipped to rounded corners. The panel height follows the content up to 640pt, and longer content scrolls inside the panel.
-- The detail window uses `NavigationSplitView`. The sidebar holds Overview, the five data sources, Source Diagnostics and Settings. The overview and the source pages share `UsageReportTemplateView`, and source-specific content is injected below the template.
+- The detail window uses `NavigationSplitView`. The sidebar holds Overview, available data sources, Source Diagnostics and Settings. Opening a panel report transfers its range and family and clears the old source filter. [ADR 0039](adr/0039-request-completeness.md) describes how reports distinguish known request counts. The overview and the source pages share `UsageReportTemplateView`, and source-specific content is injected below the template.
 - Launch at login uses `SMAppService.mainApp`.
 - In-app updates run through `AppUpdateController`, `UpdateNetworkClient` and `UpdateInstaller`. Checks run 60 seconds after launch and every 6 hours when `automaticallyChecksForUpdates` is on, respecting a 30-minute floor. Eligible signed releases download and verify in the background and install through `CommandRunner` (`hdiutil attach` and `detach`), `SecStaticCodeCheckValidity` and `FileManager.replaceItemAt` once the panel and detail window are closed. See [ADR 0020](adr/0020-in-app-updates.md).
 
@@ -103,7 +103,7 @@ The overview, the five source pages and the usage tab of the panel all get their
 - Nothing is built until a broadcast reports `hasProbedSourceAvailability`, which the coordinator sets after its first source availability probe. The cached snapshot at launch does not have it.
 - When the policy's next build date arrives, a utility-priority task runs `CompanionSnapshotProjector` and `CompanionPayload`. The policy then decides to publish or to skip an unchanged payload, and `CompanionCloudSync` (an actor) saves the record with `savePolicy .allKeys`, creating the `QuotaCompanion` zone when needed.
 - A 5-minute loop calls `RefreshCoordinator.onUsageRangeSelected` for today, 7 days, 30 days and all time while the iCloud account is available. It pauses during system sleep and Low Power Mode.
-- `CKAccountChanged` restarts the session. The settings section `Sync to iPhone` shows the status and offers `Delete iCloud Data`.
+- `CKAccountChanged` restarts the session. The settings section `Sync to iPhone` shows the status and offers `Delete This Mac’s iCloud Snapshot…`. Confirmation disables automatic sync before the delete request.
 
 ## Debugging
 
