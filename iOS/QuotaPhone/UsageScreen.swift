@@ -28,6 +28,7 @@ struct UsageScreen: View {
                         timeZone: TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
                     )
                 )
+                FamilyUsageCard(summary: summary, range: range)
                 let rank = CompanionModelRanking(models: summary.allModels)
                 if !rank.top.isEmpty || !rank.unclassified.isEmpty {
                     ModelUsageSection(rank: rank)
@@ -58,10 +59,7 @@ private struct UsageSummaryCard: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            ActivityTrend(activity: activity, range: range, tokens: summary.totalTokens)
-            FamilyUsageCard(summary: summary, range: range)
-            Divider()
+        ActivityTrend(activity: activity, range: range, tokens: summary.totalTokens) {
             let layout = size >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 6))
             layout {
                 let requests = summary.observedRequests
@@ -73,7 +71,7 @@ private struct UsageSummaryCard: View {
                 metric("phone.usage.metric.cache_hit", MetricFormatters.formatPercent(summary.cacheHitRate))
             }
         }
-        .cardSurface(vertical: 20)
+        .cardSurface(vertical: 14)
     }
 
     private func metric(_ title: LocalizedStringKey, _ text: String) -> some View {
@@ -102,9 +100,15 @@ private struct FamilyUsageCard: View {
     var body: some View {
         let totals = summary.familyUsage
         if !totals.isEmpty {
-            FamilyUsageBreakdown(totals: totals, selection: selected?.family, showsCardBar: range == .today) {
+            FamilyUsageBreakdown(
+                totals: totals,
+                selection: selected?.family,
+                showsCardBar: range == .today,
+                period: range == .today ? nil : Text(range.title)
+            ) {
                 selected = $0
             }
+            .cardSurface(vertical: 10)
             .sensoryFeedback(.selection, trigger: selected?.family) { _, family in family != nil }
             .sheet(item: $selected) { item in
                 FamilyUsageDetail(family: item.family, summary: summary)
@@ -122,10 +126,11 @@ private struct FamilyUsageCard: View {
     }
 }
 
-private struct ActivityTrend: View {
+private struct ActivityTrend<Metrics: View>: View {
     let activity: CompanionActivity
     let range: CompanionUsageRange
     let tokens: Int64
+    @ViewBuilder let metrics: () -> Metrics
     @AppStorage("overview.chart.all.calendar") private var showsCalendar = true
     @State private var selected: Date?
     @Environment(\.locale) private var locale
@@ -157,95 +162,101 @@ private struct ActivityTrend: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: range == .all ? QuotaStyle.small : QuotaStyle.medium) {
-            if range != .today, activity.days.contains(where: \.hasReading) {
-                if range == .all {
-                    total
-                    ViewThatFits(in: .horizontal) {
-                        HStack {
-                            inspectButton.fixedSize()
-                            Spacer()
-                            chartPicker.frame(width: 148)
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            inspectButton
-                            chartPicker
-                        }
+        let hasChart = range != .today && activity.days.contains(where: \.hasReading)
+        VStack(alignment: .leading, spacing: QuotaStyle.medium) {
+            if hasChart && range == .all {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        total.fixedSize()
+                        Spacer(minLength: 8)
+                        chartPicker.frame(width: 148)
                     }
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack {
-                            total.fixedSize()
-                            Spacer(minLength: 4)
-                            inspectButton.fixedSize()
-                        }
-                        VStack(alignment: .leading, spacing: 0) {
-                            total
-                            inspectButton
-                        }
+                    VStack(alignment: .leading, spacing: 8) {
+                        total
+                        chartPicker
                     }
                 }
+            } else {
+                total
+            }
+            metrics()
+            if hasChart {
+                Divider()
                 if range == .all && showsCalendar {
                     ActivityCalendar(activity: activity, selected: $selected)
                 } else {
                     DailyUsageChart(buckets: buckets, weekly: weekly, selected: $selected)
                 }
-                if let index = selectedIndex {
-                    let bucket = buckets[index]
-                    VStack(spacing: 12) {
-                        controls(index, bucket: bucket)
-                        if bucket.hasReading && bucket.total > 0 {
-                            families(in: bucket)
-                        }
-                    }
-                    .padding(12)
-                    .background(.quaternary.opacity(0.55), in: .rect(cornerRadius: QuotaStyle.compactRadius))
-                    Divider()
-                    Text(totalsTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                }
-            } else {
-                total
+                inspection
             }
         }
         .onChange(of: range) { selected = nil }
         .onChange(of: showsCalendar) { selected = nil }
+        .onChange(of: buckets.first?.date) { clearMissingSelection() }
+        .onChange(of: buckets.last?.date) { clearMissingSelection() }
     }
 
-    private var totalsTitle: LocalizedStringKey {
-        switch range {
-        case .today: "phone.usage.range.today"
-        case .sevenDays: "phone.usage.inspect.week_totals"
-        case .thirtyDays: "phone.usage.inspect.month_totals"
-        case .all: "phone.usage.inspect.all_totals"
-        }
+    private func clearMissingSelection() {
+        if selected != nil && selectedIndex == nil { selected = nil }
     }
 
-    private var inspectButton: some View {
-        let isOpen = selectedIndex != nil
-        return Button {
-            selected = isOpen ? nil : buckets.last?.date
-        } label: {
-            HStack(spacing: 5) {
-                if range == .all {
-                    Text(weekly ? "phone.usage.chart.weekly_trend" : "phone.usage.chart.daily_activity")
-                        .font(.headline)
-                } else {
-                    Text("phone.usage.inspect.daily")
-                        .font(.subheadline.weight(.semibold))
+    private var inspection: some View {
+        let index = selectedIndex
+        let title: LocalizedStringKey = weekly ? "phone.usage.inspect.weekly" : "phone.usage.inspect.daily"
+        return VStack(alignment: .leading, spacing: 4) {
+            Button {
+                selected = index == nil ? (buckets.last(where: \.hasReading) ?? buckets.last)?.date : nil
+            } label: {
+                HStack(spacing: 10) {
+                    let layout = size >= .xxLarge
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                        : AnyLayout(HStackLayout(spacing: 6))
+                    layout {
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                        if size < .xxLarge { Spacer(minLength: 0) }
+                        if let index {
+                            Text(dateText(buckets[index].date))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(index == nil ? 0 : -180))
+                        .accessibilityHidden(true)
                 }
-                Image(systemName: isOpen ? "chevron.up" : "chevron.down")
-                    .font(.caption.bold())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(inspectedValue)
+            .accessibilityAdjustableAction(adjustSelection)
+            if let index {
+                let bucket = buckets[index]
+                let layout = size.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Text(totalText(bucket))
+                        .font(QuotaStyle.number(.title3))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHidden(true)
+                    controls(index)
+                }
+                if bucket.hasReading && bucket.total > 0 {
+                    families(in: bucket)
+                        .padding(.top, 8)
+                }
+            }
         }
-        .accessibilityLabel(Text(weekly ? "phone.usage.inspect.weekly" : "phone.usage.inspect.daily"))
-        .multilineTextAlignment(.leading)
-        .accessibilityValue(inspectedValue)
-        .accessibilityAdjustableAction(adjustSelection)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: index != nil)
     }
 
     private var inspectedValue: Text {
@@ -272,51 +283,29 @@ private struct ActivityTrend: View {
         )
     }
 
-    private func controls(_ index: Int, bucket: CompanionActivity.Bucket) -> some View {
-        let date = dateText(bucket.date)
-        let value = totalText(bucket)
-        let reading = VStack(spacing: 4) {
-            Text(date).font(.subheadline.weight(.medium))
-            Text(value).font(QuotaStyle.number(.headline))
-        }
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(date)
-        .accessibilityValue(value)
-        .accessibilityAdjustableAction(adjustSelection)
-        let previous = Button {
-            step(from: index, by: -1)
-        } label: {
-            Image(systemName: "chevron.backward").frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text(weekly ? "phone.usage.inspect.previous_week" : "phone.usage.inspect.previous_day"))
-        .disabled(index == buckets.startIndex)
-        let next = Button {
-            step(from: index, by: 1)
-        } label: {
-            Image(systemName: "chevron.forward").frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text(weekly ? "phone.usage.inspect.next_week" : "phone.usage.inspect.next_day"))
-        .disabled(index == buckets.count - 1)
-        return Group {
-            if size.isAccessibilitySize {
-                VStack {
-                    reading
-                    HStack {
-                        previous
-                        Spacer()
-                        next
-                    }
-                }
-            } else {
-                HStack(spacing: 0) {
-                    previous
-                    reading
-                    next
-                }
+    private func controls(_ index: Int) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                step(from: index, by: -1)
+            } label: {
+                Image(systemName: "chevron.backward").frame(width: 44, height: 44).contentShape(Rectangle())
             }
+            .accessibilityLabel(Text(weekly ? "phone.usage.inspect.previous_week" : "phone.usage.inspect.previous_day"))
+            .disabled(index == buckets.startIndex)
+            Divider().frame(height: 18)
+            Button {
+                step(from: index, by: 1)
+            } label: {
+                Image(systemName: "chevron.forward").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(weekly ? "phone.usage.inspect.next_week" : "phone.usage.inspect.next_day"))
+            .disabled(index == buckets.count - 1)
+        }
+        .buttonStyle(.plain)
+        .font(.subheadline.weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .background {
+            Capsule().fill(.quaternary).padding(.vertical, 5)
         }
     }
 
@@ -352,27 +341,33 @@ private struct ActivityTrend: View {
     private func families(in bucket: CompanionActivity.Bucket) -> some View {
         let entries = CompanionModelFamily.allCases.filter { bucket.families[$0, default: 0] > 0 }
             .sorted { bucket.families[$0, default: 0] > bucket.families[$1, default: 0] }
-        return VStack(spacing: 8) {
-            Divider()
+        let columns = size >= .xxLarge
+            ? [GridItem(.flexible())]
+            : [GridItem(.adaptive(minimum: 139), spacing: 20)]
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 9) {
             ForEach(entries, id: \.self) { family in
                 let count = bucket.families[family, default: 0]
+                let label = HStack(spacing: 5) {
+                    Circle().fill(family.color).frame(width: 7, height: 7)
+                    Text(family.displayName(locale: locale))
+                }
+                let tokens = Text(MetricFormatters.formatTokens(count))
+                    .font(QuotaStyle.number(.footnote))
+                    .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.tokens", defaultValue: "\(count) tokens")))
                 let layout = size.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                    : AnyLayout(HStackLayout(spacing: 6))
+                    : AnyLayout(HStackLayout(spacing: 3))
                 layout {
-                    HStack {
-                        Circle().fill(family.color).frame(width: 8, height: 8)
-                        Text(family.displayName(locale: locale)).font(.subheadline)
-                    }
+                    label
                     if !size.isAccessibilitySize { Spacer(minLength: 0) }
-                    Text(MetricFormatters.formatTokens(count))
-                        .font(QuotaStyle.number(.subheadline))
-                        .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.tokens", defaultValue: "\(count) tokens")))
+                    tokens.layoutPriority(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.footnote)
                 .accessibilityElement(children: .combine)
             }
         }
+        .padding(.bottom, 4)
     }
 }
 
@@ -449,6 +444,7 @@ private struct ActivityCalendar: View {
                 }
             }
             .defaultScrollAnchor(.trailing, for: .initialOffset)
+            .defaultScrollAnchor(.center, for: .alignment)
             .scrollIndicators(.hidden)
             .onChange(of: selected) { _, date in
                 if let date, let week = calendar.dateInterval(of: .weekOfYear, for: date) {
@@ -494,6 +490,7 @@ private struct DailyUsageChart: View {
                             y: .value(tokensAxis, Double(tokens))
                         )
                         .foregroundStyle(by: .value(modelAxis, family.displayName(locale: locale)))
+                        .opacity(selected == nil || selected == bucket.date ? 1 : 0.5)
                         .cornerRadius(3)
                     }
                 }
@@ -538,11 +535,11 @@ private struct DailyUsageChart: View {
                     if let selected,
                        let end = CompanionActivity.calendar.date(byAdding: unit, value: 1, to: selected),
                        let left = proxy.position(forX: selected), let right = proxy.position(forX: end) {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(.primary.opacity(0.06))
-                            .strokeBorder(.primary, lineWidth: 1.5)
-                            .frame(width: max(4, right - left), height: plot.height)
-                            .position(x: plot.minX + (left + right) / 2, y: plot.midY)
+                        Capsule()
+                            .fill(.primary)
+                            .frame(width: min(24, max(4, (right - left) * 0.7)), height: 2)
+                            .position(x: plot.minX + (left + right) / 2, y: plot.maxY + 1)
+                            .accessibilityHidden(true)
                             .allowsHitTesting(false)
                     }
                     Rectangle()
@@ -571,8 +568,25 @@ private struct DailyUsageChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: size.isAccessibilitySize ? 3 : 5)) { _ in
-                AxisValueLabel(format: .dateTime.month(.defaultDigits).day().locale(locale), centered: true)
+            if !weekly && buckets.count == 7 {
+                let labels = buckets.enumerated().compactMap { index, bucket in
+                    index.isMultiple(of: size.isAccessibilitySize ? 3 : 2)
+                        ? CompanionActivity.calendar.date(byAdding: .hour, value: 12, to: bucket.date)
+                        : nil
+                }
+                AxisMarks(values: labels) { value in
+                    AxisValueLabel(centered: false, anchor: .top) {
+                        if let date = value.as(Date.self) {
+                            Text(date, format: .dateTime.month(.defaultDigits).day().locale(locale))
+                                .fixedSize()
+                                .dynamicTypeSize(...DynamicTypeSize.large)
+                        }
+                    }
+                }
+            } else {
+                AxisMarks(values: .automatic(desiredCount: size.isAccessibilitySize ? 3 : 5)) { _ in
+                    AxisValueLabel(format: .dateTime.month(.defaultDigits).day().locale(locale), centered: false)
+                }
             }
         }
         .environment(\.timeZone, .gmt)
@@ -712,6 +726,7 @@ private struct ModelUsageSection: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(expanded ? 0 : -90))
+                    .flipsForRightToLeftLayoutDirection(true)
                     .accessibilityHidden(true)
                 ModelUsageMetrics(
                     title: Text(title),

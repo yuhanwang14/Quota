@@ -148,6 +148,11 @@ final class PanelController: NSObject, NSWindowDelegate {
         newPanel.onDismissRequest = { [weak self] in
             self?.dismiss(animated: true)
         }
+        newPanel.onClearInspection = { [weak self] in
+            guard let self, self.store.selectedTab == .usage, self.store.inspectedPanelBar != nil else { return false }
+            self.store.inspectedPanelBar = nil
+            return true
+        }
         newPanel.onSelectTab = { [weak self] tab in
             self?.store.selectTab(tab)
         }

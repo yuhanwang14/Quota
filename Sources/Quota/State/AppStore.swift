@@ -134,6 +134,7 @@ final class AppStore {
     var selectedTab: PanelTabKind = .quota
     var selectedUsageRange: UsageRange = .today
     var panelModelFamily: ModelFamily?
+    var inspectedPanelBar: String?
     var overviewRevision: UInt64 { detailState.overviewRevision }
     var overviewModelFamily: ModelFamily? {
         get { detailState.overviewModelFamily }
@@ -426,10 +427,14 @@ final class AppStore {
     func onPanelDidClose() {
         isPanelVisible = false
         panelModelFamily = nil
+        inspectedPanelBar = nil
     }
 
     func selectTab(_ tab: PanelTabKind) {
-        if tab != selectedTab { panelModelFamily = nil }
+        if tab != selectedTab {
+            panelModelFamily = nil
+            inspectedPanelBar = nil
+        }
         selectedTab = tab
         let range = selectedUsageRange
         if tab == .quota {

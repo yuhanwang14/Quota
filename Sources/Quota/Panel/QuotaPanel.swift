@@ -3,6 +3,7 @@ import QuotaCore
 
 @MainActor
 final class QuotaPanel: NSPanel {
+    var onClearInspection: (() -> Bool)?
     var onDismissRequest: (() -> Void)?
     var onSelectTab: ((PanelTabKind) -> Void)?
     var onRefreshRequest: ((Bool) -> Void)?
@@ -30,6 +31,7 @@ final class QuotaPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     override func cancelOperation(_ sender: Any?) {
+        if onClearInspection?() == true { return }
         onDismissRequest?()
     }
 
@@ -39,7 +41,7 @@ final class QuotaPanel: NSPanel {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.keyCode == 53 {
-            onDismissRequest?()
+            cancelOperation(self)
             return true
         }
 
@@ -76,7 +78,7 @@ final class QuotaPanel: NSPanel {
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 {
-            onDismissRequest?()
+            cancelOperation(self)
             return
         }
         super.keyDown(with: event)

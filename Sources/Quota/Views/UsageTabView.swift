@@ -18,7 +18,7 @@ private enum AllTrendMode: String, CaseIterable, Identifiable {
 }
 
 struct UsageTabView: View {
-    let store: AppStore
+    @Bindable var store: AppStore
     let scroll: ScrollViewProxy
     @Namespace private var modelList
 
@@ -60,19 +60,16 @@ struct UsageTabView: View {
                 summaryCards(report: report, range: range)
 
                 let totals = entry.familyUsage
-                switch range {
-                case .today:
-                    familySummaryCard(totals: totals)
-                case .sevenDays:
-                    dailyTrendCard(visual: entry.visualData, totals: totals, range: .sevenDays)
-                case .thirtyDays:
-                    dailyTrendCard(visual: entry.visualData, totals: totals, range: .thirtyDays)
-                case .all:
-                    if report.singleHistoryDay != nil {
-                        familySummaryCard(totals: totals)
+                let singleDay = range == .today || (range == .all && report.singleHistoryDay != nil)
+                if !singleDay {
+                    if range == .all {
+                        allTrendCard(visual: entry.visualData)
                     } else {
-                        allTrendCard(visual: entry.visualData, totals: totals)
+                        dailyTrendCard(visual: entry.visualData, range: range)
                     }
+                }
+                if singleDay || !totals.isEmpty {
+                    familySummaryCard(totals: totals, showsCardBar: singleDay)
                 }
 
                 topModelsCard(report: report, family: totals.first { $0.family == selectedFamily }?.family)
@@ -102,12 +99,18 @@ struct UsageTabView: View {
             selectedFamily = nil
             isRemainingModelsExpanded = false
             hoveredHeatmapDay = nil
+            store.inspectedPanelBar = nil
+        }
+        .onChange(of: allTrendMode) {
+            hoveredHeatmapDay = nil
+            store.inspectedPanelBar = nil
         }
         .onChange(of: store.isPanelVisible) { _, isVisible in
             if !isVisible {
                 selectedFamily = nil
                 isRemainingModelsExpanded = false
                 hoveredHeatmapDay = nil
+                store.inspectedPanelBar = nil
             }
         }
     }
@@ -345,21 +348,22 @@ struct UsageTabView: View {
         .hoverCard(tooltip)
     }
 
-    private func familySummaryCard(totals: [FamilyUsage]) -> some View {
+    private func familySummaryCard(totals: [FamilyUsage], showsCardBar: Bool) -> some View {
         TonalCard(reduceTransparency: store.reduceTransparency) {
             if totals.isEmpty {
                 Text("usage.today_proportion.empty", bundle: .module)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             } else {
-                familyBreakdown(totals, showsCardBar: true)
+                FamilyUsageBreakdown(
+                    totals: totals,
+                    selection: selectedFamily,
+                    showsCardBar: showsCardBar,
+                    period: showsCardBar ? nil : Text(store.selectedUsageRange.localizedTitle)
+                ) { item in
+                    selectFamily(item.family)
+                }
             }
-        }
-    }
-
-    private func familyBreakdown(_ totals: [FamilyUsage], showsCardBar: Bool = false) -> some View {
-        FamilyUsageBreakdown(totals: totals, selection: selectedFamily, showsCardBar: showsCardBar) { item in
-            selectFamily(item.family)
         }
     }
 
@@ -371,8 +375,13 @@ struct UsageTabView: View {
     }
 
     @ViewBuilder
-    private func dailyTrendCard(visual: PanelUsageVisualData, totals: [FamilyUsage], range: UsageRange) -> some View {
+    private func dailyTrendCard(visual: PanelUsageVisualData, range: UsageRange) -> some View {
         let points = visual.dailyBarPoints
+        let inspected = visual.dailyBuckets.first { $0.id == store.inspectedPanelBar }
+        let reading = inspected.map { day in
+            let date = DateParsingHelper.formatLocalMonthDay(day.date, timeZone: store.currentTimeZone(), locale: locale)
+            return trendText(date: date, tokens: day.totalTokens)
+        }
         let avgPoints = (range == .thirtyDays) ? visual.sevenDayAveragePoints : []
         let avgResource: LocalizedStringResource? = range == .thirtyDays ? QuotaL10n.resource("usage.trend.seven_day_avg") : nil
 
@@ -382,7 +391,11 @@ struct UsageTabView: View {
                     Text("usage.trend.daily_title", bundle: .module)
                         .font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 4)
-                    if let avgResource { averageLegend(avgResource) }
+                    if let reading {
+                        trendReading(reading)
+                    } else if let avgResource {
+                        averageLegend(avgResource)
+                    }
                 }
 
                 if points.isEmpty {
@@ -394,10 +407,16 @@ struct UsageTabView: View {
                     dailyBarAndAverageChart(
                         visual: visual,
                         avgPoints: avgPoints,
-                        desiredXMarks: range == .sevenDays ? 7 : 5
+                        desiredXMarks: range == .sevenDays ? 7 : 5,
+                        selectedDate: inspected?.date
                     )
+                    .modifier(BarInspection(
+                        buckets: visual.dailyBuckets,
+                        start: \.date,
+                        value: reading ?? QuotaL10n.string("usage.trend.daily_title", locale: locale),
+                        selection: $store.inspectedPanelBar
+                    ))
                 }
-                familyBreakdown(totals)
             }
         }
     }
@@ -406,7 +425,8 @@ struct UsageTabView: View {
     private func dailyBarAndAverageChart(
         visual: PanelUsageVisualData,
         avgPoints: [PanelMovingAveragePoint],
-        desiredXMarks: Int
+        desiredXMarks: Int,
+        selectedDate: Date?
     ) -> some View {
         let tz = store.currentTimeZone()
         let chartHeight: CGFloat = 132
@@ -443,6 +463,7 @@ struct UsageTabView: View {
                     y: .value("Token", Double(point.tokens))
                 )
                 .foregroundStyle(by: .value(familyColLabel, point.family.displayName(locale: locale)))
+                .opacity(selectedDate == nil || point.date == selectedDate ? 1 : 0.5)
             }
 
             if !avgPoints.isEmpty {
@@ -535,7 +556,7 @@ struct UsageTabView: View {
     }
 
     @ViewBuilder
-    private func allTrendCard(visual: PanelUsageVisualData, totals: [FamilyUsage]) -> some View {
+    private func allTrendCard(visual: PanelUsageVisualData) -> some View {
         TonalCard(reduceTransparency: store.reduceTransparency) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -572,7 +593,14 @@ struct UsageTabView: View {
                     }
 
                 case .bar:
+                    let inspected = visual.weeklyBuckets.first { $0.id == store.inspectedPanelBar }
+                    let reading = inspected.map { week in
+                        let start = DateParsingHelper.formatLocalMonthDay(week.weekStart, timeZone: store.currentTimeZone(), locale: locale)
+                        let end = DateParsingHelper.formatLocalMonthDay(week.weekEnd, timeZone: store.currentTimeZone(), locale: locale)
+                        return trendText(date: "\(start)–\(end)", tokens: week.totalTokens)
+                    }
                     HStack {
+                        if let reading { trendReading(reading) }
                         Spacer(minLength: 0)
                         averageLegend(QuotaL10n.resource("usage.trend.four_week_avg"))
                     }
@@ -583,16 +611,21 @@ struct UsageTabView: View {
                             .foregroundStyle(.secondary)
                             .frame(height: 90, alignment: .center)
                     } else {
-                        weeklyBarAndAverageChart(visual: visual)
+                        weeklyBarAndAverageChart(visual: visual, selectedDate: inspected?.weekCenter)
+                            .modifier(BarInspection(
+                                buckets: visual.weeklyBuckets,
+                                start: \.weekStart,
+                                value: reading ?? QuotaL10n.string("usage.trend.activity_title", locale: locale),
+                                selection: $store.inspectedPanelBar
+                            ))
                     }
                 }
-                familyBreakdown(totals)
             }
         }
     }
 
     @ViewBuilder
-    private func weeklyBarAndAverageChart(visual: PanelUsageVisualData) -> some View {
+    private func weeklyBarAndAverageChart(visual: PanelUsageVisualData, selectedDate: Date?) -> some View {
         let tz = store.currentTimeZone()
         let chartHeight: CGFloat = 132
         let weekCount = max(1, visual.weeklyBuckets.count)
@@ -629,6 +662,7 @@ struct UsageTabView: View {
                     width: .fixed(barWidth)
                 )
                 .foregroundStyle(by: .value(familyColLabel, point.family.displayName(locale: locale)))
+                .opacity(selectedDate == nil || point.weekCenter == selectedDate ? 1 : 0.5)
             }
 
             ForEach(visual.fourWeekAveragePoints) { avg in
@@ -716,6 +750,18 @@ struct UsageTabView: View {
             baseChart
                 .frame(height: chartHeight)
         }
+    }
+
+    private func trendText(date: String, tokens: Int64) -> String {
+        let unit = QuotaL10n.string(tokens == 1 ? "usage.summary.tokens_unit.one" : "usage.summary.tokens_unit", locale: locale)
+        return "\(date) · \(MetricFormatters.formatTokens(tokens)) \(unit)"
+    }
+
+    private func trendReading(_ reading: String) -> some View {
+        Text(verbatim: reading)
+            .font(QuotaStyle.number(.caption))
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
     }
 
     private func averageLegend(_ label: LocalizedStringResource) -> some View {
@@ -845,10 +891,13 @@ struct UsageTabView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: isRemainingModelsExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 8)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isRemainingModelsExpanded ? 0 : -90))
+                    .flipsForRightToLeftLayoutDirection(true)
+                    .frame(width: 14)
+                    .accessibilityHidden(true)
 
                 Text(verbatim: titleText)
                     .font(.system(size: 11))
@@ -868,6 +917,7 @@ struct UsageTabView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
+            .frame(minHeight: 26)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1159,7 +1209,7 @@ private struct PanelUsageHeatmapView: View {
                 cornerRadius: cornerRadius,
                 visibleLabels: visibleLabels
             )
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .center)
             .modifier(ActivityInspection(
                 value: hoveredDay.map { "\($0.date) · \(MetricFormatters.formatTokensExact($0.totalTokens))" }
                     ?? MetricFormatters.formatTokensExact(model.visibleTotalTokens),

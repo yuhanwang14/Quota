@@ -41,3 +41,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0037](0037-verified-releases.md) | Verify protected releases and preserve installed apps during local builds |
 | [0038](0038-family-usage-views.md) | Rank model families and show their share of the selected period |
 | [0039](0039-request-completeness.md) | Carry request count completeness across devices |
+| [0040](0040-usage-inspection.md) | Separate date inspection from period totals and layout selection |

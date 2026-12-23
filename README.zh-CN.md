@@ -42,7 +42,8 @@
 - **自动更新。**正式公证版本会自动检查 GitHub Releases，校验 SHA-256 与 Developer ID 签名，并在面板和详情窗口关闭后于后台完成更新与重启。
 - **iPhone 伴侣。**Mac 把加密的摘要发布到你自己的 iCloud，Quota iPhone 应用和小组件据此显示同样的圆环、账号和用量。见 [iPhone](#iphone)。
 - **[按服务查看额度。](docs/quota-services.md)** 在 Mac 和 iPhone 上，用 Cursor 调 Claude，Token 记在 Claude，月额度看 Cursor。OpenCode Go 可以同时显示 5 小时、周和月额度。服务上报了额度、余额或点数，才会显示对应读数。账户余额和 API 费用估算分开显示。
-- **按系列查看用量。** Quota 能识别 [24 个模型系列](docs/design-system.md#model-families)。用过多个系列时，默认按 Token 排行，列出用量和占比。点标题可切换「用量占比」环形图或「系列卡片」，每台设备各自记住选择。点选系列可筛选 Mac 上的模型，或查看 iPhone 上的明细。额度页仍保留 Claude、GPT 和 Gemini 三个大圆环。
+- **查看单日用量。** 在 Mac 面板上，把鼠标移到柱子上看当天用量，点击可固定。在 iPhone 上点柱子或图表下的「每日明细」，可以逐日翻看。顶部汇总和系列排行始终统计所选的整个时段。
+- **按系列查看用量。** Quota 能识别 [24 个模型系列](docs/design-system.md#model-families)。用过多个系列时，默认按 Token 排行，列出用量和占比。用「模型系列」右侧的菜单可切换「用量占比」环形图或「系列卡片」，每台设备各自记住选择。点选系列可筛选 Mac 上的模型，或查看 iPhone 上的明细。额度页仍保留 Claude、GPT 和 Gemini 三个大圆环。
 - **本地千问。** 装有 [Splash](docs/data-sources.md#splash) 的 Mac 会把 Qwen4 35B 计入同一份总用量、趋势图和模型排行。直接通过 Pi Agent 使用也能统计。
 
 ## 安装

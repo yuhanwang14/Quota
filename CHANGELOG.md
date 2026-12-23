@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-24
+
+### Changed
+
+- The Mac and iPhone usage views keep period totals together. Use the menu beside Model families to switch between ranking, token share and cards.
+- The iPhone chart shows daily and weekly readings inline. The selected bar stands out without a full-height outline. Larger text uses a single column.
+- In the Mac panel, hover to preview a bar, click to pin it or use the arrow keys to inspect adjacent readings.
+
 ## [1.9.1] - 2026-12-24
 
 ### Added
@@ -318,6 +326,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.9.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.9.2
 [1.9.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.9.1
 [1.9.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.9.0
 [1.8.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.8.0
