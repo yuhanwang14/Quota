@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-24
+
+### Added
+
+- Quota can fill in missing costs for Claude Opus 5.6 and Sonnet 5.6 at Anthropic's standard API rates, including prompt caching. It keeps costs already reported by the provider.
+
+### Fixed
+
+- Local Qwen usage now shows $0.00 in both the model hover card and its Splash breakdown. Daily averages, charts and Apple Watch also omit the approximation mark for a known zero.
+
 ## [1.9.0] - 2026-12-23
 
 ### Added
@@ -308,6 +318,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.9.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.9.1
 [1.9.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.9.0
 [1.8.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.8.0
 [1.7.3]: https://github.com/yuhanwang14/Quota/releases/tag/v1.7.3

@@ -19,6 +19,43 @@ struct ModelPricingTests {
         #expect(solDecember.outputPerMTok == 30)
     }
 
+    @Test("Claude 5.6 routes use the published launch prices, including cache reads and writes")
+    func claude56Pricing() throws {
+        let tokens = PricedTokenCounts(uncachedInput: 100_000, cacheRead: 500_000, cacheWrite: 200_000, output: 10_000)
+        for (id, route, name, expected) in [
+            ("claude-opus-5-6", "anthropic2/claude-opus-5-6-high", "Claude Opus 5.6", 1.70),
+            ("claude-sonnet-5-6", "cursor/claude-sonnet-5-6-20261221", "Claude Sonnet 5.6", 0.85)
+        ] {
+            #expect(ModelPriceCatalog.price(for: id, onDay: "2026-12-20") == nil)
+            let price = try #require(ModelPriceCatalog.price(for: route, onDay: "2026-12-21"))
+            #expect(price.modelID == id)
+            #expect(price.displayName == name)
+            #expect(ModelCanonicalizer.displayName(forCanonicalID: id) == name)
+            #expect(ModelCanonicalizer.family(ofCanonicalID: id) == .claude)
+            #expect(ModelPriceCatalog.cost(of: tokens, at: price) == expected)
+        }
+    }
+
+    @Test("Claude 5.6 supplements missing prices once and preserves native and free amounts")
+    func claude56Supplements() throws {
+        let rows = """
+        [
+          {"provider":"anthropic","model":"claude-opus-5-6","requests":1,"inputTokens":1000000,"outputTokens":0,"totalTokens":1000000,"estimatedCostUsd":1.25},
+          {"provider":"anthropic2","model":"claude-opus-5-6","requests":1,"inputTokens":1000000,"outputTokens":0,"totalTokens":1000000},
+          {"provider":"cursor","model":"claude-sonnet-5-6","requests":1,"inputTokens":1000000,"outputTokens":0,"totalTokens":1000000,"estimatedCostUsd":0}
+        ]
+        """
+        let json = """
+        {"generatedAt":"2026-12-22T12:00:00Z","summary":{"requests":3,"totalTokens":3000000,"estimatedCostUsd":1.25},
+         "models":\(rows),"days":[{"date":"2026-12-22","requests":3,"totalTokens":3000000,"estimatedCostUsd":1.25,"models":\(rows)}]}
+        """
+        let report = try OcxUsageMapper.map(jsonData: Data(json.utf8), expectedRange: .all, timeZone: .gmt)
+        #expect(report.summary.estimatedCostUsd == 5.25)
+        #expect(report.days.first?.models.map(\.supplementedCostUsd) == [0, 4, 0])
+        #expect(report.models.map(\.estimatedCostUsd) == [1.25, 4, 0])
+        #expect(OcxUsageMapper.applyingPricing(to: report, timeZone: .gmt) == report)
+    }
+
     @Test("lookups go through the model canonicalizer")
     func canonicalLookups() throws {
         #expect(try #require(ModelPriceCatalog.price(for: "p000001/gpt-6.2-astra", onDay: "2026-12-06")).inputPerMTok == 8)

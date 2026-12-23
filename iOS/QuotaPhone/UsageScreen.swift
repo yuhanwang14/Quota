@@ -51,16 +51,6 @@ private extension CompanionUsageRange {
     }
 }
 
-private enum UsageText {
-    static func estimatedCost(_ amount: Double?) -> String {
-        guard let amount else {
-            return "—"
-        }
-        if amount == 0 { return MetricFormatters.formatCostUsd(amount) }
-        return "~\(MetricFormatters.formatCostUsd(amount))"
-    }
-}
-
 private struct UsageSummaryCard: View {
     let summary: CompanionUsageSummary
     let range: CompanionUsageRange
@@ -79,7 +69,7 @@ private struct UsageSummaryCard: View {
                     requests != nil && summary.requestCountIncomplete != false ? "phone.usage.metric.known_requests" : "phone.usage.metric.requests",
                     requests.map { MetricFormatters.formatTokensExact(Int64($0)) } ?? "—"
                 )
-                metric("phone.usage.metric.api_estimate", UsageText.estimatedCost(summary.estimatedCostUsd))
+                metric("phone.usage.metric.api_estimate", MetricFormatters.formatEstimatedCostUsd(summary.estimatedCostUsd, unpricedTokens: summary.unpricedTokens))
                 metric("phone.usage.metric.cache_hit", MetricFormatters.formatPercent(summary.cacheHitRate))
             }
         }
@@ -763,7 +753,7 @@ private struct ModelUsageMetrics: View {
                     .font(QuotaStyle.number(.body))
                     .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.tokens", defaultValue: "\(tokens) tokens")))
                 if estimatedCostUsd != 0 {
-                    let cost = UsageText.estimatedCost(estimatedCostUsd)
+                    let cost = MetricFormatters.formatEstimatedCostUsd(estimatedCostUsd)
                     Text(cost)
                         .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                         .accessibilityLabel(Text(LocalizedStringResource("phone.usage.model.api_estimate", defaultValue: "API estimate \(cost)")))

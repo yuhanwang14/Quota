@@ -188,7 +188,7 @@ struct OverviewActivityHeatmap: View {
     private var hoveredTooltipText: String {
         guard let day = hoveredDay else { return "" }
         let tokText = MetricFormatters.formatTokensTooltip(day.totalTokens)
-        let costText = day.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
+        let costText = MetricFormatters.formatEstimatedCostUsd(day.estimatedCostUsd)
         if hideRequestCounts {
             return QuotaL10n.format("detail.report.heatmap.tooltip_no_requests", table: "Detail", locale: locale, day.date, tokText, costText)
         }

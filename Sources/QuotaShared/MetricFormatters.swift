@@ -73,6 +73,12 @@ public enum MetricFormatters {
         return formatTokensTooltip(count)
     }
 
+    public static func formatEstimatedCostUsd(_ amount: Double?, unpricedTokens: Int64 = 0) -> String {
+        guard let amount, amount.isFinite, amount >= 0 else { return "—" }
+        let prefix = amount == 0 && unpricedTokens == 0 ? "" : "~"
+        return prefix + formatCostUsd(amount)
+    }
+
     public static func formatCostUsd(_ amount: Double?) -> String {
         guard let amount, amount.isFinite else { return "—" }
         let value = max(0, amount)

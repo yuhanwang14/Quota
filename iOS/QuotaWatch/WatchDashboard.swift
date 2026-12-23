@@ -257,7 +257,7 @@ private struct WatchReadings: View {
                     }
                     metric("watch.metrics.requests", summary.completeRequests.map { MetricFormatters.formatTokensExact(Int64($0)) })
                     metric("watch.metrics.cache_hit", summary.cacheHitRate.map { MetricFormatters.formatPercent($0) })
-                    metric("watch.metrics.api_estimate", summary.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" })
+                    metric("watch.metrics.api_estimate", summary.estimatedCostUsd.map { MetricFormatters.formatEstimatedCostUsd($0) })
                     if !usageStale { freshness(usageDate) }
                 } else {
                     emptyMessage("watch.usage.empty")

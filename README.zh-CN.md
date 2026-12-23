@@ -110,7 +110,7 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 
 ## 费用估算
 
-金额是等价的 API 费用，用来比较用量规模，订阅另外计费。价格来自各家官方定价页，按用量发生当天的价格、缓存读写和长上下文分档计算。DeepSeek 显示 ocx 上报的真实扣费。没有公开价格的模型计入未定价 token。见 [docs/cost-estimates.md](docs/cost-estimates.md)（英文）。
+金额是等价的 API 费用，用来比较用量规模，订阅另外计费。价格来自各家官方定价页，按用量发生当天的价格、缓存读写和长上下文分档计算。价格表包含 Claude Opus 5.6 和 Sonnet 5.6。通过 Splash 在本机运行千问的 API 费用为 $0。DeepSeek 显示 ocx 上报的真实扣费。没有公开价格的模型计入未定价 token。见 [docs/cost-estimates.md](docs/cost-estimates.md)（英文）。
 
 ## 边界
 

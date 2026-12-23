@@ -304,7 +304,7 @@ enum CostDisplayHelper {
         }
         guard let totalCost, totalCost.isFinite else { return "—" }
         if totalCost == 0 { return "$0" }
-        return "~\(MetricFormatters.formatCostUsd(totalCost))"
+        return MetricFormatters.formatEstimatedCostUsd(totalCost)
     }
 
     static func isPureActualOverviewSpend(_ summary: OverviewSummary) -> Bool {
@@ -320,13 +320,21 @@ enum CostDisplayHelper {
         return abs(total - actual) <= 1e-9
     }
 
+    static func dailyAverageCostText(_ summary: OverviewSummary) -> String? {
+        guard let total = summary.estimatedCostUsd, total.isFinite, summary.activeDays > 0 else { return nil }
+        return overviewCostText(total / Double(summary.activeDays), summary: summary)
+    }
+
     static func panelSummaryCostText(_ summary: OverviewSummary) -> String {
-        guard let total = summary.estimatedCostUsd, total.isFinite else { return "—" }
-        if total == 0 && summary.unpricedTokens == 0 { return "$0" }
+        overviewCostText(summary.estimatedCostUsd, summary: summary)
+    }
+
+    private static func overviewCostText(_ amount: Double?, summary: OverviewSummary) -> String {
+        if amount == 0 && summary.unpricedTokens == 0 { return "$0" }
         if isPureActualOverviewSpend(summary) {
-            return MetricFormatters.formatCostUsd(total)
+            return MetricFormatters.formatCostUsd(amount)
         }
-        return "~\(MetricFormatters.formatCostUsd(total))"
+        return MetricFormatters.formatEstimatedCostUsd(amount, unpricedTokens: summary.unpricedTokens)
     }
 
     static func overviewSummaryTooltip(
