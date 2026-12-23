@@ -134,12 +134,10 @@ private struct FamilyUsageCard: View {
                 }
                 if range == .all && showsCalendar {
                     ActivityCalendar(activity: activity)
-                } else if range == .today {
-                    FamilyShareBar(totals: totals)
-                } else {
+                } else if range != .today {
                     DailyUsageChart(buckets: range == .all ? activity.weeks : activity.days, weekly: range == .all)
                 }
-                FamilyUsageGrid(totals: totals) { selected = $0 }
+                FamilyUsageBreakdown(totals: totals, showsCardBar: range == .today) { selected = $0 }
                     .sheet(item: $selected) { item in
                         FamilyUsageDetail(family: item.family, summary: summary)
                             .presentationDetents([.medium, .large])
@@ -242,6 +240,7 @@ private struct DailyUsageChart: View {
     let buckets: [CompanionActivity.Bucket]
     let weekly: Bool
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         let peak = buckets.max { $0.total < $1.total }?.total ?? 1
@@ -319,31 +318,14 @@ private struct DailyUsageChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+            AxisMarks(values: .automatic(desiredCount: size.isAccessibilitySize ? 3 : 5)) { _ in
                 AxisValueLabel(format: .dateTime.month(.defaultDigits).day().locale(locale), centered: true)
             }
         }
         .environment(\.timeZone, .gmt)
         .environment(\.calendar, CompanionActivity.calendar)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 178)
-    }
-}
-
-private struct FamilyShareBar: View {
-    let totals: [FamilyUsage]
-    @Environment(\.locale) private var locale
-
-    var body: some View {
-        let tokensAxis = AppLocalization.string("phone.usage.chart.axis_tokens", bundle: .main, locale: locale)
-        Chart(totals) { total in
-            BarMark(x: .value(tokensAxis, Double(total.tokens)), stacking: .normalized)
-                .foregroundStyle(total.family.color)
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartLegend(.hidden)
-        .frame(height: 18)
-        .clipShape(.capsule)
     }
 }
 
@@ -355,8 +337,7 @@ private struct FamilyUsageDetail: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let tokens = summary.familyUsage.first { $0.family == family }?.tokens ?? 0
-        let fraction = min(1, Double(tokens) / Double(max(1, summary.totalTokens)))
+        let entry = FamilyUsageDistribution(summary.familyUsage).ranked.first { $0.id == family }
         let rows = summary.allModels.filter { $0.family == family }
             .sorted { ($0.totalTokens, $0.requests) > ($1.totalTokens, $1.requests) }
         NavigationStack {
@@ -368,14 +349,14 @@ private struct FamilyUsageDetail: View {
                             : AnyLayout(HStackLayout(spacing: 10))
                         layout {
                             ModelBrandMark(family, size: 30)
-                            Text(MetricFormatters.formatTokens(tokens))
+                            Text(MetricFormatters.formatOptionalTokens(entry?.usage.tokens))
                                 .font(QuotaStyle.number(.title2))
                             if !size.isAccessibilitySize { Spacer(minLength: 4) }
-                            Text(MetricFormatters.formatPercent(fraction))
+                            Text(verbatim: entry?.percentage ?? "—")
                                 .font(QuotaStyle.number(.headline))
                                 .foregroundStyle(.secondary)
                         }
-                        QuotaBar(fraction: fraction, tint: family.color, height: 7)
+                        QuotaBar(fraction: entry?.share ?? 0, tint: family.color, height: 7)
                     }
                     .padding(.vertical, 6)
                     .accessibilityElement(children: .combine)

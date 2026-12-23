@@ -2376,6 +2376,23 @@
         }
       }
     },
+    "detail.report.breakdown.tab.families": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Families"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型系列"
+          }
+        }
+      }
+    },
     "detail.report.breakdown.tab.models": {
       "extractionState": "manual",
       "localizations": {

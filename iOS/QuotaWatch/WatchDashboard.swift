@@ -104,6 +104,14 @@ private struct WatchReadings: View {
                 }
             }
         }
+        #if DEBUG && targetEnvironment(simulator)
+        .onAppear {
+            if summary.isExample, ProcessInfo.processInfo.arguments.contains("--preview-family"),
+               WatchDetail.families.isAvailable(in: summary) {
+                path = [.families]
+            }
+        }
+        #endif
         .onChange(of: summary) { previous, incoming in
             if previous.isExample != incoming.isExample || path.last?.isAvailable(in: incoming) == false {
                 path.removeAll()
@@ -339,28 +347,10 @@ private struct WatchReadings: View {
     }
 
     private var familyList: some View {
-        List {
-            if let families = summary.families {
-                Section {
-                    ForEach(families) { total in
-                        VStack(alignment: .leading, spacing: 4) {
-                            WatchPair {
-                                HStack(spacing: 5) {
-                                    ModelBrandMark(total.family, size: 14)
-                                    Text(total.family.displayName(locale: locale)).font(.footnote)
-                                }
-                            } value: {
-                                WatchTokens(count: total.tokens).font(QuotaStyle.number(.footnote))
-                            }
-                            let fraction = Double(total.tokens) / Double(max(1, summary.todayTokens ?? 0))
-                            ProgressView(value: min(1, fraction))
-                                .progressViewStyle(.linear)
-                                .tint(total.family.color)
-                                .accessibilityHidden(true)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
+        ScrollView {
+            if let families = summary.families, !families.isEmpty {
+                FamilyUsageBreakdown(totals: families)
+                freshness(usageDate)
             }
         }
         .navigationTitle("watch.models.by_family")

@@ -42,7 +42,7 @@ Quota collects data from every account behind the opencodex (ocx) proxy, Antigra
 - **Automatic updates.** Official notarized releases check GitHub Releases automatically, verify SHA-256 checksums and Developer ID signatures, and install updates in the background once the panel and detail window are closed.
 - **iPhone companion.** The Mac publishes an encrypted summary to your own iCloud so the Quota iPhone app and its widgets can show the same rings, accounts and usage. See [iPhone](#iphone).
 - **[Quota by service.](docs/quota-services.md)** Each subscription or API provider gets its own section on Mac and iPhone when it reports a limit, balance or credits. For example, a Claude request through Cursor adds tokens to Claude and leaves the monthly limit under Cursor. OpenCode Go can report five-hour, weekly and monthly limits. Quota keeps currency balances separate from API cost estimates.
-- **Usage by family.** Quota recognises [24 model families](docs/design-system.md#model-families) from your existing records. Each has its own logo and colour. Claude, GPT and Gemini come first, followed by Grok, DeepSeek and Qwen. Only families used in the selected period appear. Choose a logo to filter the Mac ranking or open the iPhone breakdown. The three main quota rings stay on Claude, GPT and Gemini.
+- **Usage by family.** Quota recognises [24 model families](docs/design-system.md#model-families) by model ID. Switch between a ranking, a donut chart and the original cards. The ranking and chart list each active family's token count and share, including shares below 1%. Each device remembers its view. Select a family to filter the Mac model list or open its iPhone details. The three quota rings stay on Claude, GPT and Gemini.
 - **Local Qwen.** On a Mac with the supported [Splash installation](docs/data-sources.md#splash), Qwen4 35B joins the same usage totals, charts and model rankings. Direct requests from Pi Agent count too.
 
 ## Install
@@ -85,7 +85,7 @@ The Watch app comes with the iPhone TestFlight build. On a paired Apple Watch ru
 
 - **Quota** shows remaining Claude, GPT and Gemini quotas. Tap a row with a chevron to compare its five-hour and weekly windows.
 - **Usage** shows today's tokens, requests, cache hit rate and estimated cost. Tap the token total for input and output counts.
-- **Models** previews today's three busiest models. Tap the list for the top five, their request counts and the remaining token total. Tap the row of logos for a breakdown by family across all models.
+- **Models** previews today's three busiest models. Tap the list for the top five, their request counts and the remaining token total. Tap the logos for today's family ranking, token share or cards across all models.
 
 The phone sends a compact summary without account names or history. Watch updates can arrive later than phone updates. See [watch sync](docs/adr/0024-apple-watch-summary.md).
 

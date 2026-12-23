@@ -20,16 +20,18 @@ struct PanelRootView: View {
                     headerHeight = newValue
                 }
 
-            ScrollView(.vertical, showsIndicators: true) {
-                activeTabBody
-                    .id(store.selectedTab)
-                    .padding(.horizontal, PanelMetrics.outerPadding)
-                    .padding(.top, 4)
-                    .padding(.bottom, PanelMetrics.outerPadding)
-                    .frame(width: PanelMetrics.panelWidth, alignment: .topLeading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newValue in
-                        bodyHeight = newValue
-                    }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: true) {
+                    activeTabBody(proxy)
+                        .id(store.selectedTab)
+                        .padding(.horizontal, PanelMetrics.outerPadding)
+                        .padding(.top, 4)
+                        .padding(.bottom, PanelMetrics.outerPadding)
+                        .frame(width: PanelMetrics.panelWidth, alignment: .topLeading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newValue in
+                            bodyHeight = newValue
+                        }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -104,12 +106,12 @@ struct PanelRootView: View {
     }
 
     @ViewBuilder
-    private var activeTabBody: some View {
+    private func activeTabBody(_ proxy: ScrollViewProxy) -> some View {
         switch store.selectedTab {
         case .quota:
             QuotaTabView(store: store)
         case .usage:
-            UsageTabView(store: store)
+            UsageTabView(store: store, scroll: proxy)
         }
     }
 

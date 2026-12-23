@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import QuotaShared
 
 public protocol OverviewKeyedEntry: Equatable, Sendable {
     var key: OverviewCacheKey { get }
@@ -9,11 +10,13 @@ public struct PanelOverviewCachedEntry: OverviewKeyedEntry {
     public let key: OverviewCacheKey
     public let report: OverviewReport
     public let visualData: PanelUsageVisualData
+    public let familyUsage: [FamilyUsage]
 
     public init(key: OverviewCacheKey, report: OverviewReport, visualData: PanelUsageVisualData) {
         self.key = key
         self.report = report
         self.visualData = visualData
+        self.familyUsage = report.familyUsage
     }
 
     public static func buildIfNotCancelled(

@@ -782,6 +782,9 @@ struct OverviewReportTests {
         let bundle = OverviewCachedBundle.build(key: key, ocx: ocx, agy: nil, now: now, timeZone: utc)
         #expect(bundle.report.summary.totalTokens == 1_500)
         #expect(bundle.chartData.heatmap.visibleTotalTokens == 500)
+        let panel = PanelOverviewCachedEntry(key: key, report: bundle.report, visualData: bundle.chartData.trendData)
+        #expect(panel.familyUsage == bundle.familyUsage)
+        #expect(bundle.familyUsage.reduce(Int64(0)) { $0 + $1.tokens } == 1_500)
     }
 
     @Test("F9: OverviewReport merges all 4 sources, filters individually, excludes Claude requests, and handles empty 7d/30d gracefully")

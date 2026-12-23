@@ -21,6 +21,7 @@ private enum OverviewActivityMode: String, CaseIterable, Identifiable {
 
 private enum OverviewBreakdownTab: String, CaseIterable, Identifiable {
     case models
+    case families
     case providers
     case accounts
     case apps
@@ -30,6 +31,7 @@ private enum OverviewBreakdownTab: String, CaseIterable, Identifiable {
     var localizedTitle: LocalizedStringResource {
         switch self {
         case .models: return QuotaL10n.resource("detail.report.breakdown.tab.models", table: "Detail")
+        case .families: return QuotaL10n.resource("detail.report.breakdown.tab.families", table: "Detail")
         case .providers: return QuotaL10n.resource("detail.report.breakdown.tab.providers", table: "Detail")
         case .accounts: return QuotaL10n.resource("detail.report.breakdown.tab.accounts", table: "Detail")
         case .apps: return QuotaL10n.resource("detail.report.breakdown.tab.apps", table: "Detail")
@@ -201,12 +203,14 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                 )
                 OverviewBreakdownSection(
                     report: report,
+                    families: bundle.familyUsage,
                     showAllTabs: showAllBreakdownTabs,
                     hideEmptyColumns: !allowsSourceSelection,
                     reduceTransparency: store.reduceTransparency,
                     breakdownTab: $breakdownTab,
                     searchText: $searchText
                 )
+                .id(currentSurface)
                 belowTemplate(report)
             } else {
                 DetailCard(reduceTransparency: store.reduceTransparency) {
@@ -1319,6 +1323,7 @@ private enum BreakdownTableMetrics {
 
 private struct OverviewBreakdownSection: View {
     let report: OverviewReport
+    let families: [FamilyUsage]
     let showAllTabs: Bool
     let hideEmptyColumns: Bool
     let reduceTransparency: Bool
@@ -1326,6 +1331,7 @@ private struct OverviewBreakdownSection: View {
     @Binding var searchText: String
 
     @State private var expandedModelIDs: Set<String> = []
+    @State private var familyFilter: ModelFamily?
     @State private var collapsedSingleSearchIDs: Set<String> = []
     @State private var showsAllItems = false
     @Environment(\.locale) private var locale
@@ -1336,14 +1342,17 @@ private struct OverviewBreakdownSection: View {
     @State private var appSortOrder = [KeyPathComparator(\OverviewTableItem.totalTokens, order: .reverse)]
 
     var body: some View {
-        let activeTab: OverviewBreakdownTab = showAllTabs ? breakdownTab : .models
+        let tabs = (showAllTabs ? OverviewBreakdownTab.allCases : [.models, .families])
+            .filter { $0 != .families || !families.isEmpty }
+        let activeTab: OverviewBreakdownTab = tabs.contains(breakdownTab) ? breakdownTab : .models
+        let family = families.first { $0.family == familyFilter }?.family
 
         DetailCard(reduceTransparency: reduceTransparency) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
-                    if showAllTabs {
-                        Picker(selection: $breakdownTab) {
-                            ForEach(OverviewBreakdownTab.allCases) { tab in
+                    if tabs.count > 1 {
+                        Picker(selection: Binding(get: { activeTab }, set: { breakdownTab = $0 })) {
+                            ForEach(tabs) { tab in
                                 Text(tab.localizedTitle).tag(tab)
                             }
                         } label: {
@@ -1359,45 +1368,37 @@ private struct OverviewBreakdownSection: View {
 
                     Spacer()
 
-                    HStack(spacing: 5) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                        TextField(text: $searchText, prompt: Text("detail.report.breakdown.search_prompt", tableName: "Detail", bundle: .module)) {
-                            Text("detail.report.breakdown.search_prompt", tableName: "Detail", bundle: .module)
-                        }
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12))
-                            .frame(width: 155)
-                        if !searchText.isEmpty {
-                            Button {
-                                searchText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
-                    )
+                    if activeTab != .families { searchField }
                 }
 
                 switch activeTab {
                 case .models:
+                    if let family {
+                        Button { familyFilter = nil } label: {
+                            HStack(spacing: 5) {
+                                ModelBrandMark(family, size: 15)
+                                Text(verbatim: family.displayName(locale: locale))
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .help(Text("usage.models.all", bundle: .module))
+                        .accessibilityHint(Text("usage.models.all", bundle: .module))
+                    }
                     breakdownTable(
                         tabKey: activeTab.rawValue,
-                        rows: report.models,
+                        rows: report.models.filter { family == nil || ($0.family ?? .other) == family },
                         sortOrder: $modelSortOrder,
                         showLogos: false,
                         useDisclosure: true,
                         emptyMessage: QuotaL10n.string("detail.report.breakdown.empty.models", table: "Detail", locale: locale)
                     )
+                case .families:
+                    FamilyUsageBreakdown(totals: families) { item in
+                        familyFilter = item.family
+                        searchText = ""
+                        breakdownTab = .models
+                    }
                 case .providers:
                     breakdownTable(
                         tabKey: activeTab.rawValue,
@@ -1433,6 +1434,41 @@ private struct OverviewBreakdownSection: View {
         .onChange(of: searchText) { _, _ in
             collapsedSingleSearchIDs.removeAll()
         }
+        .onChange(of: breakdownTab) { _, tab in
+            if tab != .models { familyFilter = nil }
+        }
+        .onChange(of: report.range) { _, _ in familyFilter = nil }
+        .onChange(of: report.sourceFilter) { _, _ in familyFilter = nil }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            TextField(text: $searchText, prompt: Text("detail.report.breakdown.search_prompt", tableName: "Detail", bundle: .module)) {
+                Text("detail.report.breakdown.search_prompt", tableName: "Detail", bundle: .module)
+            }
+            .textFieldStyle(.plain)
+            .font(.system(size: 12))
+            .frame(minWidth: 70, maxWidth: 155)
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color.primary.opacity(0.06))
+        )
     }
 
     @ViewBuilder

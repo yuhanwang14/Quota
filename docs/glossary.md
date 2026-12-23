@@ -79,6 +79,11 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 无公开标价 | No Public Price | Model hover card cost note |
 | 价目表补算 | Price List Estimate | Cost supplement breakdown |
 | 其他 | Other | Model family and provider group |
+| 模型系列 | Families | Mac detail tab |
+| 模型系列视图 | Model family view | Usage view picker |
+| 系列排行 | Family ranking | Family list sorted by tokens |
+| 用量占比 | Token share | Family donut chart and legend |
+| 系列卡片 | Family cards | Family grid in catalogue order |
 | 未归类 | Unclassified | Unmapped model or provider fallback |
 
 ## Detail Window — 详情窗口

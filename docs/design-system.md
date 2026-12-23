@@ -23,7 +23,7 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 - In iPhone Usage, show five ranked models per range. Keep the combined metrics visible on the disclosure row, and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range changes.
 - Apple Watch uses native vertical pages for Quota, Usage and Models. Each page shows its own freshness. The model preview and token headline are full-width links to details. A quota row opens only if it has both windows. Return to the parent page if a refresh removes the detail. See [ADR 0027](adr/0027-companion-model-ranking.md).
 
-- Place family totals next to the chart. Select a family to filter the Mac panel ranking or open its model list on iPhone. Use the row of marks on Apple Watch to open the full family breakdown. Omit families without measured usage. Keep the three quota instruments fixed. Splash has no service card or switch.
+- Place family totals next to the chart. The Mac detail window also offers a Families tab next to Models. Select a family to filter the Mac model list or open its details on iPhone. On Apple Watch, tap the logos on Models to see today's full family breakdown. Omit families without measured usage. Keep the three quota instruments fixed. Splash has no service card or switch.
 
 ## Services and plans
 
@@ -33,7 +33,19 @@ Use the fixed [service catalogue](../Sources/QuotaShared/QuotaService.swift) for
 
 ## Model families
 
-The ring families come first. Claude uses system orange, GPT uses system blue and Gemini uses system purple. The other families follow in the order below. Show a tile only when a family has positive usage for the selected period. Collapse the grid from three columns to two or one for larger text and narrow windows. Keep the model ranking sorted by token count.
+The three views use the same period and token counts. Each device remembers its own choice. See [ADR 0038](adr/0038-family-usage-views.md).
+
+<p>
+  <img src="assets/family-ranking.png" width="32%" align="top" alt="Nine families ranked by tokens, with Claude first at 29.8% of the sample total">
+  <img src="assets/family-share.png" width="32%" align="top" alt="Donut chart with Claude in the centre and every family in the legend">
+  <img src="assets/family-cards.png" width="32%" align="top" alt="The same nine sample totals in the original card grid">
+</p>
+
+- **Family ranking** is the default. Sort by tokens, descending. Use catalogue order for ties. Each bar represents a fraction of the full period. Put the figures on a second line if necessary.
+- **Token share** draws the same ranked values clockwise from noon. List every active family with its mark, name, token count and percentage so small segments can be read and selected. Use a side-by-side layout when space permits. The centre shows the leader or the family being inspected.
+- **Family cards** keeps catalogue order. Collapse the grid from three columns to two or one for larger text and narrow windows.
+
+The catalogue starts with Claude in system orange, GPT in system blue and Gemini in system purple. The other families follow in the order below. Show a family only when it has positive usage for the selected period. The model ranking below the breakdown still uses individual model totals.
 
 Each logo has a name and a numeric value in the breakdown. VoiceOver reads the label once. Use the shared [offline artwork](../THIRD_PARTY_NOTICES.md#provider-and-model-marks). The following chart colours adapt the product identities to small marks on light and dark surfaces. Apple Watch uses the dark palette.
 

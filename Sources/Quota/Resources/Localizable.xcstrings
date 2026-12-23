@@ -4127,23 +4127,6 @@
         }
       }
     },
-    "usage.today_proportion.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model Share (Today)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模型占比（今日）"
-          }
-        }
-      }
-    },
     "usage.tooltip.active_daily_avg": {
       "extractionState": "manual",
       "localizations": {

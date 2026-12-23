@@ -39,3 +39,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0035](0035-usage-evidence.md) | Reconcile ranges, route identity, local usage and quota freshness |
 | [0036](0036-cache-generations.md) | Commit quota readings without rewriting unchanged history |
 | [0037](0037-verified-releases.md) | Verify protected releases and preserve installed apps during local builds |
+| [0038](0038-family-usage-views.md) | Rank model families and show their share of the selected period |

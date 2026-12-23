@@ -9,7 +9,7 @@ enum AppTab: String {
 
 struct RootView: View {
     let store: CompanionStore
-    @State private var usageRange: CompanionUsageRange = .sevenDays
+    @State private var usageRange = LaunchArguments.initialUsageRange
     @State private var selectedTab = LaunchArguments.initialTab
 
     var body: some View {

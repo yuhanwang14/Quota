@@ -19,6 +19,8 @@ private enum AllTrendMode: String, CaseIterable, Identifiable {
 
 struct UsageTabView: View {
     let store: AppStore
+    let scroll: ScrollViewProxy
+    @Namespace private var modelList
 
     private let selectableRanges: [UsageRange] = [.today, .sevenDays, .thirtyDays, .all]
 
@@ -54,10 +56,10 @@ struct UsageTabView: View {
             if let entry, let report = activeReport {
                 summaryCards(report: report, range: range)
 
-                let totals = report.familyUsage
+                let totals = entry.familyUsage
                 switch range {
                 case .today:
-                    todayProportionCard(totals: totals, total: report.summary.totalTokens)
+                    todayProportionCard(totals: totals)
                 case .sevenDays:
                     dailyTrendCard(visual: entry.visualData, totals: totals, range: .sevenDays)
                 case .thirtyDays:
@@ -67,6 +69,13 @@ struct UsageTabView: View {
                 }
 
                 topModelsCard(report: report, family: totals.first { $0.family == selectedFamily }?.family)
+                    .id(modelList)
+                    .onChange(of: selectedFamily) { _, value in
+                        guard value != nil else { return }
+                        withAnimation(store.reduceMotion ? nil : QuotaStyle.transition) {
+                            scroll.scrollTo(modelList, anchor: .top)
+                        }
+                    }
             } else {
                 emptyOrLoadingCard(
                     ocxState: ocxState,
@@ -328,39 +337,20 @@ struct UsageTabView: View {
         .hoverCard(tooltip)
     }
 
-    @ViewBuilder
-    private func todayProportionCard(totals: [FamilyUsage], total: Int64) -> some View {
+    private func todayProportionCard(totals: [FamilyUsage]) -> some View {
         TonalCard(reduceTransparency: store.reduceTransparency) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("usage.today_proportion.title", bundle: .module)
-                    .font(.system(size: 13, weight: .semibold))
-                if totals.isEmpty {
-                    Text("usage.today_proportion.empty", bundle: .module)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                } else {
-                    let measured = totals.reduce(0.0) { $0 + Double($1.tokens) }
-                    let denominator = max(measured, Double(total), 1)
-                    GeometryReader { proxy in
-                        HStack(spacing: 0) {
-                            ForEach(totals) { item in
-                                let share = Double(item.tokens) / denominator
-                                item.family.color
-                                    .frame(width: max(0, proxy.size.width * share))
-                                    .hoverCard("\(item.family.displayName(locale: locale)) · \(MetricFormatters.formatPercent(share))")
-                            }
-                        }
-                        .clipShape(Capsule())
-                    }
-                    .frame(height: 10)
-                    familyGrid(totals)
-                }
+            if totals.isEmpty {
+                Text("usage.today_proportion.empty", bundle: .module)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            } else {
+                familyBreakdown(totals, showsCardBar: true)
             }
         }
     }
 
-    private func familyGrid(_ totals: [FamilyUsage]) -> some View {
-        FamilyUsageGrid(totals: totals, selection: selectedFamily) { item in
+    private func familyBreakdown(_ totals: [FamilyUsage], showsCardBar: Bool = false) -> some View {
+        FamilyUsageBreakdown(totals: totals, selection: selectedFamily, showsCardBar: showsCardBar) { item in
             selectFamily(item.family)
         }
     }
@@ -399,7 +389,7 @@ struct UsageTabView: View {
                         desiredXMarks: range == .sevenDays ? 7 : 5
                     )
                 }
-                if !totals.isEmpty { familyGrid(totals) }
+                familyBreakdown(totals)
             }
         }
     }
@@ -588,7 +578,7 @@ struct UsageTabView: View {
                         weeklyBarAndAverageChart(visual: visual)
                     }
                 }
-                if !totals.isEmpty { familyGrid(totals) }
+                familyBreakdown(totals)
             }
         }
     }
