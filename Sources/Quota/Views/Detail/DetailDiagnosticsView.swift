@@ -5,6 +5,7 @@ import SwiftUI
 struct DetailDiagnosticsView: View {
     let store: AppStore
 
+    @State private var requestedRetries: Set<RefreshSourceKey> = []
     @State private var copiedRecently = false
     @State private var copyFeedbackTask: Task<Void, Never>?
     @Environment(\.locale) private var locale
@@ -22,6 +23,7 @@ struct DetailDiagnosticsView: View {
                     Text("detail.diagnostics.recheck", tableName: "Detail", bundle: .module)
                 }
                 .controlSize(.small)
+                .disabled(store.isLoadingDiagnostics)
 
                 Button {
                     copySanitizedDiagnostics()
@@ -37,10 +39,17 @@ struct DetailDiagnosticsView: View {
             }
         } content: {
             if let diag = store.diagnosticsSnapshot {
+                let issues = diag.sources.filter { $0.isError || $0.isStale }
+                if !issues.isEmpty {
+                    issuesSection(issues.filter(\.isError) + issues.filter { !$0.isError })
+                }
+                let otherSources = diag.sources.filter { !$0.isError && !$0.isStale }
+                if !otherSources.isEmpty {
+                    sourcesSection(otherSources)
+                }
                 toolsSection(diag: diag)
                 coverageAndTruncationSection
-                sourcesTableSection(diag: diag)
-                localFilesTableSection(diag: diag)
+                localFilesSection(diag.localFiles)
             } else {
                 DetailCard(reduceTransparency: store.reduceTransparency) {
                     HStack(spacing: 8) {
@@ -141,7 +150,7 @@ struct DetailDiagnosticsView: View {
                 Text("detail.diagnostics.coverage.title", tableName: "Detail", bundle: .module)
                     .font(.system(size: 14, weight: .semibold))
 
-                HStack(spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 276), spacing: 12, alignment: .topLeading)]) {
                     coverageBox(titleKey: "detail.diagnostics.coverage.today", report: today)
                     coverageBox(titleKey: "detail.diagnostics.coverage.all", report: all)
                 }
@@ -198,7 +207,11 @@ struct DetailDiagnosticsView: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
-                .hoverCard(t.usageIncompleteReason.map { DiagnosticsFormatter.sanitizedTextDisplay($0, locale: locale) } ?? "")
+                if let reason = t.usageIncompleteReason, !reason.isEmpty {
+                    Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(reason, locale: locale))
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 Text("detail.diagnostics.not_loaded", tableName: "Detail", bundle: .module)
                     .font(.system(size: 11))
@@ -213,107 +226,162 @@ struct DetailDiagnosticsView: View {
         )
     }
 
-    private func sourcesTableSection(diag: DiagnosticsSnapshot) -> some View {
+    private func issuesSection(_ issues: [SourceDiagnosticEntry]) -> some View {
         DetailCard(reduceTransparency: store.reduceTransparency) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("detail.diagnostics.sources.title", tableName: "Detail", bundle: .module)
-                    .font(.system(size: 14, weight: .semibold))
-
-                Table(diag.sources) {
-                    TableColumn(QuotaL10n.string("detail.diagnostics.sources.col.source", table: "Detail", locale: locale)) { entry in
-                        Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(entry.localizedLabel(locale: locale), locale: locale))
-                            .font(.system(size: 12, weight: .medium))
+            VStack(alignment: .leading, spacing: 10) {
+                Text("detail.diagnostics.issues", tableName: "Detail", bundle: .module)
+                    .font(.headline)
+                ForEach(issues) { entry in
+                    if entry.id != issues.first?.id {
+                        HairlineDivider()
                     }
-                    .width(min: 125, ideal: 145)
-
-                    TableColumn(QuotaL10n.string("detail.diagnostics.sources.col.status", table: "Detail", locale: locale)) { entry in
-                        HStack(spacing: 4) {
-                            if entry.isError {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.orange)
-                            } else if entry.isStale {
-                                Image(systemName: "clock")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(entry.localizedStatusText(locale: locale), locale: locale))
-                                .font(.system(size: 12))
-                                .foregroundStyle(entry.isError ? Color.orange : Color.secondary)
-                        }
-                    }
-                    .width(min: 130, ideal: 165)
-
-                    TableColumn(QuotaL10n.string("detail.diagnostics.sources.col.duration", table: "Detail", locale: locale)) { entry in
-                        Text(verbatim: entry.lastDurationMs.map { "\($0) ms" } ?? "—")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    .width(min: 64, ideal: 72)
-
-                    TableColumn(QuotaL10n.string("detail.diagnostics.sources.col.last_updated", table: "Detail", locale: locale)) { entry in
-                        Text(verbatim: entry.fetchedAt.map { DetailFormatting.formatLocalDateTime($0, locale: locale) } ?? "—")
-                            .font(.system(size: 11))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    .width(min: 135, ideal: 148)
+                    issueRow(entry)
                 }
-                .id("diag-sources-\(locale.identifier)")
-                .frame(minHeight: 200, idealHeight: 230)
             }
         }
     }
 
-    private func localFilesTableSection(diag: DiagnosticsSnapshot) -> some View {
-        DetailCard(reduceTransparency: store.reduceTransparency) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("detail.diagnostics.files.title", tableName: "Detail", bundle: .module)
-                    .font(.system(size: 14, weight: .semibold))
+    private func issueRow(_ entry: SourceDiagnosticEntry) -> some View {
+        let name = DiagnosticsFormatter.sanitizedTextDisplay(entry.localizedLabel(locale: locale), locale: locale)
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: entry.isError ? "exclamationmark.triangle.fill" : "clock")
+                .foregroundStyle(entry.isError ? Color.orange : Color.secondary)
+                .accessibilityHidden(true)
 
-                Table(diag.localFiles) {
-                    TableColumn(QuotaL10n.string("detail.diagnostics.files.col.item", table: "Detail", locale: locale)) { file in
-                        VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: name)
+                    .fontWeight(.semibold)
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    VStack(alignment: .leading, spacing: 4) {
+                        let message = entry.localizedStatusText(now: context.date, locale: locale)
+                        Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(message, locale: locale))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        if let detail = entry.errorDetail, !detail.isEmpty {
+                            Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(detail, locale: locale))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                                .foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 12) {
+                            if let fetchedAt = entry.fetchedAt {
+                                if !entry.isStale {
+                                    let age = MetricFormatters.formatRelativeAge(since: fetchedAt, now: context.date, locale: locale)
+                                    Text(verbatim: QuotaL10n.format("detail.diagnostics.last_success", table: "Detail", locale: locale, age))
+                                }
+                                Text(verbatim: DetailFormatting.formatLocalDateTime(fetchedAt, locale: locale))
+                            }
+                            if let duration = entry.lastDurationMs {
+                                Text(verbatim: "\(duration) ms")
+                            }
+                        }
+                        .font(.callout)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Spacer(minLength: 0)
+            if let kind = entry.labelKind {
+                let retry = DiagnosticRetry(kind, snapshot: store.snapshot)
+                Button {
+                    requestedRetries.insert(retry.key)
+                    store.retrySource(retry.key)
+                } label: {
+                    Text("common.retry", bundle: .module)
+                }
+                .controlSize(.small)
+                .accessibilityLabel(Text(verbatim: QuotaL10n.format("detail.diagnostics.retry_source", table: "Detail", locale: locale, name)))
+                .disabled(retry.isRefreshing || !store.isSourceEnabled(retry.key.sourceKind))
+                .onChange(of: retry) { _, new in
+                    guard !new.isRefreshing, requestedRetries.remove(new.key) != nil else { return }
+                    Task { await store.refreshDiagnostics(force: true) }
+                }
+            }
+        }
+    }
+
+    private func sourcesSection(_ sources: [SourceDiagnosticEntry]) -> some View {
+        DetailCard(reduceTransparency: store.reduceTransparency) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("detail.diagnostics.sources.title", tableName: "Detail", bundle: .module)
+                    .font(.headline)
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    GridRow {
+                        Text("detail.diagnostics.sources.col.source", tableName: "Detail", bundle: .module)
+                        Text("detail.diagnostics.sources.col.status", tableName: "Detail", bundle: .module)
+                        Text("detail.diagnostics.sources.col.duration", tableName: "Detail", bundle: .module)
+                        Text("detail.diagnostics.sources.col.last_updated", tableName: "Detail", bundle: .module)
+                    }
+                    .fontWeight(.medium)
+                    .foregroundStyle(.secondary)
+                    HairlineDivider()
+                        .gridCellUnsizedAxes(.horizontal)
+                    ForEach(sources) { entry in
+                        GridRow {
+                            Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(entry.localizedLabel(locale: locale), locale: locale))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(entry.localizedStatusText(locale: locale), locale: locale))
+                                .foregroundStyle(.secondary)
+                            Text(verbatim: entry.lastDurationMs.map { "\($0) ms" } ?? "—")
+                                .gridColumnAlignment(.trailing)
+                                .monospacedDigit()
+                            Text(verbatim: entry.fetchedAt.map { DetailFormatting.formatLocalDateTime($0, locale: locale) } ?? "—")
+                                .gridColumnAlignment(.trailing)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func localFilesSection(_ files: [LocalFileDiagnosticItem]) -> some View {
+        DetailCard(reduceTransparency: store.reduceTransparency) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("detail.diagnostics.files.title", tableName: "Detail", bundle: .module)
+                    .font(.headline)
+                ForEach(files) { file in
+                    if file.id != files.first?.id {
+                        HairlineDivider()
+                    }
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(file.localizedLabel(locale: locale), locale: locale))
-                                .font(.system(size: 12, weight: .medium))
+                                .fontWeight(.medium)
+                            if !file.displayPath.isEmpty {
+                                Text(verbatim: DiagnosticsFormatter.sanitizedPathDisplay(file.displayPath, locale: locale))
+                                    .monospaced()
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                            }
                             if let note = file.localizedNote(locale: locale) {
                                 Text(verbatim: DiagnosticsFormatter.sanitizedTextDisplay(note, locale: locale))
-                                    .font(.system(size: 10))
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(verbatim: file.exists ? DiagnosticsFormatter.formatByteSize(file.byteSize) : file.missingStatusText(locale: locale))
+                                .foregroundStyle(file.isMissingError ? Color.orange : (file.exists ? Color.primary : Color.secondary))
+                            if let modifiedAt = file.modifiedAt {
+                                Text(verbatim: DetailFormatting.formatLocalDateTime(modifiedAt, locale: locale))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel(Text("detail.diagnostics.files.col.modified", tableName: "Detail", bundle: .module))
+                                    .accessibilityValue(Text(verbatim: DetailFormatting.formatLocalDateTime(modifiedAt, locale: locale)))
+                            }
+                        }
+                        .monospacedDigit()
+                        .fixedSize()
                     }
-                    .width(min: 125, ideal: 145)
-
-                    TableColumn(QuotaL10n.string("detail.diagnostics.files.col.path", table: "Detail", locale: locale)) { file in
-                        let safeDisplay = DiagnosticsFormatter.sanitizedPathDisplay(file.displayPath, locale: locale)
-                        Text(verbatim: safeDisplay)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(file.exists ? .secondary : .tertiary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .hoverCard(safeDisplay)
-                    }
-                    .width(min: 170, ideal: 195)
-
-                    TableColumn(QuotaL10n.string("detail.diagnostics.files.col.size", table: "Detail", locale: locale)) { file in
-                        Text(verbatim: file.exists ? DiagnosticsFormatter.formatByteSize(file.byteSize) : file.missingStatusText(locale: locale))
-                            .font(.system(size: 11))
-                            .monospacedDigit()
-                            .foregroundStyle(file.isMissingError ? Color.orange : (file.exists ? Color.primary : Color.secondary))
-                    }
-                    .width(min: 60, ideal: 68)
-
-                    TableColumn(QuotaL10n.string("detail.diagnostics.files.col.modified", table: "Detail", locale: locale)) { file in
-                        Text(verbatim: file.modifiedAt.map { DetailFormatting.formatLocalDateTime($0, locale: locale) } ?? "—")
-                            .font(.system(size: 11))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    .width(min: 135, ideal: 148)
+                    .font(.callout)
                 }
-                .id("diag-files-\(locale.identifier)")
-                .frame(minHeight: 190, idealHeight: 220)
             }
         }
     }
@@ -338,5 +406,53 @@ struct DetailDiagnosticsView: View {
                 copiedRecently = false
             }
         }
+    }
+}
+
+private extension SourceDiagnosticEntry {
+    var errorDetail: String? {
+        switch statusKind {
+        case .error(let error), .errorCached(let error), .partialRead(let error):
+            switch error {
+            case .nonZeroExit(_, let summary), .decodeFailed(let summary),
+                 .databaseOpenFailed(let summary), .partialRead(_, _, let summary):
+                return TextSanitizer.sanitizeField(summary)
+            default:
+                return nil
+            }
+        default:
+            return nil
+        }
+    }
+}
+
+private struct DiagnosticRetry: Equatable {
+    let key: RefreshSourceKey
+    let isRefreshing: Bool
+    let stamp: SourceVersionStamp
+    let error: SourceError?
+
+    init(_ kind: SourceDiagnosticKind, snapshot: CoordinatorSnapshot) {
+        switch kind {
+        case .ocxQuota: self.init(.ocxAccounts, snapshot.ocxAccounts)
+        case .agyQuota: self.init(.agyAccounts, snapshot.agyAccounts)
+        case .ocxToday: self.init(.ocxUsage(.today, .all), snapshot.ocxUsageToday)
+        case .ocxSevenDays: self.init(.ocxUsage(.sevenDays, .all), snapshot.ocxUsage7d)
+        case .ocxThirtyDays: self.init(.ocxUsage(.thirtyDays, .all), snapshot.ocxUsage30d)
+        case .ocxAll: self.init(.ocxUsage(.all, .all), snapshot.ocxUsageAll)
+        case .codexLegacy: self.init(.codexHistory, snapshot.codexHistory)
+        case .codexRollout: self.init(.codexTokenHistory, snapshot.codexTokenHistory)
+        case .claudeHistory: self.init(.claudeHistory, snapshot.claudeHistory)
+        case .agyHistory: self.init(.agyHistory, snapshot.agyHistory)
+        case .agyTokenScan: self.init(.agyTokenHistory, snapshot.agyTokenHistory)
+        case .cursorHistory: self.init(.cursorHistory, snapshot.cursorHistory)
+        }
+    }
+
+    private init<Value>(_ key: RefreshSourceKey, _ state: SourceFetchState<Value>) {
+        self.key = key
+        isRefreshing = state.isRefreshing
+        stamp = state.versionStamp
+        error = state.lastError
     }
 }

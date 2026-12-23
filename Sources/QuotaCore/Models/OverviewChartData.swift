@@ -317,8 +317,7 @@ public struct OverviewChartData: Equatable, Sendable {
             startDate = calendar.date(byAdding: .day, value: -29, to: today) ?? today
             endDate = today
         case .today:
-            startDate = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-            endDate = today
+            return ([], [], [])
         case .all:
             let parsedFirst = days.first.flatMap { parseLocalYMD($0.date, timeZone: timeZone) }
             let parsedLast = days.last.flatMap { parseLocalYMD($0.date, timeZone: timeZone) }
@@ -620,11 +619,13 @@ public struct OverviewCachedBundle: OverviewKeyedEntry {
     public let key: OverviewCacheKey
     public let report: OverviewReport
     public let chartData: OverviewChartData
+    public let familyUsage: [FamilyUsage]
 
     public init(key: OverviewCacheKey, report: OverviewReport, chartData: OverviewChartData) {
         self.key = key
         self.report = report
         self.chartData = chartData
+        self.familyUsage = report.familyUsage
     }
 
     public static func build(

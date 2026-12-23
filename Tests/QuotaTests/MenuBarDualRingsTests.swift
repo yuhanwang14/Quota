@@ -6,6 +6,36 @@ import Testing
 
 @Suite("Menu bar dual rings renderer")
 struct MenuBarDualRingsTests {
+    @Test("No readings, one reading and accounts outside the rings have distinct summaries")
+    func summaryPopulation() {
+        let extra = QuotaAccount(
+            id: "ocx:unknown:test", source: .ocx, provider: .unknown, accountKind: .oauth,
+            displayName: "Example", displayNameKind: .vendor, isActive: true, health: .healthy,
+            primaryWindows: [QuotaWindow(
+                id: "weekly", label: "week", kind: .weekly,
+                metric: .utilization(usedFraction: 0.85), resetAt: nil
+            )]
+        )
+        func text(_ values: [VisualProviderGroup: Double], other: [QuotaAccount] = []) -> String {
+            MenuBarIconRenderer.statusCardText(
+                content: MenuBarContent(
+                    providerFractions: values, providerReadings: [:], averageFraction: values.values.first,
+                    todayTokens: nil, alertLevel: .none, direction: .remaining
+                ),
+                backupHints: [], otherAccounts: other, updatedAt: nil, locale: Locale(identifier: "en")
+            )
+        }
+        #expect(text([:]).contains("No quota readings"))
+        let single = text([.codex: 0.4])
+        #expect(single.contains("GPT Remaining: 40%"))
+        #expect(!single.contains("Avg"))
+        let outside = text([:], other: [extra])
+        #expect(outside.contains("Outside the Rings"))
+        #expect(outside.contains("15%"))
+        #expect(!outside.contains("No quota readings"))
+        #expect(!outside.contains("Avg"))
+    }
+
     @Test("dualRings image size stays within 22pt height for dual and single layer")
     func dualRingsImageSizeAndTitle() {
         let readings: [VisualProviderGroup: GroupQuotaReading] = [
@@ -69,7 +99,7 @@ struct MenuBarDualRingsTests {
         #expect(remainingTextZh.contains("Claude：5h 62% · 周 41%"))
         #expect(remainingTextZh.contains("GPT：月 25%"))
         #expect(remainingTextZh.contains("Gemini：—"))
-        #expect(remainingTextZh.contains("三家平均：33%"))
+        #expect(remainingTextZh.contains("两家平均：33%"))
 
         let remainingTextEn = MenuBarIconRenderer.statusCardText(
             content: remainingContent,
@@ -81,7 +111,7 @@ struct MenuBarDualRingsTests {
         #expect(remainingTextEn.contains("Claude: 5h 62% · Week 41%"))
         #expect(remainingTextEn.contains("GPT: Month 25%"))
         #expect(remainingTextEn.contains("Gemini: —"))
-        #expect(remainingTextEn.contains("3-Provider Avg: 33%"))
+        #expect(remainingTextEn.contains("2-Provider Avg: 33%"))
 
         let singleWindowReadings: [VisualProviderGroup: GroupQuotaReading] = [
             .claude: GroupQuotaReading(bottleneck: 0.41, fiveHour: nil, weekly: 0.41, bottleneckKind: .weekly),

@@ -268,8 +268,8 @@ struct QuotaAppLocalizationTests {
             contentsOf: repoRoot.appendingPathComponent("iOS/QuotaWidgets/QuotaWidgetViews.swift"),
             encoding: .utf8
         )
-        #expect(widgetViews.contains("rankedWindow.account.localizedName(locale: locale)"))
-        #expect(!widgetViews.contains("rankedWindow.account.name"))
+        #expect(widgetViews.contains("account.localizedName(locale: locale)"))
+        #expect(!widgetViews.contains("account.name"))
 
         let phoneQuotaScreen = try String(
             contentsOf: repoRoot.appendingPathComponent("iOS/QuotaPhone/QuotaScreen.swift"),

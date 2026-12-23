@@ -373,7 +373,8 @@ public enum CompanionSnapshotProjector {
             unpricedTokens: max(0, summary.unpricedTokens),
             daily: dailyPoints(report.days),
             models: models,
-            fullFamilyUsage: trimmed ? report.familyUsage : nil
+            fullFamilyUsage: trimmed ? report.familyUsage : nil,
+            requestCountIncomplete: report.requestEvidence != .complete
         )
     }
 
@@ -409,7 +410,8 @@ public enum CompanionSnapshotProjector {
                 family: row.family ?? .other,
                 requests: max(0, row.requests),
                 totalTokens: max(0, row.totalTokens),
-                estimatedCostUsd: finite(row.estimatedCostUsd)
+                estimatedCostUsd: finite(row.estimatedCostUsd),
+                requestCountIncomplete: row.requestEvidence != .complete
             )
         }
         return Array(projected.prefix(CompanionSnapshotCodec.maximumModelRows))

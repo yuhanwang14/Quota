@@ -46,7 +46,7 @@ When the Mac detects Splash, Qwen4 35B participates in the standard usage totals
 
 ## Usage charts
 
-Tap a family below the chart to see its token share and model rows. On the watch, tap the logos on the Models page to see all active families. Family totals include models beyond the top five. Quota and Live Activities keep the three Claude, GPT and Gemini gauges. See [ADR 0031](../docs/adr/0031-model-family-usage.md).
+When several families have usage, the **Family ranking** title opens a menu. Switch to **Token share** for a donut chart with a full legend, or **Family cards** for the original grid. Tap a row, segment or card to see the family's share and model rows. On the watch, tap **By family** on the Models page to see today's active families. The phone and watch remember their choices separately. Family totals include models beyond the top five. Claude, GPT and Gemini remain the three quota families. A compact surface can show the tightest available quota. See [ADR 0031](../docs/adr/0031-model-family-usage.md) and [ADR 0038](../docs/adr/0038-family-usage-views.md).
 
 All time opens a daily heatmap. Tap a square to inspect a date or switch to weekly bars with a four-week average. A 30-day chart overlays a seven-day average. Daily detail covers up to 400 calendar days, while the all-time headline includes the full history. The chart follows the Mac's time zone.
 
@@ -71,6 +71,8 @@ xcrun simctl launch booted com.yuhanwang.quota.ios --demo-data --tab usage
 ```
 
 Only Debug builds on simulators accept `--demo-data`. Use `--preview-splash` to add local Qwen or `--preview-brands` to show nine model families, including DeepSeek and both local and hosted Qwen. Use `--preview-services --tab quota` with `--demo-data` on iPhone for separate service cards, currencies and credits. See [Quota by service](../docs/quota-services.md). Add `--preview-family deepseek --tab usage` to open the DeepSeek breakdown on iPhone. Omitting the family ID opens Qwen. The preview stays in memory and never reaches the cache, CloudKit, widgets, Live Activities or a paired watch. `--tab` accepts `quota`, `usage` or `settings` on iPhone. Watch previews accept `quota`, `usage` or `models`. Launch without the preview flag to check the signed-out state on a simulator with no iCloud account. See [ADR 0028](../docs/adr/0028-iphone-provider-art-and-previews.md).
+
+Use `--demo-data --preview-brands --tab usage --preview-range today` on iPhone to match the Watch period. Other ranges are `7d`, `30d` and `all`. For the watch family screen, launch the simulator build with `--demo-data --preview-brands --tab models --preview-family`. To capture a particular view on either simulator, add `-familyUsageMode ranking`, `-familyUsageMode share` or `-familyUsageMode cards`. Omit the override when testing persistence.
 
 In Xcode, open `iOS/QuotaPhone.xcodeproj` and run the `QuotaPhone` scheme. The project uses automatic signing with team `H757XFW8A9`. Use the `QuotaWidgets` scheme to debug the widget extension.
 
@@ -116,4 +118,4 @@ Use [environment-scoped secrets](../docs/releasing.md#signing-secrets) when prov
 
 ## Privacy
 
-The iPhone and widget privacy manifests declare UserDefaults access with reason `1C8F.1` for the App Group defaults. They declare no tracking and no collected data. The [companion data inventory](../docs/companion-data.md) lists the fields the phone forwards to the paired watch. [ADR 0024](../docs/adr/0024-apple-watch-summary.md) explains the transport. The watch declares no collected data or tracking.
+The iPhone and widget privacy manifests declare UserDefaults access with reason `1C8F.1` for the App Group defaults. The phone and watch also declare `CA92.1` for the local family view preference. All three targets declare no tracking and no collected data. The [companion data inventory](../docs/companion-data.md) lists the fields the phone forwards to the paired watch. [ADR 0024](../docs/adr/0024-apple-watch-summary.md) explains the transport.

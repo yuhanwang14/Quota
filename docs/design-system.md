@@ -16,14 +16,15 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 
 ## Platform behaviour
 
-- Mac uses the menu bar's weighted fractions and selected direction. Keep provider groups, reset times, threshold ticks and hover details in the panel. The wider report uses the same surfaces and numeric hierarchy.
-- iPhone shows three equal instruments. At XXL and above use labelled rows. Keep provider accounts expanded on entry. Use native segmented filters for time ranges and keep sync state adjacent to its action.
-- In Quota, put the local provider icon next to the account group name. Keep the whole header tappable and read the name once with VoiceOver.
-- Keep the blue iCloud card first in Settings. Pair the sync status with the last Mac update or recovery step and the Sync Now button. Show installed watch status and the Connection Guide under Devices. Put Live Activities and Language under General.
-- In iPhone Usage, show five ranked models per range. Keep the combined metrics visible on the disclosure row, and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range changes.
-- Apple Watch uses native vertical pages for Quota, Usage and Models. Each page shows its own freshness. The model preview and token headline are full-width links to details. A quota row opens only if it has both windows. Return to the parent page if a refresh removes the detail. See [ADR 0027](adr/0027-companion-model-ranking.md).
-
-- Place family totals next to the chart. Select a family to filter the Mac panel ranking or open its model list on iPhone. Use the row of marks on Apple Watch to open the full family breakdown. Omit families without measured usage. Keep the three quota instruments fixed. Splash has no service card or switch.
+- Mac opens the panel on a tab with usable data. Keep provider groups, reset times and threshold ticks together. The menu bar average counts only families with readings. Use a direct Settings command and lead diagnostics with actions for affected sources.
+- **Usage Details** carries the Mac panel’s range and family into the report. Show the active breakdown in a single menu, skip empty tables and offer search for multiple rows. Preserve the family filter when the layout changes. Secondary columns move into row details on narrow windows.
+- On Mac, start 7 and 30 days with bars and all time with a calendar. One active day alone needs a date and its totals. Make activity inspectable by date with arrow keys and VoiceOver. On iPhone support selecting a day or week, and clear the selection when its period changes.
+- iPhone uses three equal instruments when quota is available. Move to labelled rows for larger type. Put the local provider icon next to its account group, make the whole header tappable and read the name once with VoiceOver.
+- Keep the blue iCloud card first in Settings. Pair the status with the last Mac update or the next recovery action. Show Watch status when applicable. Put Live Activities and the system language link under General.
+- In Usage, lead with five models per range. Keep the remaining totals on the disclosure row and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range changes.
+- Apple Watch uses native vertical pages for Quota, Usage and Models. Show freshness independently. A quota row opens if both windows can be compared. The token total and ranked preview open details. Return to the parent page if a refresh removes the detail. See [ADR 0027](adr/0027-companion-model-ranking.md).
+- Select a family to filter Mac models or open iPhone details. On Watch, **Models → By family** shows today’s breakdown. Omit families without measured usage. Splash contributes to usage without a separate quota card or switch.
+- Show a dash for an unavailable figure and preserve measured zero. Use **Known requests** for partial counts. Omit incomplete counts where the qualifier cannot fit. See [ADR 0039](adr/0039-request-completeness.md).
 
 ## Services and plans
 
@@ -33,7 +34,19 @@ Use the fixed [service catalogue](../Sources/QuotaShared/QuotaService.swift) for
 
 ## Model families
 
-The ring families come first. Claude uses system orange, GPT uses system blue and Gemini uses system purple. The other families follow in the order below. Show a tile only when a family has positive usage for the selected period. Collapse the grid from three columns to two or one for larger text and narrow windows. Keep the model ranking sorted by token count.
+For a single active family, show its name and total. With multiple families, keep the current view visible and put the alternatives in the title menu. All three views use the same period and token counts. Each device remembers its own choice. See [ADR 0038](adr/0038-family-usage-views.md).
+
+<p>
+  <img src="assets/family-ranking.png" width="32%" align="top" alt="Nine families ranked by tokens, with Claude first at 29.8% of the sample total">
+  <img src="assets/family-share.png" width="32%" align="top" alt="Donut chart with Claude in the centre and every family in the legend">
+  <img src="assets/family-cards.png" width="32%" align="top" alt="The same nine sample totals in the original card grid">
+</p>
+
+- **Family ranking** is the default. Sort by tokens, descending. Use catalogue order for ties. Each bar represents a fraction of the full period. Put the figures on a second line if necessary.
+- **Token share** draws the same ranked values clockwise from noon. List every active family with its mark, name, token count and percentage so small segments can be read and selected. Use a side-by-side layout when space permits. The centre shows the leader or the family being inspected.
+- **Family cards** keeps catalogue order. Collapse the grid from three columns to two or one for larger text and narrow windows.
+
+The catalogue starts with Claude in system orange, GPT in system blue and Gemini in system purple. The other families follow in the order below. Show a family only when it has positive usage for the selected period. The model ranking below the breakdown still uses individual model totals.
 
 Each logo has a name and a numeric value in the breakdown. VoiceOver reads the label once. Use the shared [offline artwork](../THIRD_PARTY_NOTICES.md#provider-and-model-marks). The following chart colours adapt the product identities to small marks on light and dark surfaces. Apple Watch uses the dark palette.
 
@@ -69,11 +82,11 @@ Check a small and a large iPhone in light and dark appearance, then check an acc
 
 ## Widgets and Live Activities
 
-The compact usage widget stacks four bands. A plain period title, the token figure, a seven-day stacked chart and a two-column row for requests and cache hit rate. Earlier days render at reduced opacity. A 3 pt dot marks today's bar. Bars align to the current day in the Mac time zone, so after midnight the last bar stays an empty track and every figure for the period shows a dash until the next sync. Missing days and zero-usage days both render as empty tracks. A clock and the reading age appear only when data is stale, and the figure and chart dim at the same time. In accented and vibrant rendering, bars show daily totals in a single tone.
+Lead the small usage widget with the period and token total. Keep the chart readable before adding requests or cache hit rate. Use the Mac calendar and distinguish an unobserved day from a measured zero in accessibility descriptions. A stale reading shows a clock and its age. Use a single tone for bars in accented and vibrant modes.
 
-Medium layouts place the seven-day chart beside the daily figure, or pair account windows with the gauges. The large dashboard uses two separate tap targets for quota and usage. Use the same family order in every stacked bar, with Other last. Use the Mac calendar for daily labels. A missing reading stays a dash.
+Medium layouts put the seven-day chart beside the total or pair quota windows with the gauges. Give quota and usage separate tap targets on the large dashboard. Keep family order stable and put Other last. Show quota and usage freshness independently.
 
-The Dynamic Island keeps family order stable around the camera cutout. The expanded and Lock Screen views use the same three compact instruments. The stop control ends the session. Stale content switches from a daily figure to a clock and timestamp. [ADR 0025](adr/0025-widget-and-live-activity.md) covers the data boundary and refresh policy.
+On the Dynamic Island, show the three families when they fit and the most constrained available quota when space is tight. Without quota readings, link directly to usage. Supply a labelled stop control and clear stale state in expanded and Lock Screen layouts. [ADR 0025](adr/0025-widget-and-live-activity.md) describes refresh and privacy.
 
 ## Dual-layer rings
 

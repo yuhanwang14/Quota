@@ -24,6 +24,40 @@ struct CompanionModelRankingTests {
         )
     }
 
+    @Test("A collapsed subtotal is shown only when every model has a complete count")
+    func incompleteRemainder() {
+        let first = (0..<5).map { row("Top \($0)", 100) }
+        let known = row("Known", 8, 3)
+        let archive = row("Archive", 9, 0)
+        let mixed = CompanionModelRow(
+            displayName: "Mixed", family: .claude, requests: 12, totalTokens: 50,
+            estimatedCostUsd: nil, requestCountIncomplete: true
+        )
+        #expect(CompanionModelRanking(models: first + [known]).completeRemainingRequests == 3)
+        #expect(CompanionModelRanking(models: first + [archive, known]).completeRemainingRequests == nil)
+        #expect(CompanionModelRanking(models: first + [mixed, known]).completeRemainingRequests == nil)
+    }
+
+    @Test("Old payloads preserve observed counts without claiming complete coverage", arguments: [0, 12])
+    func legacyCounts(_ count: Int) throws {
+        func removeFlags<Value: Codable>(_ input: Value) throws -> Value {
+            let data = try JSONEncoder().encode(input)
+            var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            object["requestCountIncomplete"] = nil
+            object["requests"] = count
+            return try JSONDecoder().decode(Value.self, from: JSONSerialization.data(withJSONObject: object))
+        }
+        let source = snapshot([row("Test", 100)])
+        let legacy = try removeFlags(#require(source.usage(for: .today)))
+        #expect(legacy.observedRequests == (count == 0 ? nil : count))
+        #expect(legacy.completeRequests == nil)
+        #expect(try removeFlags(legacy.models[0]).completeRequests == nil)
+        let watch = try removeFlags(WatchSummary(snapshot: source, isExample: false))
+        #expect(watch.completeRequests == nil)
+        let watchModel = try #require(watch.topModels?.first)
+        #expect(try removeFlags(watchModel).completeRequests == nil)
+    }
+
     @Test("Only more than five named models need a disclosure", arguments: [0, 1, 4, 5, 6, 30, 65])
     func split(_ count: Int) {
         let models = (0..<count).map { row("M\($0)", Int64($0)) }

@@ -120,6 +120,23 @@
         }
       }
     },
+    "watch.day.today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今日"
+          }
+        }
+      }
+    },
     "watch.empty.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -251,7 +268,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按模型系列"
+            "value" : "按系列"
           }
         }
       }
@@ -377,19 +394,70 @@
         }
       }
     },
+    "watch.quota.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No quota data"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无额度数据"
+          }
+        }
+      }
+    },
+    "watch.quota.scope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar Accounts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关注账号"
+          }
+        }
+      }
+    },
+    "watch.quota.scope.short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关注账号"
+          }
+        }
+      }
+    },
     "watch.quota.title" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quota"
+            "value" : "Remaining"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "额度"
+            "value" : "剩余额度"
           }
         }
       }
@@ -411,6 +479,23 @@
         }
       }
     },
+    "watch.tokens.dated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tokens · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Token"
+          }
+        }
+      }
+    },
     "watch.tokens.details" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -428,23 +513,6 @@
         }
       }
     },
-    "watch.tokens.last_day" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last Day's Tokens"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次 Token"
-          }
-        }
-      }
-    },
     "watch.tokens.today" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -458,6 +526,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今日 Token"
+          }
+        }
+      }
+    },
+    "watch.usage.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No usage data"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无用量数据"
           }
         }
       }

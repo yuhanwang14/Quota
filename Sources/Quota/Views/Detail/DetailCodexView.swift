@@ -96,36 +96,38 @@ struct DetailCodexView: View {
         let cutoffDate = resolvedCutoff ?? legacy?.cutoffDate
 
         if threadCount != nil || cutoffDate != nil || (rollout == nil && legacy != nil) {
-            HStack(spacing: 12) {
-                DetailStatCard(
-                    title: QuotaL10n.string("detail.codex.card.pre_cutoff_threads", table: "Detail", locale: locale),
-                    value: threadCount.map { MetricFormatters.formatTokensExact(Int64($0)) } ?? "—",
-                    subtitle: (mainCount != nil && subCount != nil)
-                        ? QuotaL10n.format("detail.common.main_sub_counts", table: "Detail", locale: locale, Int64(mainCount!), Int64(subCount!))
-                        : nil,
-                    reduceTransparency: store.reduceTransparency
-                )
-
-                DetailStatCard(
-                    title: QuotaL10n.string("detail.codex.card.straddling_threads", table: "Detail", locale: locale),
-                    value: straddlingCount.map { MetricFormatters.formatTokensExact(Int64($0)) } ?? "—",
-                    reduceTransparency: store.reduceTransparency
-                )
-
-                DetailStatCard(
-                    title: QuotaL10n.string("detail.codex.card.cutoff_date", table: "Detail", locale: locale),
-                    value: cutoffDate.map { DetailFormatting.formatShortFullDate($0, locale: locale) } ?? "—",
-                    reduceTransparency: store.reduceTransparency
-                )
-
-                if rollout == nil, let legacy {
+            AllHistoryActivity {
+                HStack(spacing: 12) {
                     DetailStatCard(
-                        title: QuotaL10n.string("detail.codex.card.cumulative_threads", table: "Detail", locale: locale),
-                        value: MetricFormatters.formatTokens(legacy.cumulativeTokensUsed),
-                        subtitle: AppLocalization.string(policy.missingRolloutSubtitle, locale: locale),
-                        reduceTransparency: store.reduceTransparency,
-                        tooltip: MetricFormatters.formatTokensTooltip(legacy.cumulativeTokensUsed)
+                        title: QuotaL10n.string("detail.codex.card.pre_cutoff_threads", table: "Detail", locale: locale),
+                        value: threadCount.map { MetricFormatters.formatTokensExact(Int64($0)) } ?? "—",
+                        subtitle: (mainCount != nil && subCount != nil)
+                            ? QuotaL10n.format("detail.common.main_sub_counts", table: "Detail", locale: locale, Int64(mainCount!), Int64(subCount!))
+                            : nil,
+                        reduceTransparency: store.reduceTransparency
                     )
+
+                    DetailStatCard(
+                        title: QuotaL10n.string("detail.codex.card.straddling_threads", table: "Detail", locale: locale),
+                        value: straddlingCount.map { MetricFormatters.formatTokensExact(Int64($0)) } ?? "—",
+                        reduceTransparency: store.reduceTransparency
+                    )
+
+                    DetailStatCard(
+                        title: QuotaL10n.string("detail.codex.card.cutoff_date", table: "Detail", locale: locale),
+                        value: cutoffDate.map { DetailFormatting.formatShortFullDate($0, locale: locale) } ?? "—",
+                        reduceTransparency: store.reduceTransparency
+                    )
+
+                    if rollout == nil, let legacy {
+                        DetailStatCard(
+                            title: QuotaL10n.string("detail.codex.card.cumulative_threads", table: "Detail", locale: locale),
+                            value: MetricFormatters.formatTokens(legacy.cumulativeTokensUsed),
+                            subtitle: AppLocalization.string(policy.missingRolloutSubtitle, locale: locale),
+                            reduceTransparency: store.reduceTransparency,
+                            tooltip: MetricFormatters.formatTokensTooltip(legacy.cumulativeTokensUsed)
+                        )
+                    }
                 }
             }
         }

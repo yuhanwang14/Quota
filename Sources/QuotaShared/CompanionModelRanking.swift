@@ -30,6 +30,10 @@ public struct CompanionModelRanking: Sendable {
         remaining.reduce(0) { SaturatingMath.addInt($0, $1.requests) }
     }
 
+    public var completeRemainingRequests: Int? {
+        remaining.allSatisfy { $0.completeRequests != nil } ? remainingRequests : nil
+    }
+
     public var remainingCostUsd: Double? {
         var total: Double?
         for model in remaining {

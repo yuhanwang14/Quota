@@ -8,6 +8,7 @@ enum SnapshotFreshnessMetric {
 }
 
 struct SnapshotScreen<Content: View>: View {
+    @State private var showsGuide = false
     let title: LocalizedStringKey
     let store: CompanionStore
     let freshnessMetric: SnapshotFreshnessMetric
@@ -19,16 +20,13 @@ struct SnapshotScreen<Content: View>: View {
                 if let snapshot = store.snapshot {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         VStack(alignment: .leading, spacing: 16) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                                Spacer(minLength: 6)
-                                FreshnessBanner(
-                                    store: store,
-                                    snapshot: snapshot,
-                                    metric: freshnessMetric,
-                                    now: context.date
-                                )
-                            }
+                            SnapshotHeader(
+                                title: title,
+                                store: store,
+                                snapshot: snapshot,
+                                metric: freshnessMetric,
+                                now: context.date
+                            )
                             .padding(.horizontal, 4)
                             .padding(.top, QuotaStyle.small)
                             content(snapshot, context.date)
@@ -38,8 +36,10 @@ struct SnapshotScreen<Content: View>: View {
                         .padding(.bottom, 24)
                     }
                 } else {
-                    EmptySnapshotView(store: store)
-                        .containerRelativeFrame(.vertical)
+                    ZStack {
+                        Color.clear.containerRelativeFrame(.vertical)
+                        EmptySnapshotView(store: store) { showsGuide = true }
+                    }
                 }
             }
             .refreshable {
@@ -48,6 +48,7 @@ struct SnapshotScreen<Content: View>: View {
             .background {
                 ScreenBackground()
             }
+            .navigationDestination(isPresented: $showsGuide) { ConnectionGuide() }
             .navigationTitle(title)
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -109,88 +110,193 @@ extension CompanionSyncStatus {
     }
 }
 
-struct FreshnessBanner: View {
+private struct SnapshotHeader: View {
+    let title: LocalizedStringKey
     let store: CompanionStore
     let snapshot: CompanionSnapshot
     let metric: SnapshotFreshnessMetric
     let now: Date
     @Environment(\.locale) private var locale
+    @State private var showsTimestamp = false
 
     var body: some View {
-        let message = message
-        HStack(spacing: 8) {
-            if store.isSyncing {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                Image(systemName: message.symbol)
-                    .foregroundStyle(message.isWarning ? Color.orange : Color.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    heading.fixedSize()
+                    Spacer(minLength: 6)
+                    if let date { timestamp(date).fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    heading
+                    if let date { timestamp(date) }
+                }
             }
-            Text(message.text)
-                .foregroundStyle(message.isWarning ? Color.primary : Color.secondary)
+            if store.status.isWarning {
+                Label {
+                    if store.status == .needsAppUpdate {
+                        Text("phone.empty.needs_update.description")
+                    } else {
+                        Text(store.status.title)
+                    }
+                } icon: {
+                    Image(systemName: store.status == .needsAppUpdate ? "arrow.down.app" : "exclamationmark.icloud")
+                        .foregroundStyle(.orange)
+                }
+                .font(.subheadline.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .font(.subheadline.weight(.medium))
-        .multilineTextAlignment(.trailing)
-        .accessibilityElement(children: .combine)
     }
 
-    private var message: (symbol: String, text: String, isWarning: Bool) {
-        let freshness = switch metric {
-        case .quota: snapshot.quotaFreshnessText(now: now, locale: locale)
-        case .usage: snapshot.usageFreshnessText(now: now, locale: locale)
-        }
-        let isStale = switch metric {
-        case .quota: snapshot.isQuotaStale(now: now)
-        case .usage: snapshot.isUsageStale(now: now)
-        }
-        switch store.status {
-        case .needsAppUpdate:
-            return ("arrow.down.app", AppLocalization.string("phone.sync.status.needs_update", bundle: .main, locale: locale), true)
-        case .unreadable, .noAccount, .restricted, .offline, .unavailable:
-            return ("exclamationmark.icloud", "\(AppLocalization.string(store.status.title, locale: locale)) · \(freshness)", true)
-        case .idle, .synced, .nothingSynced:
-            if isStale {
-                return ("exclamationmark.triangle.fill", freshness, true)
+    private var heading: some View {
+        Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+    }
+
+    private var date: Date? {
+        metric == .quota ? snapshot.quotaUpdatedAt : snapshot.usageUpdatedAt
+    }
+
+    private func timestamp(_ date: Date) -> some View {
+        let stale = metric == .quota ? snapshot.isQuotaStale(now: now) : snapshot.isUsageStale(now: now)
+        let freshness = metric == .quota
+            ? snapshot.quotaFreshnessText(now: now, locale: locale)
+            : snapshot.usageFreshnessText(now: now, locale: locale)
+        return Button {
+            showsTimestamp = true
+        } label: {
+            HStack(spacing: 6) {
+                if store.isSyncing {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: stale ? "clock.badge.exclamationmark" : "clock")
+                        .foregroundStyle(stale ? Color.orange : .secondary)
+                }
+                Text(freshness)
+                    .foregroundStyle(stale ? .primary : .secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            return ("clock", freshness, false)
+            .font(.subheadline.weight(.medium).monospacedDigit())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(freshness)
+        .accessibilityValue(Text(date, format: .dateTime.year().month().day().hour().minute().locale(locale)))
+        .popover(isPresented: $showsTimestamp) {
+            VStack(spacing: 6) {
+                Text(date, format: .dateTime.year().month().day().locale(locale))
+                    .foregroundStyle(.secondary)
+                Text(date, format: .dateTime.hour().minute().locale(locale))
+                    .font(QuotaStyle.number(.title2))
+                    .fixedSize()
+            }
+            .padding()
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+struct SyncActions: View {
+    let store: CompanionStore
+    var fullWidth = false
+    let showGuide: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        if store.status == .noAccount {
+            Button(action: showGuide) {
+                if size.isAccessibilitySize {
+                    Text("phone.settings.guide.title")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                } else {
+                    Label("phone.settings.guide.title", systemImage: "macbook.and.iphone")
+                        .frame(maxWidth: fullWidth ? .infinity : nil)
+                }
+            }
+            .buttonStyle(.glassProminent)
+            retry("phone.sync.action.after_sign_in")
+                .buttonStyle(.borderless)
+        } else if store.status == .needsAppUpdate {
+            retry("phone.sync.action.check_again")
+                .buttonStyle(.borderless)
+        } else {
+            retry("phone.sync.action.sync_now")
+                .buttonStyle(.glassProminent)
+        }
+    }
+
+    private func retry(_ title: LocalizedStringKey) -> some View {
+        Button {
+            Task { await store.refresh() }
+        } label: {
+            HStack {
+                if store.isSyncing {
+                    ProgressView().controlSize(.small)
+                } else if !size.isAccessibilitySize {
+                    Image(systemName: "arrow.clockwise")
+                }
+                Text(title)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: store.status == .noAccount || store.status == .needsAppUpdate ? 44 : 32)
+            .contentShape(Rectangle())
+        }
+        .disabled(store.isSyncing)
     }
 }
 
 struct EmptySnapshotView: View {
     let store: CompanionStore
+    let showGuide: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         if store.status == .idle {
             ProgressView("phone.sync.status.syncing")
+        } else if size.isAccessibilitySize {
+            VStack(spacing: 16) {
+                Text(content.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                if let description = content.description {
+                    Text(description).font(.subheadline).foregroundStyle(.secondary)
+                }
+                SyncActions(store: store, fullWidth: true, showGuide: showGuide)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.center)
+            .padding(20)
         } else {
             let content = content
             ContentUnavailableView {
                 Label(content.title, systemImage: content.symbol)
             } description: {
-                Text(content.description)
-            } actions: {
-                Button("phone.sync.action.sync_now", systemImage: "arrow.clockwise") {
-                    Task { await store.refresh() }
+                if let description = content.description {
+                    Text(description)
                 }
-                .buttonStyle(.glassProminent)
-                .disabled(store.isSyncing)
+            } actions: {
+                VStack(spacing: 12) {
+                    SyncActions(store: store, showGuide: showGuide)
+                }
+                .controlSize(.large)
+                .multilineTextAlignment(.center)
             }
         }
     }
 
-    private var content: (title: LocalizedStringKey, symbol: String, description: LocalizedStringKey) {
+    private var content: (title: LocalizedStringKey, symbol: String, description: LocalizedStringKey?) {
         switch store.status {
         case .needsAppUpdate:
             ("phone.sync.status.needs_update", "arrow.down.app", "phone.empty.needs_update.description")
         case .unreadable:
-            ("phone.sync.status.unreadable", "exclamationmark.icloud", "phone.empty.pull_to_retry")
+            ("phone.sync.status.unreadable", "exclamationmark.icloud", nil)
         case .noAccount:
             ("phone.sync.status.no_account", "icloud.slash", "phone.empty.no_account.description")
         case .restricted:
             ("phone.sync.status.restricted", "icloud.slash", "phone.empty.restricted.description")
         case .offline, .unavailable:
-            ("phone.empty.offline.title", "exclamationmark.icloud", "phone.empty.pull_to_retry")
+            ("phone.empty.offline.title", "exclamationmark.icloud", nil)
         case .idle, .synced, .nothingSynced:
             ("phone.empty.nothing_synced.title", "macbook.and.iphone", "phone.empty.nothing_synced.description")
         }

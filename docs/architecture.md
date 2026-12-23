@@ -1,12 +1,13 @@
 # Architecture
 
-Quota is a Swift Package with no third-party dependencies. The UI uses SwiftUI on top of AppKit menu bar items, panels and windows. The deployment target is macOS 26.0. `QuotaShared` also builds for iOS 26.0 so the iPhone companion can use it.
+Quota is a Swift Package with no third-party dependencies. The UI uses SwiftUI on top of AppKit menu bar items, panels and windows. The deployment target is macOS 26.0. The iPhone and Apple Watch companions use the same shared targets on iOS 26.0 and watchOS 26.0.
 
 ## Modules
 
 | Target | Responsibility |
 | --- | --- |
-| `QuotaShared` | The iPhone companion contract. `CompanionSnapshot` and its parts, `CompanionSnapshotCodec` (JSON with LZFSE, size cap and text validation), `CompanionCloudSchema` (container, zone, record type, keys and bundle ids), demo data, `MetricFormatters` and `SaturatingMath`. It uses only Foundation and builds for macOS and iOS |
+| `QuotaShared` | The companion contract, snapshots and codec, CloudKit schema constants, demo data, formatters and shared usage calculations including `FamilyUsageDistribution` |
+| `QuotaDesign` | Shared SwiftUI views and localised resources for Mac, iPhone and Watch. Depends on `QuotaShared` |
 | `QuotaCore` | Data collection, normalisation, cost calculation, merged reports, caching, refresh scheduling and the companion projection and sync policy. It depends on `QuotaShared` and re-exports it, does not depend on the UI, and holds the app's unit-tested logic |
 | `Quota` | App entry point, menu bar item, panel, detail window, settings and the iPhone sync adapter. It only reads the state that `QuotaCore` provides |
 | `QuotaCoreTests` | Unit tests for `QuotaCore`, using synthetic fixtures |
@@ -71,7 +72,7 @@ flowchart LR
 
 `SplashUsage` removes the exact loopback proxy copy and feeds native counts to the shared report. Model rows carry their provider through family classification. The iPhone and Apple Watch receive the same ranked usage with no separate local state. See [ADR 0030](adr/0030-unified-splash-usage.md).
 
-`CompanionModelFamily` defines chart order, the three quota instruments and the additional provider sections. The Mac assigns usage by model ID. Separate provider keys group quota accounts. `FamilyUsage` totals the full model ranking before companion limits apply. The shared asset catalog supplies offline marks and appearance-aware chart colours. See [ADR 0031](adr/0031-model-family-usage.md).
+`CompanionModelFamily` defines chart order, the three quota instruments and the additional provider sections. The Mac assigns usage by model ID. Separate provider keys group quota accounts. `FamilyUsage` totals the full model ranking before companion limits apply. The Mac caches these totals alongside the report. `FamilyUsageDistribution` supplies the order, shares and arc boundaries for `QuotaDesign` on each device. The shared asset catalog supplies offline marks and appearance-aware chart colours. See [ADR 0031](adr/0031-model-family-usage.md) and [ADR 0038](adr/0038-family-usage-views.md).
 
 ## Report cache and concurrency
 
@@ -89,7 +90,7 @@ The overview, the five source pages and the usage tab of the panel all get their
 
 - `StatusBarController` draws the status bar item. A left click opens the panel. The right-click menu has Refresh Now, Deep Probe Upstream, Open Details and Quit Quota.
 - The panel is a borderless `NSPanel`. Its content sits in an `NSGlassEffectView` clipped to rounded corners. The panel height follows the content up to 640pt, and longer content scrolls inside the panel.
-- The detail window uses `NavigationSplitView`. The sidebar holds Overview, the five data sources, Source Diagnostics and Settings. The overview and the source pages share `UsageReportTemplateView`, and source-specific content is injected below the template.
+- The detail window uses `NavigationSplitView`. The sidebar holds Overview, available data sources, Source Diagnostics and Settings. Opening a panel report transfers its range and family and clears the old source filter. [ADR 0039](adr/0039-request-completeness.md) describes how reports distinguish known request counts. The overview and the source pages share `UsageReportTemplateView`, and source-specific content is injected below the template.
 - Launch at login uses `SMAppService.mainApp`.
 - In-app updates run through `AppUpdateController`, `UpdateNetworkClient` and `UpdateInstaller`. Checks run 60 seconds after launch and every 6 hours when `automaticallyChecksForUpdates` is on, respecting a 30-minute floor. Eligible signed releases download and verify in the background and install through `CommandRunner` (`hdiutil attach` and `detach`), `SecStaticCodeCheckValidity` and `FileManager.replaceItemAt` once the panel and detail window are closed. See [ADR 0020](adr/0020-in-app-updates.md).
 
@@ -102,7 +103,7 @@ The overview, the five source pages and the usage tab of the panel all get their
 - Nothing is built until a broadcast reports `hasProbedSourceAvailability`, which the coordinator sets after its first source availability probe. The cached snapshot at launch does not have it.
 - When the policy's next build date arrives, a utility-priority task runs `CompanionSnapshotProjector` and `CompanionPayload`. The policy then decides to publish or to skip an unchanged payload, and `CompanionCloudSync` (an actor) saves the record with `savePolicy .allKeys`, creating the `QuotaCompanion` zone when needed.
 - A 5-minute loop calls `RefreshCoordinator.onUsageRangeSelected` for today, 7 days, 30 days and all time while the iCloud account is available. It pauses during system sleep and Low Power Mode.
-- `CKAccountChanged` restarts the session. The settings section `Sync to iPhone` shows the status and offers `Delete iCloud Data`.
+- `CKAccountChanged` restarts the session. The settings section `Sync to iPhone` shows the status and offers `Delete This Mac’s iCloud Snapshot…`. Confirmation disables automatic sync before the delete request.
 
 ## Debugging
 

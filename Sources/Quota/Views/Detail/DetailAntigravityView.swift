@@ -74,22 +74,30 @@ struct DetailAntigravityView: View {
             }
         } belowTemplate: { _ in
             if metaState.value != nil || tokenState.value != nil {
-                summaryCardsRow(meta: metaState.value, tokens: tokenState.value)
-            }
-            if let meta = metaState.value {
-                workspaceTableCard(meta: meta)
-            } else if policy.showsWorkspaceLoadingCard {
-                DetailCard(reduceTransparency: store.reduceTransparency) {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("detail.antigravity.workspaces.loading", tableName: "Detail", bundle: .module)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                AllHistoryActivity {
+                    summaryCardsRow(meta: metaState.value, tokens: tokenState.value)
+                    if let meta = metaState.value {
+                        workspaceTableCard(meta: meta)
+                    } else if policy.showsWorkspaceLoadingCard {
+                        workspaceProgress
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+            } else if policy.showsWorkspaceLoadingCard {
+                workspaceProgress
             }
+        }
+    }
+
+    private var workspaceProgress: some View {
+        DetailCard(reduceTransparency: store.reduceTransparency) {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("detail.antigravity.workspaces.loading", tableName: "Detail", bundle: .module)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

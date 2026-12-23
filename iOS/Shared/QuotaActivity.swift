@@ -15,6 +15,8 @@ struct QuotaActivity: ActivityAttributes, Sendable {
         let gemini: Double?
         let tokens: Int64?
         let requests: Int?
+        let requestCountIncomplete: Bool?
+        var completeRequests: Int? { requestCountIncomplete == false ? requests : nil }
         let claudeFiveHour: Double?
         let claudeWeekly: Double?
         let gptFiveHour: Double?
@@ -42,7 +44,8 @@ struct QuotaActivity: ActivityAttributes, Sendable {
             geminiWeekly = geminiDual?.weekly
             let today = snapshot.currentDay(at: now)
             tokens = today?.totalTokens
-            requests = today?.requests
+            requests = today?.completeRequests
+            requestCountIncomplete = today?.requestCountIncomplete
         }
 
         func remaining(_ family: CompanionModelFamily) -> Double? {
@@ -72,12 +75,9 @@ struct QuotaActivity: ActivityAttributes, Sendable {
     }
 
     static func content(_ snapshot: CompanionSnapshot, at now: Date = Date()) -> ActivityContent<ContentState> {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: snapshot.timeZoneIdentifier) ?? .gmt
-        let nextDay = calendar.dateInterval(of: .day, for: now)?.end
-        let oldest = [snapshot.generatedAt, snapshot.quotaUpdatedAt, snapshot.usageUpdatedAt].compactMap { $0 }.min() ?? now
-        let stale = oldest.addingTimeInterval(CompanionSnapshot.staleAge)
-        return ActivityContent(state: ContentState(snapshot, at: now), staleDate: min(stale, nextDay ?? stale))
+        let state = ContentState(snapshot, at: now)
+        let stale = (state.updatedAt ?? state.generatedAt).addingTimeInterval(CompanionSnapshot.staleAge)
+        return ActivityContent(state: state, staleDate: min(stale, snapshot.glanceDayEnd))
     }
 }
 

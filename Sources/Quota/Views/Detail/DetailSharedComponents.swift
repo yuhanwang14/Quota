@@ -3,6 +3,20 @@ import QuotaCore
 import QuotaDesign
 import SwiftUI
 
+struct AllHistoryActivity<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 12, content: content)
+                .padding(.top, 8)
+        } label: {
+            Text("detail.source.all_history_activity", tableName: "Detail", bundle: .module)
+                .font(.headline)
+        }
+    }
+}
+
 struct DetailPageScaffold<HeaderAccessory: View, Content: View>: View {
     let title: LocalizedStringResource
     let subtitle: String?
@@ -21,23 +35,28 @@ struct DetailPageScaffold<HeaderAccessory: View, Content: View>: View {
         self.content = content()
     }
 
+    private var pageTitle: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 22, weight: .bold))
+            if let subtitle, !subtitle.isEmpty {
+                Text(verbatim: subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: QuotaStyle.inset) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                            .font(.system(size: 22, weight: .bold))
-                        if let subtitle, !subtitle.isEmpty {
-                            Text(verbatim: subtitle)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        pageTitle.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
+                        headerAccessory.fixedSize(horizontal: true, vertical: false)
                     }
-
-                    Spacer(minLength: 8)
-
-                    headerAccessory
+                    VStack(alignment: .leading, spacing: 10) {
+                        pageTitle
+                        headerAccessory
+                    }
                 }
 
                 content

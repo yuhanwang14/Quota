@@ -497,11 +497,13 @@ public struct CompanionModelRow: Codable, Sendable, Equatable {
     private let usageBrand: CompanionModelFamily?
     public var family: CompanionModelFamily { usageBrand ?? usageFamily ?? legacyFamily }
     public let requests: Int
+    public let requestCountIncomplete: Bool?
+    public var completeRequests: Int? { requestCountIncomplete == false ? requests : nil }
     public let totalTokens: Int64
     public let estimatedCostUsd: Double?
 
     private enum CodingKeys: String, CodingKey {
-        case displayName, isUnclassified, usageFamily, usageBrand, requests, totalTokens, estimatedCostUsd
+        case displayName, isUnclassified, usageFamily, usageBrand, requests, requestCountIncomplete, totalTokens, estimatedCostUsd
         case legacyFamily = "family"
     }
 
@@ -511,7 +513,8 @@ public struct CompanionModelRow: Codable, Sendable, Equatable {
         family: CompanionModelFamily,
         requests: Int,
         totalTokens: Int64,
-        estimatedCostUsd: Double?
+        estimatedCostUsd: Double?,
+        requestCountIncomplete: Bool? = nil
     ) {
         self.displayName = displayName
         self.isUnclassified = isUnclassified
@@ -519,6 +522,7 @@ public struct CompanionModelRow: Codable, Sendable, Equatable {
         self.usageBrand = family.usageBrand
         self.usageFamily = family == .qwen ? family : nil
         self.requests = requests
+        self.requestCountIncomplete = requestCountIncomplete ?? (requests == 0 && totalTokens > 0)
         self.totalTokens = totalTokens
         self.estimatedCostUsd = estimatedCostUsd
     }
@@ -540,6 +544,7 @@ public struct CompanionModelRow: Codable, Sendable, Equatable {
 public struct CompanionUsageSummary: Codable, Sendable, Equatable {
     public let range: CompanionUsageRange
     public let requests: Int
+    public let requestCountIncomplete: Bool?
     public let totalTokens: Int64
     public let inputTokens: Int64
     public let outputTokens: Int64
@@ -552,6 +557,14 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
     let additionalModels: [CompanionModelRow]?
     let fullFamilyUsage: [FamilyUsage]?
     let extraFamilyTokens: AdditionalFamilyTokens?
+
+    public var observedRequests: Int? {
+        requests > 0 || requestCountIncomplete == false ? requests : nil
+    }
+
+    public var completeRequests: Int? {
+        requestCountIncomplete == false ? requests : nil
+    }
 
     public var allModels: [CompanionModelRow] {
         guard let additionalModels else { return models }
@@ -570,9 +583,11 @@ public struct CompanionUsageSummary: Codable, Sendable, Equatable {
         unpricedTokens: Int64,
         daily: [CompanionDailyPoint],
         models: [CompanionModelRow],
-        fullFamilyUsage: [FamilyUsage]? = nil
+        fullFamilyUsage: [FamilyUsage]? = nil,
+        requestCountIncomplete: Bool? = nil
     ) {
         self.range = range
+        self.requestCountIncomplete = requestCountIncomplete ?? (requests == 0 && totalTokens > 0)
         self.requests = requests
         self.totalTokens = totalTokens
         self.inputTokens = inputTokens

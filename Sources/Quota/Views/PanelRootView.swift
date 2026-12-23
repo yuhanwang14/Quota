@@ -20,16 +20,18 @@ struct PanelRootView: View {
                     headerHeight = newValue
                 }
 
-            ScrollView(.vertical, showsIndicators: true) {
-                activeTabBody
-                    .id(store.selectedTab)
-                    .padding(.horizontal, PanelMetrics.outerPadding)
-                    .padding(.top, 4)
-                    .padding(.bottom, PanelMetrics.outerPadding)
-                    .frame(width: PanelMetrics.panelWidth, alignment: .topLeading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newValue in
-                        bodyHeight = newValue
-                    }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: true) {
+                    activeTabBody(proxy)
+                        .id(store.selectedTab)
+                        .padding(.horizontal, PanelMetrics.outerPadding)
+                        .padding(.top, 4)
+                        .padding(.bottom, PanelMetrics.outerPadding)
+                        .frame(width: PanelMetrics.panelWidth, alignment: .topLeading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newValue in
+                            bodyHeight = newValue
+                        }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -104,12 +106,16 @@ struct PanelRootView: View {
     }
 
     @ViewBuilder
-    private var activeTabBody: some View {
+    private func activeTabBody(_ proxy: ScrollViewProxy) -> some View {
         switch store.selectedTab {
         case .quota:
             QuotaTabView(store: store)
         case .usage:
-            UsageTabView(store: store)
+            if store.snapshot.usageSourceAccess == .ready {
+                UsageTabView(store: store, scroll: proxy)
+            } else {
+                SourceAccessCard(store: store)
+            }
         }
     }
 
@@ -134,21 +140,23 @@ struct PanelRootView: View {
     @Environment(\.locale) private var locale
 
     private var detailButton: some View {
-        Button {
-            store.openDetailWindow()
+        let isUsage = store.selectedTab == .usage
+        let title = isUsage ? "panel.footer.usage_details" : "panel.footer.details"
+        return Button {
+            store.openPanelDetails()
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "sidebar.left")
                     .font(.system(size: 11, weight: .medium))
-                Text("panel.footer.details", bundle: .module)
+                Text(verbatim: QuotaL10n.string(title, locale: locale))
                     .font(.system(size: 11, weight: .medium))
                     .fixedSize()
             }
         }
         .buttonStyle(.glass)
         .controlSize(.small)
-        .hoverCard(QuotaL10n.string("panel.footer.details.tooltip", locale: locale))
-        .accessibilityLabel(Text("panel.footer.details", bundle: .module))
+        .hoverCard(QuotaL10n.string(isUsage ? title : "panel.footer.details.tooltip", locale: locale))
+        .accessibilityLabel(Text(verbatim: QuotaL10n.string(title, locale: locale)))
     }
 
     @ViewBuilder

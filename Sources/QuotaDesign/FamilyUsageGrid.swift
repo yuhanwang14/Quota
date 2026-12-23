@@ -4,7 +4,7 @@ import SwiftUI
 public struct FamilyUsageGrid: View {
     let totals: [FamilyUsage]
     let selection: CompanionModelFamily?
-    let open: (FamilyUsage) -> Void
+    let open: ((FamilyUsage) -> Void)?
 
     @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 93
@@ -12,7 +12,7 @@ public struct FamilyUsageGrid: View {
     public init(
         totals: [FamilyUsage],
         selection: CompanionModelFamily? = nil,
-        open: @escaping (FamilyUsage) -> Void
+        open: ((FamilyUsage) -> Void)? = nil
     ) {
         self.totals = totals
         self.selection = selection
@@ -37,9 +37,7 @@ public struct FamilyUsageGrid: View {
             ForEach(totals) { total in
                 let family = total.family
                 let selected = selection == family
-                Button {
-                    open(total)
-                } label: {
+                FamilyUsageAction(item: total, selected: selected, open: open) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             ModelBrandMark(family, size: min(23, width * 0.16))
@@ -68,8 +66,6 @@ public struct FamilyUsageGrid: View {
                     .contentShape(Rectangle())
                     .accessibilityElement(children: .combine)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }

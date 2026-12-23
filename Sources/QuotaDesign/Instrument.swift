@@ -149,8 +149,32 @@ public struct QuotaInstrument: View {
         self.direction = direction
     }
 
+    public static func windowLabel(
+        fraction: Double?,
+        fiveHourFraction: Double?,
+        weeklyFraction: Double?,
+        locale: Locale
+    ) -> String? {
+        guard let fraction, let fiveHourFraction, let weeklyFraction else { return nil }
+        let matchesFiveHours = abs(fraction - fiveHourFraction) <= 1e-9
+        let matchesWeek = abs(fraction - weeklyFraction) <= 1e-9
+        switch (matchesFiveHours, matchesWeek) {
+        case (true, true):
+            return AppLocalization.string("design.instrument.both_windows", bundle: .module, locale: locale)
+        case (true, false):
+            return CompanionWindowKind.fiveHour.localizedLabel(fallback: "", locale: locale)
+        case (false, true):
+            return CompanionWindowKind.weekly.localizedLabel(fallback: "", locale: locale)
+        case (false, false):
+            return nil
+        }
+    }
+
     public var body: some View {
         let text = MetricFormatters.formatPercent(fraction)
+        let window = Self.windowLabel(
+            fraction: fraction, fiveHourFraction: fiveHourFraction, weeklyFraction: weeklyFraction, locale: locale
+        )
         let hasDual = fiveHourFraction != nil && weeklyFraction != nil
         let outerFraction = hasDual ? fiveHourFraction : fraction
         let innerFraction = hasDual ? weeklyFraction : nil
@@ -189,7 +213,17 @@ public struct QuotaInstrument: View {
                             .minimumScaleFactor(0.5)
                             .frame(width: max(0, clearDiameter - 6))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .offset(y: window == nil ? 0 : -dialDiameter * 0.04)
                             .contentTransition(.numericText())
+                        if let window {
+                            Text(verbatim: window)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(width: clearDiameter * 0.63)
+                                .position(x: proxy.size.width / 2, y: proxy.size.height / 2 + dialDiameter * 0.20)
+                        }
                     }
                 } else {
                     Text(text)

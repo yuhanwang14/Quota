@@ -13,7 +13,7 @@ struct WatchSummaryTests {
         let fields = try #require(JSONSerialization.jsonObject(with: payload) as? [String: Any])
         #expect(Set(fields.keys) == [
             "generatedAt", "quotaUpdatedAt", "usageUpdatedAt", "timeZoneIdentifier",
-            "rings", "todayTokens", "requests", "cacheHitRate", "isExample",
+            "rings", "todayTokens", "requests", "requestCountIncomplete", "cacheHitRate", "isExample",
             "inputTokens", "outputTokens", "estimatedCostUsd", "topModels",
             "remainingModelCount", "remainingModelTokens", "families"
         ])
@@ -31,7 +31,7 @@ struct WatchSummaryTests {
         let models = try #require(fields["topModels"] as? [[String: Any]])
         #expect(models.count == 5)
         for row in models {
-            #expect(Set(row.keys) == ["displayName", "family", "totalTokens", "requests"])
+            #expect(Set(row.keys) == ["displayName", "family", "totalTokens", "requests", "requestCountIncomplete"])
         }
         #expect(value.remainingModelCount == today.allModels.count - 5)
         #expect(value.inputTokens == today.inputTokens)
