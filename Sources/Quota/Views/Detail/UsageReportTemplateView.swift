@@ -466,12 +466,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
     }
 
     private static func dailyAverageCostSubtitle(summary: OverviewSummary, locale: Locale) -> String {
-        guard let cost = summary.estimatedCostUsd, cost.isFinite, summary.activeDays > 0 else {
-            return QuotaL10n.format("usage.summary.daily_avg", locale: locale, "—")
-        }
-        let avg = cost / Double(summary.activeDays)
-        let formatted = avg == 0 ? "$0" : MetricFormatters.formatCostUsd(avg)
-        let avgDisplay = avg == 0 || CostDisplayHelper.isPureActualOverviewSpend(summary) ? formatted : "~\(formatted)"
+        let avgDisplay = CostDisplayHelper.dailyAverageCostText(summary) ?? "—"
         return QuotaL10n.format("usage.summary.daily_avg", locale: locale, avgDisplay)
     }
 
@@ -635,9 +630,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                 : "usage.cost_tooltip.excluded_requests.other"
             lines.append(QuotaL10n.format(key, locale: locale, excludedCount))
         }
-        if let cost = summary.estimatedCostUsd, cost.isFinite, summary.activeDays > 0 {
-            let avg = cost / Double(summary.activeDays)
-            let avgDisplay = CostDisplayHelper.isPureActualOverviewSpend(summary) ? MetricFormatters.formatCostUsd(avg) : "~\(MetricFormatters.formatCostUsd(avg))"
+        if let avgDisplay = CostDisplayHelper.dailyAverageCostText(summary) {
             let daysKey = summary.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
             let daysLabel = QuotaL10n.format(daysKey, locale: locale, Int64(summary.activeDays))
             lines.append(QuotaL10n.format("usage.tooltip.active_daily_avg", locale: locale, daysLabel, avgDisplay))
@@ -814,7 +807,7 @@ private struct OverviewDailyActivityCard: View {
             if let week = hoveredActivityWeek, activityMode == .bar, range == .all {
                 let startYMD = TimestampNormalizer.dayString(from: week.weekStart, timeZone: timeZone)
                 let endYMD = TimestampNormalizer.dayString(from: week.weekEnd, timeZone: timeZone)
-                let costStr = week.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
+                let costStr = MetricFormatters.formatEstimatedCostUsd(week.estimatedCostUsd)
                 if hideRequests {
                     return QuotaL10n.format("detail.report.activity.week_summary_no_req", table: "Detail", locale: locale, startYMD, endYMD, MetricFormatters.formatTokens(week.totalTokens), costStr)
                 }
@@ -822,7 +815,7 @@ private struct OverviewDailyActivityCard: View {
                 return QuotaL10n.format(reqKey, table: "Detail", locale: locale, startYMD, endYMD, MetricFormatters.formatTokens(week.totalTokens), MetricFormatters.formatTokensExact(Int64(week.requests)), costStr)
             }
             if let day = hoveredActivityDay {
-                let costStr = day.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
+                let costStr = MetricFormatters.formatEstimatedCostUsd(day.estimatedCostUsd)
                 if hideRequests {
                     return QuotaL10n.format("detail.report.activity.day_summary_no_req", table: "Detail", locale: locale, day.date, MetricFormatters.formatTokens(day.totalTokens), costStr)
                 }
@@ -1314,7 +1307,7 @@ private struct OverviewDailyActivityCard: View {
     private func barHoveredTooltip(hideRequests: Bool) -> String {
         guard let day = hoveredActivityDay else { return "" }
         let tokText = MetricFormatters.formatTokensTooltip(day.totalTokens)
-        let costText = day.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
+        let costText = MetricFormatters.formatEstimatedCostUsd(day.estimatedCostUsd)
         if hideRequests {
             return QuotaL10n.format("detail.report.heatmap.tooltip_no_requests", table: "Detail", locale: locale, day.date, tokText, costText)
         }
@@ -1328,7 +1321,7 @@ private struct OverviewDailyActivityCard: View {
         let endYMD = TimestampNormalizer.dayString(from: week.weekEnd, timeZone: timeZone)
         let spanTitle = "\(startYMD) – \(endYMD)"
         let tokText = MetricFormatters.formatTokensTooltip(week.totalTokens)
-        let costText = week.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
+        let costText = MetricFormatters.formatEstimatedCostUsd(week.estimatedCostUsd)
         if hideRequests {
             return QuotaL10n.format("detail.report.heatmap.tooltip_no_requests", table: "Detail", locale: locale, spanTitle, tokText, costText)
         }

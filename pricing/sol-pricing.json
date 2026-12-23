@@ -632,6 +632,32 @@
   },
   {
     "provider": "Anthropic",
+    "model": "claude-opus-5-6",
+    "displayName": "Claude Opus 5.6",
+    "currency": "USD",
+    "inputPerMTok": 4,
+    "cachedInputPerMTok": 0.2,
+    "cacheWrite5mPerMTok": 5,
+    "cacheWrite1hPerMTok": 8,
+    "outputPerMTok": 20,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-12-21",
+    "sourceURL": "https://platform.claude.com/docs/en/models/opus-5-6/overview",
+    "confidence": "official",
+    "notes": "Standard Claude API rates for the full 1M context window.",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-opus-5-6",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6"
+    }
+  },
+  {
+    "provider": "Anthropic",
     "model": "claude-opus-5-5",
     "displayName": "Claude Opus 5.5",
     "currency": "USD",
@@ -696,6 +722,32 @@
         "outputPerMTok": 12.5
       },
       "fastRateMultiplier": 2
+    }
+  },
+  {
+    "provider": "Anthropic",
+    "model": "claude-sonnet-5-6",
+    "displayName": "Claude Sonnet 5.6",
+    "currency": "USD",
+    "inputPerMTok": 2,
+    "cachedInputPerMTok": 0.1,
+    "cacheWrite5mPerMTok": 2.5,
+    "cacheWrite1hPerMTok": 4,
+    "outputPerMTok": 10,
+    "longContextThresholdTokens": null,
+    "longContextInputPerMTok": null,
+    "longContextOutputPerMTok": null,
+    "longContextCachedInputPerMTok": null,
+    "reasoningBilledAsOutput": true,
+    "effectiveDate": "2026-12-21",
+    "sourceURL": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview",
+    "confidence": "official",
+    "notes": "Standard Claude API rates for the full 1M context window.",
+    "rateDetails": {
+      "market": "Claude API Global",
+      "apiModelID": "claude-sonnet-5-6",
+      "contextWindowTokens": 1000000,
+      "dateSourceURL": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6"
     }
   },
   {

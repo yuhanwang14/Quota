@@ -122,8 +122,7 @@ struct PanelModelCardView: View {
         if model.isFree && model.estimatedCostUsd == nil {
             return QuotaL10n.string("usage.cost.free", locale: locale)
         }
-        guard model.estimatedCostUsd != nil else { return "—" }
-        return "~\(MetricFormatters.formatCostUsd(model.estimatedCostUsd))"
+        return MetricFormatters.formatEstimatedCostUsd(model.estimatedCostUsd, unpricedTokens: model.unpricedTokens)
     }
 
     private var costLabel: String {
@@ -174,10 +173,9 @@ struct PanelModelCardView: View {
         }
         let isPureSupplemented = source.supplementedCostUsd > 0
             && abs((source.estimatedCostUsd ?? 0) - source.supplementedCostUsd) < 1e-9
-        let formatted = MetricFormatters.formatCostUsd(source.estimatedCostUsd)
         if isPureSupplemented {
-            return QuotaL10n.format("usage.model_card.source.price_list_suffix", locale: locale, formatted)
+            return QuotaL10n.format("usage.model_card.source.price_list_suffix", locale: locale, MetricFormatters.formatCostUsd(source.estimatedCostUsd))
         }
-        return "~\(formatted)"
+        return MetricFormatters.formatEstimatedCostUsd(source.estimatedCostUsd, unpricedTokens: source.unpricedTokens)
     }
 }

@@ -44,6 +44,17 @@ struct MetricFormattersTests {
         #expect(MetricFormatters.formatCostUsd(42_272.42) == "$42,272")
     }
 
+    @Test("Only a complete zero loses the estimate prefix")
+    func estimatedCostFormatting() {
+        #expect(MetricFormatters.formatEstimatedCostUsd(0) == "$0.00")
+        #expect(MetricFormatters.formatEstimatedCostUsd(0, unpricedTokens: 1) == "~$0.00")
+        #expect(MetricFormatters.formatEstimatedCostUsd(0.001) == "~<$0.01")
+        #expect(MetricFormatters.formatEstimatedCostUsd(1.5) == "~$1.50")
+        for invalid: Double? in [nil, -1, .nan, .infinity] {
+            #expect(MetricFormatters.formatEstimatedCostUsd(invalid) == "—")
+        }
+    }
+
     @Test("Percentage formatting obeys <1% and 99% non-saturation rules")
     func percentFormatting() {
         #expect(MetricFormatters.formatPercent(nil) == "—")

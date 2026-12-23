@@ -278,9 +278,8 @@ struct UsageTabView: View {
             includesAgy: hasAgy,
             locale: locale
         )
-        if let cost = s.estimatedCostUsd, cost.isFinite, s.activeDays > 0 {
-            let avg = cost / Double(s.activeDays)
-            let avgCost = isPureActual ? MetricFormatters.formatCostUsd(avg) : "~\(MetricFormatters.formatCostUsd(avg))"
+        let dailyAverage = CostDisplayHelper.dailyAverageCostText(s)
+        if let avgCost = dailyAverage {
             let activeDaysKey = s.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
             let daysLabel = QuotaL10n.format(activeDaysKey, locale: locale, Int64(s.activeDays))
             costTooltip += "\n" + QuotaL10n.format("usage.tooltip.active_daily_avg", locale: locale, daysLabel, avgCost)
@@ -305,9 +304,7 @@ struct UsageTabView: View {
                                 ? "usage.summary.active_days_count.one"
                                 : "usage.summary.active_days_count.other"
                             Text(QuotaL10n.resource(activeKey, defaultValue: "\(Int64(s.activeDays)) active days"))
-                            if s.activeDays > 0, let cost = s.estimatedCostUsd, cost.isFinite {
-                                let value = MetricFormatters.formatCostUsd(cost / Double(s.activeDays))
-                                let avgDisplay = isPureActual ? value : "~\(value)"
+                            if let avgDisplay = dailyAverage {
                                 Text(QuotaL10n.resource("usage.summary.daily_avg", defaultValue: "Daily avg \(avgDisplay)"))
                             }
                         }
@@ -1179,7 +1176,7 @@ private struct PanelUsageHeatmapView: View {
             HStack {
                 if let hoveredDay {
                     let tokText = MetricFormatters.formatTokens(hoveredDay.totalTokens)
-                    let costText = hoveredDay.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
+                    let costText = MetricFormatters.formatEstimatedCostUsd(hoveredDay.estimatedCostUsd)
                     Text("\(hoveredDay.date) · \(tokText) · \(costText)")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
@@ -1285,7 +1282,7 @@ private struct PanelUsageHeatmapView: View {
     private var hoveredTooltipText: String {
         guard let day = hoveredDay else { return "" }
         let tokText = MetricFormatters.formatTokensTooltip(day.totalTokens)
-        let costText = day.estimatedCostUsd.map { "~\(MetricFormatters.formatCostUsd($0))" } ?? "—"
+        let costText = MetricFormatters.formatEstimatedCostUsd(day.estimatedCostUsd)
         return QuotaL10n.format("usage.heatmap.tooltip", locale: locale, day.date, tokText, costText)
     }
 

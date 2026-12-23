@@ -110,7 +110,7 @@ Missing sources stay hidden. The five coding tools have individual switches in S
 
 ## Cost estimates
 
-Amounts are API-equivalent costs that show the scale of usage. Subscriptions are billed separately. Prices come from each provider's official pricing pages and apply the price in force on the day of use, cache reads and writes, and long-context tiers. DeepSeek shows the actual spend reported by ocx. Models without a public price count as unpriced tokens. See [docs/cost-estimates.md](docs/cost-estimates.md).
+Amounts are API-equivalent costs that show the scale of usage. Subscriptions are billed separately. Prices come from each provider's official pricing pages and apply the price in force on the day of use, cache reads and writes, and long-context tiers. The price table includes Claude Opus 5.6 and Sonnet 5.6. Local Qwen requests through Splash cost $0 in API fees. DeepSeek shows the actual spend reported by ocx. Models without a public price count as unpriced tokens. See [docs/cost-estimates.md](docs/cost-estimates.md).
 
 ## Boundaries
 

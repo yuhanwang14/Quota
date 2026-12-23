@@ -1,5 +1,5 @@
 extension ModelPriceCatalog {
-    public static let version = "2026-12-12.1"
+    public static let version = "2026-12-24.1"
 
     public static let entries: [ModelPrice] = [
         ModelPrice(
@@ -174,6 +174,25 @@ extension ModelPriceCatalog {
             confidence: "official"
         ),
         ModelPrice(
+            modelID: "claude-opus-5-6",
+            providerScope: nil,
+            displayName: "Claude Opus 5.6",
+            inputPerMTok: 4.0,
+            cachedInputPerMTok: 0.2,
+            cacheWritePerMTok: 5.0,
+            outputPerMTok: 20.0,
+            longContextThresholdTokens: nil,
+            longContextInclusive: false,
+            longContextInputPerMTok: nil,
+            longContextCachedInputPerMTok: nil,
+            longContextCacheWritePerMTok: nil,
+            longContextOutputPerMTok: nil,
+            effectiveFrom: "2026-12-21",
+            effectiveTo: nil,
+            sourceURL: "https://platform.claude.com/docs/en/models/opus-5-6/overview",
+            confidence: "official"
+        ),
+        ModelPrice(
             modelID: "claude-sonnet-4-5",
             providerScope: nil,
             displayName: "Claude Sonnet 4.5",
@@ -228,6 +247,25 @@ extension ModelPriceCatalog {
             effectiveFrom: nil,
             effectiveTo: nil,
             sourceURL: "https://platform.claude.com/docs/en/about-claude/pricing",
+            confidence: "official"
+        ),
+        ModelPrice(
+            modelID: "claude-sonnet-5-6",
+            providerScope: nil,
+            displayName: "Claude Sonnet 5.6",
+            inputPerMTok: 2.0,
+            cachedInputPerMTok: 0.1,
+            cacheWritePerMTok: 2.5,
+            outputPerMTok: 10.0,
+            longContextThresholdTokens: nil,
+            longContextInclusive: false,
+            longContextInputPerMTok: nil,
+            longContextCachedInputPerMTok: nil,
+            longContextCacheWritePerMTok: nil,
+            longContextOutputPerMTok: nil,
+            effectiveFrom: "2026-12-21",
+            effectiveTo: nil,
+            sourceURL: "https://platform.claude.com/docs/en/models/sonnet-5-6/overview",
             confidence: "official"
         ),
         ModelPrice(

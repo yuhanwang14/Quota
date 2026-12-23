@@ -78,7 +78,13 @@ def from_sol(entry, **dates):
     )
 
 
-dated_starts = {"gemini-4-carbon": "2026-12-01", "gemini-4-argon": "2026-12-01", "gpt-5.6-sol": "2026-12-01"}
+dated_starts = {
+    "gemini-4-carbon": "2026-12-01",
+    "gemini-4-argon": "2026-12-01",
+    "gpt-5.6-sol": "2026-12-01",
+    "claude-opus-5-6": sol_entries["claude-opus-5-6"]["effectiveDate"],
+    "claude-sonnet-5-6": sol_entries["claude-sonnet-5-6"]["effectiveDate"],
+}
 dated_ends = {"gemini-3.8-flash": "2026-12-31"}
 entries = []
 for model, entry in sol_entries.items():
@@ -185,7 +191,7 @@ fields = [
 ]
 lines = [
     "extension ModelPriceCatalog {",
-    '    public static let version = "2026-12-12.1"',
+    '    public static let version = "2026-12-24.1"',
     "",
     "    public static let entries: [ModelPrice] = [",
 ]

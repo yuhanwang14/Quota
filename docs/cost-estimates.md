@@ -20,6 +20,15 @@ The price table is `Sources/QuotaCore/Pricing/ModelPriceCatalog+Entries.swift`. 
 
 `ModelPriceCatalog.price(for:provider:onDay:)` looks up a price by canonical name, provider and the date of the usage. `ModelPriceCatalog.version` is the price table version. It is written into the cache, and when the version changes, the costs in the cache are recalculated.
 
+### Claude 5.6
+
+For usage from 21 December 2026, Quota can supplement missing costs using Anthropic's standard global API rates. Each column is in USD per million tokens. Quota uses the five-minute write rate when a source gives no cache duration, following [ADR 0010](adr/0010-price-catalog-overrides-and-cost-formula.md).
+
+| Model | Input | Cache read | Cache write (5 min) | Output |
+| --- | ---: | ---: | ---: | ---: |
+| [Claude Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/overview) | 4 | 0.20 | 5 | 20 |
+| [Claude Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/overview) | 2 | 0.10 | 2.50 | 10 |
+
 ## Method per source
 
 | Source | Pricing granularity | Long-context tiers |

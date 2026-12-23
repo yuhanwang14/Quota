@@ -261,7 +261,7 @@ struct DetailOverviewDataSourcesSection: View {
         if CostDisplayHelper.isPureActualSpend(totalCost: estimatedCost, actualSpend: actualSpend, supplementedCost: supplementedCost) {
             return MetricFormatters.formatCostUsd(estimatedCost)
         }
-        return "~\(MetricFormatters.formatCostUsd(estimatedCost))"
+        return MetricFormatters.formatEstimatedCostUsd(estimatedCost)
     }
 
     private func ocxSummaryTooltip(_ report: UsageReport?) -> String? {
