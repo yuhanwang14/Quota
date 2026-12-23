@@ -1390,7 +1390,9 @@ private struct OverviewBreakdownSection: View {
 
                     Spacer()
 
-                    if activeTab != .families, rowCount(for: activeTab) > 1 || !searchText.isEmpty {
+                    if activeTab == .families {
+                        if families.count > 1 { FamilyLayoutMenu() }
+                    } else if rowCount(for: activeTab) > 1 || !searchText.isEmpty {
                         searchField
                     }
                 }
@@ -1421,7 +1423,7 @@ private struct OverviewBreakdownSection: View {
                         emptyMessage: QuotaL10n.string("detail.report.breakdown.empty.models", table: "Detail", locale: locale)
                     )
                 case .families:
-                    FamilyUsageBreakdown(totals: families) { item in
+                    FamilyUsageBreakdown(totals: families, showsHeader: false) { item in
                         familyFilter = item.family
                         searchText = ""
                         breakdownTab = .models

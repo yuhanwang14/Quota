@@ -46,7 +46,9 @@ When the Mac detects Splash, Qwen4 35B participates in the standard usage totals
 
 ## Usage charts
 
-When several families have usage, the **Family ranking** title opens a menu. Switch to **Token share** for a donut chart with a full legend, or **Family cards** for the original grid. Tap a row, segment or card to see the family's share and model rows. On the watch, tap **By family** on the Models page to see today's active families. The phone and watch remember their choices separately. Family totals include models beyond the top five. Claude, GPT and Gemini remain the three quota families. A compact surface can show the tightest available quota. See [ADR 0031](../docs/adr/0031-model-family-usage.md) and [ADR 0038](../docs/adr/0038-family-usage-views.md).
+When several families have usage, use the menu beside **Model families**. The default view is **Family ranking**. Switch to **Token share** for a donut chart with a full legend, or **Family cards** for the original grid. Tap a row, segment or card to see the family's share and model rows. On the watch, tap **By family** on the Models page to see today's active families. The phone and watch remember their choices separately. Family totals include models beyond the top five. Claude, GPT and Gemini remain the three quota families. A compact surface can show the tightest available quota. See [ADR 0031](../docs/adr/0031-model-family-usage.md) and [ADR 0038](../docs/adr/0038-family-usage-views.md).
+
+Tap a bar or expand **Daily Breakdown** below the chart to see the selected date and its family totals. Use the arrows to move through adjacent dates. Tap the same bar again or collapse the row to clear the selection. The summary and family list always cover the full period.
 
 All time opens a daily heatmap. Tap a square to inspect a date or switch to weekly bars with a four-week average. A 30-day chart overlays a seven-day average. Daily detail covers up to 400 calendar days, while the all-time headline includes the full history. The chart follows the Mac's time zone.
 

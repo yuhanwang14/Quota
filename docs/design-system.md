@@ -34,7 +34,7 @@ Use the fixed [service catalogue](../Sources/QuotaShared/QuotaService.swift) for
 
 ## Model families
 
-For a single active family, show its name and total. With multiple families, keep the current view visible and put the alternatives in the title menu. All three views use the same period and token counts. Each device remembers its own choice. See [ADR 0038](adr/0038-family-usage-views.md).
+For a single active family, show its name and total. With multiple families, keep **Model families** as the heading on Mac and iPhone. Put the current layout in a trailing menu. Use a separate disclosure row for day or week inspection. Keep the chart and period summary in place while the row expands. See [ADR 0040](adr/0040-usage-inspection.md). All three views use the same period and token counts. Each device remembers its own choice. See [ADR 0038](adr/0038-family-usage-views.md).
 
 <p>
   <img src="assets/family-ranking.png" width="32%" align="top" alt="Nine families ranked by tokens, with Claude first at 29.8% of the sample total">

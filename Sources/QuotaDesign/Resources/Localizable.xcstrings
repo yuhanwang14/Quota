@@ -188,6 +188,23 @@
         }
       }
     },
+    "design.families.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model families"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型系列"
+          }
+        }
+      }
+    },
     "design.instrument.accessibility.dual" : {
       "extractionState" : "manual",
       "localizations" : {

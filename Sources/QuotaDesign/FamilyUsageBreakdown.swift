@@ -12,7 +12,6 @@ private enum FamilyUsageMode: String, CaseIterable {
         }
     }
 
-    #if os(watchOS)
     var shortTitle: LocalizedStringKey {
         switch self {
         case .ranking: "design.families.ranking.short"
@@ -20,7 +19,6 @@ private enum FamilyUsageMode: String, CaseIterable {
         case .cards: "design.families.cards.short"
         }
     }
-    #endif
 
     var symbol: String {
         switch self {
@@ -31,11 +29,65 @@ private enum FamilyUsageMode: String, CaseIterable {
     }
 }
 
+#if !os(watchOS)
+public struct FamilyLayoutMenu: View {
+    @AppStorage("familyUsageMode") private var mode: FamilyUsageMode = .ranking
+
+    public init() {}
+
+    public var body: some View {
+        Menu {
+            Picker(selection: $mode) {
+                ForEach(FamilyUsageMode.allCases, id: \.self) { option in
+                    Label { Text(option.title, bundle: .module) } icon: { Image(systemName: option.symbol) }
+                        .tag(option)
+                }
+            } label: {
+                Text("design.families.layout", bundle: .module)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            #if os(macOS)
+            Text(mode == .share ? mode.title : mode.shortTitle, bundle: .module)
+                .font(.subheadline.weight(.medium))
+            #else
+            HStack(spacing: 6) {
+                Text(mode == .share ? mode.title : mode.shortTitle, bundle: .module)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.quaternary, in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            #endif
+        }
+        #if os(macOS)
+        .controlSize(.small)
+        .menuIndicator(.visible)
+        .fixedSize()
+        #else
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .tint(.primary)
+        #endif
+        .accessibilityLabel(Text("design.families.layout", bundle: .module))
+        .accessibilityValue(Text(mode.title, bundle: .module))
+    }
+}
+#endif
+
 public struct FamilyUsageBreakdown: View {
     private let distribution: FamilyUsageDistribution
     private let selection: CompanionModelFamily?
     private let open: ((FamilyUsage) -> Void)?
     private let showsCardBar: Bool
+    private let showsHeader: Bool
+    private let period: Text?
 
     #if os(watchOS)
     @State private var choosingMode = false
@@ -48,20 +100,34 @@ public struct FamilyUsageBreakdown: View {
         totals: [FamilyUsage],
         selection: CompanionModelFamily? = nil,
         showsCardBar: Bool = false,
+        showsHeader: Bool = true,
+        period: Text? = nil,
         open: ((FamilyUsage) -> Void)? = nil
     ) {
         self.distribution = FamilyUsageDistribution(totals)
         self.selection = selection
         self.showsCardBar = showsCardBar
+        self.showsHeader = showsHeader
+        self.period = period
         self.open = open
     }
 
     public var body: some View {
         if distribution.cards.count == 1, let item = distribution.cards.first {
-            singleFamily(item)
+            VStack(alignment: .leading, spacing: 0) {
+                if showsHeader, let period {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text("design.families.title", bundle: .module).font(.headline)
+                        period.font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
+                singleFamily(item)
+            }
         } else if !distribution.ranked.isEmpty {
             VStack(alignment: .leading, spacing: headerSpacing) {
-                header
+                if showsHeader { header }
                 switch mode {
                 case .ranking:
                     FamilyUsageRows(entries: distribution.ranked, ranked: true, selection: selection, open: open)
@@ -163,42 +229,29 @@ public struct FamilyUsageBreakdown: View {
             }
         }
         #else
-        Menu {
-            Picker(selection: $mode) {
-                ForEach(FamilyUsageMode.allCases, id: \.self) { option in
-                    Label { Text(option.title, bundle: .module) } icon: { Image(systemName: option.symbol) }
-                        .tag(option)
-                }
-            } label: {
-                Text("design.families.layout", bundle: .module)
+        let title = HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text("design.families.title", bundle: .module)
+                .font(.headline)
+            if let period {
+                period.font(.subheadline).foregroundStyle(.secondary)
             }
-            .pickerStyle(.inline)
-        } label: {
-            #if os(macOS)
-            Text(mode.title, bundle: .module).font(.headline)
-            #else
-            HStack(spacing: 6) {
-                Text(mode.title, bundle: .module)
-                    .font(.headline)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            #endif
         }
-        #if os(macOS)
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.visible)
-        .fixedSize()
-        #else
-        .menuIndicator(.hidden)
-        #endif
-        .accessibilityLabel(Text("design.families.layout", bundle: .module))
-        .accessibilityValue(Text(mode.title, bundle: .module))
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                title.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                FamilyLayoutMenu().fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("design.families.title", bundle: .module)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                if let period { period.font(.subheadline).foregroundStyle(.secondary) }
+                FamilyLayoutMenu()
+            }
+        }
         #endif
     }
 
