@@ -203,6 +203,106 @@ struct LocalModelUsageReaderTests {
         }
     }
 
+    @Test("Sparse completions count once inside a fully enclosing period without a fabricated daily peak")
+    func boundedHistory() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let last = january.addingTimeInterval(5 * 86_400 + 40_000)
+        try fixture.write(done + "\n" + done + "\n", created: january, modified: last)
+        let initial = try #require(await fixture.reader().read(timeZone: .gmt))
+        let restored = try #require(await fixture.reader().read(timeZone: .gmt))
+        #expect(initial == restored)
+        let history = LocalModelHistory(log: restored, timeZone: .gmt)
+        func report(_ range: UsageRange, _ daysLater: Double = 0) -> OverviewReport {
+            OverviewReport.build(
+                ocx: nil, agy: nil, range: range, now: last.addingTimeInterval(daysLater * 86_400),
+                timeZone: .gmt, localHistory: history
+            )
+        }
+        #expect(report(.today).summary.requests == 0)
+        #expect(report(.sevenDays).summary.requests == 2)
+        #expect(report(.sevenDays, 2).summary.requests == 0)
+        #expect(report(.thirtyDays, 2).summary.totalTokens == 220)
+        #expect(report(.thirtyDays, 25).summary.totalTokens == 0)
+        #expect(report(.all, 40).summary.totalTokens == 220)
+        #expect(report(.thirtyDays).days.isEmpty)
+        #expect(report(.thirtyDays).models.first?.family == .qwen)
+        #expect(report(.thirtyDays).summary.estimatedCostUsd == 0)
+        try fixture.append("unrelated\n", modified: last.addingTimeInterval(86_400 * 10))
+        let appended = try #require(await fixture.reader().read(timeZone: .gmt))
+        #expect(appended.windows == restored.windows)
+    }
+
+    @Test("Clock markers and unique OpenCodex daily volumes anchor native groups across idle days")
+    func verifySparseDays() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let lines = [
+            "09:59:01 Loading weights", done, done,
+            "23:00:00 Thermal state", "01:00:00 Thermal state",
+            "12:00:00 Done · request 3 · input 1234 · cached 35 · output 56",
+            "12:00:30 Done · request 4 · input 100 · cached 20 · output 10",
+            "01:00:00 Stopping server"
+        ]
+        try fixture.write(lines.joined(separator: "\n") + "\n", created: january.addingTimeInterval(35_940),
+                          modified: january.addingTimeInterval(4 * 86_400 + 4_000))
+        let initial = try #require(await fixture.reader().read(timeZone: .gmt))
+        #expect(initial.unassigned.requests == 4)
+        #expect(initial.windows.map(\.metrics.requests) == [2, 2])
+        let checkpoint = fixture.cache.appendingPathComponent("local-model-history-v1.json")
+        var oldCache = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: checkpoint)) as? [String: Any])
+        oldCache.removeValue(forKey: "windows")
+        try JSONSerialization.data(withJSONObject: oldCache).write(to: checkpoint)
+        let log = try #require(await fixture.reader().read(timeZone: .gmt))
+        #expect(log == initial)
+        let history = LocalModelHistory(log: log, timeZone: .gmt)
+        func evidence(_ date: String, input: Int, output: Int, count: Int, provider: String = "qwen-local") -> String {
+            let model = """
+            {"model":"local/Qwen4-35B-A3B-Unbound","provider":"\(provider)","inputTokens":\(input),"outputTokens":\(output),"requests":\(count),"totalTokens":\(input + output)}
+            """
+            return """
+            {"date":"\(date)","requests":\(count),"totalTokens":\(input + output),"models":[\(model)]}
+            """
+        }
+        func proxy(_ points: [String], timeZone: TimeZone = .gmt) throws -> UsageReport {
+            let json = """
+            {"range":"all","surface":"all","summary":{},"days":[\(points.joined(separator: ","))]}
+            """
+            return try OcxUsageMapper.map(jsonData: Data(json.utf8), expectedRange: .all, timeZone: timeZone)
+        }
+
+        let first = evidence("2024-01-01", input: 19, output: 2, count: 2)
+        let exact = evidence("2024-01-03", input: 1334, output: 66, count: 1)
+        let report = try proxy([first, exact])
+        let confirmed = history.dated(using: [report, report])
+        #expect(confirmed.unassigned.requests == 0)
+        #expect(confirmed.days["2024-01-01"] == one.adding(one))
+        #expect(confirmed.days["2024-01-03"]?.totalTokens == 1400)
+        #expect(confirmed.days["2024-01-03"]?.requests == 2)
+        #expect(confirmed.dated(using: [report]) == confirmed)
+        #expect(confirmed.selected(.today, now: log.updatedAt).isEmpty)
+        #expect(history.dated(using: []).days.isEmpty)
+        var snapshot = CoordinatorSnapshot()
+        snapshot.ocxUsageAll = SourceFetchState(value: report, fetchedAt: log.updatedAt)
+        snapshot.attachLocalUsage(
+            model: LocalModelSnapshot(history: history, updatedAt: log.updatedAt),
+            history: nil, updatedAt: nil, disabled: []
+        )
+        #expect(snapshot.companionLocalHistory(disabled: []) == confirmed)
+        #expect(snapshot.companionLocalHistory(disabled: [.ocx]) == history)
+        #expect(snapshot.companionLocalHistory(disabled: [.splash]) == nil)
+        let unrelated = evidence("2024-01-03", input: 1334, output: 66, count: 1, provider: "hosted")
+        let changed = evidence("2024-01-03", input: 1333, output: 67, count: 2)
+        let duplicate = evidence("2024-01-02", input: 1334, output: 66, count: 1)
+        let outside = evidence("2023-12-31", input: 1334, output: 66, count: 1)
+        for rows in [[exact, duplicate], [unrelated], [changed], [outside], [exact, exact]] {
+            let unmatched = try proxy(rows)
+            #expect(history.dated(using: [unmatched]) == history)
+        }
+        let shifted = try proxy([exact], timeZone: TimeZone(secondsFromGMT: 3600)!)
+        #expect(history.dated(using: [shifted]) == history)
+    }
+
     @Test("A checkpoint preserves sparse days through noise, restarts and unfinished lines")
     func sparseDays() async throws {
         let fixture = try Fixture()

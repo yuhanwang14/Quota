@@ -381,8 +381,8 @@ private struct ActivityCalendar: View {
         let days = Dictionary(uniqueKeysWithValues: activity.days.map { ($0.date, $0.total) })
         let peak = max(1, days.values.max() ?? 0)
         let calendar = CompanionActivity.calendar
-        let cell: CGFloat = 10
-        let gap: CGFloat = 2
+        let cell = UsageCalendarMetrics.cell
+        let gap = UsageCalendarMetrics.gap
         let pitch = cell + gap
         ScrollViewReader { reader in
             ScrollView(.horizontal) {

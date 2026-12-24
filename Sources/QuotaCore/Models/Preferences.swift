@@ -349,7 +349,7 @@ public struct SourceInstallationState: Equatable, Codable, Sendable {
             return true
         case .agy:
             return agyQuotaToolInstalled
-        case .codex, .claude, .cursor:
+        case .codex, .claude, .cursor, .claudeDesktop, .splash, .openCode, .pi, .vscode, .ccSwitch:
             return false
         }
     }

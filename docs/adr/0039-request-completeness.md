@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0035](0035-usage-evidence.md).
+Accepted. Extends [ADR 0035](0035-usage-evidence.md). [ADR 0041](0041-local-client-usage.md) updates the transcript policy.
 
 ## Context
 

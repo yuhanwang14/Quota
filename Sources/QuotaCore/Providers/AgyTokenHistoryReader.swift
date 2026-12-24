@@ -37,7 +37,7 @@ public struct AgyTokenHistoryReader: Sendable {
             self.accountDiscovery = nil
         } else {
             let home = URL(fileURLWithPath: homeDirectory)
-            self.directories = ["antigravity-cli", "antigravity", "antigravity-ide", "antigravity-backup", "antigravity-acp"].map {
+            self.directories = AgyHistoryReader.roots.map {
                 home.appendingPathComponent(".gemini/\($0)/conversations", isDirectory: true).path
             }
             self.usesDefaultHomeRoot = true
@@ -51,7 +51,7 @@ public struct AgyTokenHistoryReader: Sendable {
     public var isRootInstalled: Bool {
         if usesDefaultHomeRoot {
             let geminiRoot = URL(fileURLWithPath: homeDirectory).appendingPathComponent(".gemini", isDirectory: true)
-            let rootNames = ["antigravity-cli", "antigravity", "antigravity-ide", "antigravity-backup", "antigravity-acp"]
+            let rootNames = AgyHistoryReader.roots
             for name in rootNames {
                 if SourceRootCheck.directoryExists(atPath: geminiRoot.appendingPathComponent(name, isDirectory: true).path) {
                     return true

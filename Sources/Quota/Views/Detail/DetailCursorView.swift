@@ -1,3 +1,5 @@
+import Charts
+import QuotaShared
 import QuotaCore
 import SwiftUI
 
@@ -43,6 +45,9 @@ struct DetailCursorView: View {
                         value: MetricFormatters.formatTokensExact(Int64(cursor.trackingRowCount)),
                         reduceTransparency: store.reduceTransparency
                     )
+                }
+                if let creations = cursor.composerCreations, !creations.isEmpty {
+                    CursorCreationChart(days: creations, reduceTransparency: store.reduceTransparency)
                 }
             } else {
                 DetailSourcePlaceholder(
@@ -236,5 +241,51 @@ struct DetailCursorView: View {
             lines.append(QuotaL10n.format("quota.window.upstream_updated", locale: locale, age))
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+private struct CursorCreationChart: View {
+    let days: [String: Int]
+    let reduceTransparency: Bool
+
+    private struct Month: Identifiable {
+        let id: Date
+        let count: Int
+    }
+
+    private var months: [Month] {
+        let calendar = Calendar(identifier: .gregorian)
+        var counts: [Date: Int] = [:]
+        for (key, count) in days {
+            guard let date = TimestampNormalizer.startOfDay(dateString: key),
+                  let month = calendar.dateInterval(of: .month, for: date)?.start else { continue }
+            counts[month, default: 0] = SaturatingMath.addInt(counts[month, default: 0], max(0, count))
+        }
+        return counts.keys.sorted().map { Month(id: $0, count: counts[$0, default: 0]) }
+    }
+
+    var body: some View {
+        DetailCard(reduceTransparency: reduceTransparency) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("detail.cursor.timeline.title", tableName: "Detail", bundle: .module)
+                    .font(.headline)
+                Chart(months) { month in
+                    BarMark(
+                        x: .value(Text("detail.cursor.timeline.month", tableName: "Detail", bundle: .module), month.id, unit: .month),
+                        y: .value(Text("detail.cursor.timeline.count", tableName: "Detail", bundle: .module), month.count),
+                        width: .ratio(0.64)
+                    )
+                    .foregroundStyle(Color.accentColor)
+                    .cornerRadius(4)
+                    .accessibilityLabel(Text(month.id, format: .dateTime.year().month(.wide)))
+                    .accessibilityValue(Text(month.count, format: .number))
+                }
+                .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
+                .frame(height: 148)
+                Text("detail.cursor.timeline.info", tableName: "Detail", bundle: .module)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }

@@ -279,6 +279,9 @@ struct UsageTabView: View {
             summary: s,
             includesOcx: hasOcx,
             includesAgy: hasAgy,
+            includesCodex: report.participatingSources.contains(.codex),
+            includesClaude: report.participatingSources.contains(.claude),
+            sources: report.sourceTotals,
             locale: locale
         )
         let dailyAverage = CostDisplayHelper.dailyAverageCostText(s)
@@ -1181,24 +1184,14 @@ private struct PanelUsageHeatmapView: View {
     let reduceTransparency: Bool
     @Binding var hoveredDay: OverviewDayPoint?
 
-    private static let spacing: CGFloat = 1.5
-    private static let defaultPlotWidth: CGFloat = PanelMetrics.panelWidth - 2 * PanelMetrics.outerPadding - 24
-
-    @State private var plotWidth: CGFloat = defaultPlotWidth
+    private static let spacing = UsageCalendarMetrics.gap
     @Environment(\.locale) private var locale
 
     var body: some View {
-        let weekCount = max(1, model.weeks.count)
-        let cellSize = PanelUsageVisualData.heatmapCellSize(
-            weekCount: weekCount,
-            availableWidth: plotWidth,
-            spacing: Self.spacing,
-            minSize: 4,
-            maxSize: 14
-        )
+        let cellSize = UsageCalendarMetrics.cell
         let pitch = cellSize + Self.spacing
-        let gridWidth = CGFloat(weekCount) * cellSize + CGFloat(max(0, weekCount - 1)) * Self.spacing
-        let cornerRadius: CGFloat = cellSize <= 5.0 ? 1.0 : (cellSize <= 7.0 ? 1.5 : 2.0)
+        let gridWidth = CGFloat(max(1, model.weeks.count)) * pitch - Self.spacing
+        let cornerRadius: CGFloat = 2
         let visibleLabels = model.positionedMonthLabels(pitch: pitch, gridWidth: gridWidth)
 
         VStack(alignment: .leading, spacing: 6) {
@@ -1217,11 +1210,6 @@ private struct PanelUsageHeatmapView: View {
                 step: { hoveredDay = model.adjacentDay(to: hoveredDay?.date, step: $0) },
                 clear: { hoveredDay = nil }
             ))
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
-                if newWidth > 0 {
-                    plotWidth = newWidth
-                }
-            }
 
             HStack {
                 if let hoveredDay {
@@ -1252,6 +1240,7 @@ private struct PanelUsageHeatmapView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .frame(minHeight: 13)
         }
     }
 
@@ -1263,69 +1252,58 @@ private struct PanelUsageHeatmapView: View {
         cornerRadius: CGFloat,
         visibleLabels: [OverviewPositionedMonthLabel]
     ) -> some View {
-        let gridBody = VStack(alignment: .leading, spacing: 4) {
-            ZStack(alignment: .leading) {
-                Color.clear
-                    .frame(width: gridWidth, height: 12)
+        CalendarScrollView(contentWidth: gridWidth, pitch: pitch, model: model, hoveredDay: $hoveredDay) { moving in
+            VStack(alignment: .leading, spacing: 4) {
+                ZStack(alignment: .leading) {
+                    Color.clear
+                        .frame(width: gridWidth, height: 14)
 
-                ForEach(visibleLabels) { entry in
-                    Text(verbatim: entry.label.title(locale: locale))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .fixedSize()
-                        .offset(x: entry.offsetX)
-                }
-            }
-
-            Canvas { context, _ in
-                for (column, week) in model.weeks.enumerated() {
-                    for (row, cell) in week.cells.enumerated() where cell.inWindow {
-                        let cellRect = CGRect(
-                            x: CGFloat(column) * pitch,
-                            y: CGFloat(row) * pitch,
-                            width: cellSize,
-                            height: cellSize
-                        )
-                        context.fill(
-                            Path(roundedRect: cellRect, cornerRadius: cornerRadius, style: .continuous),
-                            with: .color(cellColor(level: cell.level))
-                        )
+                    ForEach(visibleLabels) { entry in
+                        CalendarMonthTitle(text: entry.label.title(locale: locale), offset: entry.offsetX)
                     }
                 }
-            }
-            .frame(width: gridWidth, height: 7 * pitch - Self.spacing)
-            .overlay(alignment: .topLeading) {
-                if let position = hoveredDay.flatMap({ model.cellPosition(of: $0.date) }) {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.65), lineWidth: 1)
-                        .frame(width: cellSize, height: cellSize)
-                        .offset(x: CGFloat(position.column) * pitch, y: CGFloat(position.row) * pitch)
-                        .allowsHitTesting(false)
-                }
-            }
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let location):
-                    let day = model.day(at: location, pitch: pitch)
-                    if day?.date != hoveredDay?.date {
-                        hoveredDay = day
-                    }
-                case .ended:
-                    hoveredDay = nil
-                }
-            }
-            .hoverCard(hoveredTooltipText)
-        }
 
-        if gridWidth > plotWidth + 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                gridBody
+                Canvas { context, _ in
+                    for (column, week) in model.weeks.enumerated() {
+                        for (row, cell) in week.cells.enumerated() where cell.inWindow {
+                            let cellRect = CGRect(
+                                x: CGFloat(column) * pitch,
+                                y: CGFloat(row) * pitch,
+                                width: cellSize,
+                                height: cellSize
+                            )
+                            context.fill(
+                                Path(roundedRect: cellRect, cornerRadius: cornerRadius, style: .continuous),
+                                with: .color(cellColor(level: cell.level))
+                            )
+                        }
+                    }
+                }
+                .frame(width: gridWidth, height: 7 * pitch - Self.spacing)
+                .overlay(alignment: .topLeading) {
+                    if let position = hoveredDay.flatMap({ model.cellPosition(of: $0.date) }) {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.65), lineWidth: 1)
+                            .frame(width: cellSize, height: cellSize)
+                            .offset(x: CGFloat(position.column) * pitch, y: CGFloat(position.row) * pitch)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    guard !moving else { return }
+                    switch phase {
+                    case .active(let location):
+                        let day = model.day(at: location, pitch: pitch)
+                        if day?.date != hoveredDay?.date {
+                            hoveredDay = day
+                        }
+                    case .ended:
+                        hoveredDay = nil
+                    }
+                }
+                .hoverCard(hoveredTooltipText)
             }
-            .defaultScrollAnchor(.trailing)
-        } else {
-            gridBody
         }
     }
 

@@ -36,11 +36,16 @@ struct SplashLogScanner {
     }
 
     private struct Group {
+        let firstSecond: Int
         let lastSecond: Int
+        let rollover: Int
         let metrics: LocalModelMetrics
     }
 
     private var groups: [Group] = []
+    private var previousClock: Int?
+    private var rollover = 0
+    private var initialLoad: Int?
     private(set) var first: Sample?
     private(set) var last: Sample?
     private(set) var offset: Int64
@@ -76,9 +81,13 @@ struct SplashLogScanner {
                 if !skipping, pending.count + newline - start <= Self.lineLimit {
                     let fragment = bytes[start..<newline]
                     if !pending.isEmpty { pending.append(fragment) }
-                    if let sample = Self.parse(pending.isEmpty ? fragment : pending, end: offset) {
+                    let line = pending.isEmpty ? fragment : pending
+                    if let sample = Self.parse(line, end: offset) {
+                        observe(sample.second)
                         record(sample)
                         guard groups.count <= Self.dayLimit else { return false }
+                    } else {
+                        observeRuntimeClock(line)
                     }
                 }
                 if !pending.isEmpty { pending.removeAll(keepingCapacity: true) }
@@ -96,22 +105,49 @@ struct SplashLogScanner {
         return true
     }
 
+    private mutating func observeRuntimeClock(_ line: Data) {
+        guard line.count >= 16 else { return }
+        let marker = line.dropFirst(8)
+        let loading = marker.starts(with: " Loading ".utf8)
+        guard loading || marker.starts(with: " Thermal ".utf8)
+            || marker.starts(with: " Ready ".utf8) || marker.starts(with: " Stopping ".utf8)
+            || marker.starts(with: " Weights ".utf8) else { return }
+        let digits = Array(line.prefix(8))
+        guard digits[2] == 58, digits[5] == 58 else { return }
+        func pair(_ i: Int) -> Int? {
+            guard (48...57).contains(digits[i]), (48...57).contains(digits[i + 1]) else { return nil }
+            return Int(digits[i] - 48) * 10 + Int(digits[i + 1] - 48)
+        }
+        guard let hour = pair(0), hour < 24, let minute = pair(3), minute < 60,
+              let second = pair(6), second < 60 else { return }
+        let clock = hour * 3600 + minute * 60 + second
+        if previousClock == nil, loading { initialLoad = clock }
+        observe(clock)
+    }
+
+    private mutating func observe(_ second: Int) {
+        if let previousClock, previousClock > second + Self.clockRollbackTolerance {
+            rollover += 1
+        }
+        previousClock = second
+    }
+
     private mutating func record(_ sample: Sample) {
         if first == nil { first = sample }
         last = sample
-        if let previous = groups.last, previous.lastSecond <= sample.second + Self.clockRollbackTolerance {
+        if let previous = groups.last, previous.rollover == rollover {
             groups[groups.count - 1] = Group(
-                lastSecond: sample.second,
+                firstSecond: previous.firstSecond, lastSecond: sample.second, rollover: rollover,
                 metrics: previous.metrics.adding(sample.metrics)
             )
         } else {
-            groups.append(Group(lastSecond: sample.second, metrics: sample.metrics))
+            groups.append(Group(firstSecond: sample.second, lastSecond: sample.second, rollover: rollover, metrics: sample.metrics))
         }
     }
 
     func addDays(
         to days: inout [String: LocalModelMetrics],
-        unassigned: inout LocalModelMetrics,
+        windows: inout [LocalModelWindow],
         since start: Date,
         through end: Date,
         calendar: Calendar
@@ -121,33 +157,34 @@ struct SplashLogScanner {
             let clock = calendar.dateComponents([.hour, .minute, .second], from: date)
             return (clock.hour ?? 0) * 3600 + (clock.minute ?? 0) * 60 + (clock.second ?? 0)
         }
-        var earliest = calendar.startOfDay(for: min(start, end))
-        var day = calendar.startOfDay(for: end)
-        let endSecond = second(end)
-        if day > earliest {
-            if first.second < second(start) {
-                earliest = calendar.date(byAdding: .day, value: 1, to: earliest) ?? earliest
-            }
-            if last.second > endSecond {
-                day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
-            }
+        let startDay = calendar.startOfDay(for: min(start, end))
+        let lastDay = calendar.startOfDay(for: end)
+        let span = calendar.dateComponents([.day], from: startDay, to: lastDay).day ?? 0
+        let firstDay = max(groups.first?.rollover ?? 0, first.second < second(start) && span > 0 ? 1 : 0)
+        let lastOffset = groups.last?.rollover ?? 0
+        let trailing = max(rollover - lastOffset, last.second > second(end) && span > 0 ? 1 : 0)
+        let earliestOffset = firstDay - (groups.first?.rollover ?? 0)
+        let latestOffset = span - trailing - lastOffset
+        func day(_ offset: Int) -> Date {
+            calendar.date(byAdding: .day, value: offset, to: startDay) ?? startDay
         }
-        let span = calendar.dateComponents([.day], from: earliest, to: day).day
-        if span != groups.count - 1 {
-            if first == last, last.end == offset, abs(last.second - endSecond) <= 1 {
-                let key = TimestampNormalizer.dayString(from: end, timeZone: calendar.timeZone)
-                days[key] = (days[key] ?? LocalModelMetrics()).adding(last.metrics)
-            } else {
-                for group in groups { unassigned = unassigned.adding(group.metrics) }
+        for group in groups {
+            if earliestOffset == latestOffset || (first == last && last.end == offset && abs(last.second - second(end)) <= 1) {
+                let date = earliestOffset == latestOffset ? day(group.rollover + earliestOffset) : end
+                let key = TimestampNormalizer.dayString(from: date, timeZone: calendar.timeZone)
+                days[key] = (days[key] ?? LocalModelMetrics()).adding(group.metrics)
+                continue
             }
-            return
-        }
-        for group in groups.reversed() {
-            let key = TimestampNormalizer.dayString(from: day, timeZone: calendar.timeZone)
-            days[key] = (days[key] ?? LocalModelMetrics()).adding(group.metrics)
-            if day > earliest {
-                day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
-            }
+            let valid = earliestOffset < latestOffset
+            let lower = valid ? max(start, day(group.rollover + earliestOffset)) : min(start, end)
+            let upper = valid ? min(end, day(group.rollover + latestOffset + 1).addingTimeInterval(-1)) : end
+            let launch = initialLoad.map {
+                valid && group.rollover == 0 && abs($0 - second(start)) <= 10
+                    && group.firstSecond >= $0 && group.lastSecond - $0 <= 300
+            } ?? false
+            windows.append(LocalModelWindow(
+                start: lower, end: max(lower, upper), metrics: group.metrics, startsWithLaunch: launch
+            ))
         }
     }
 

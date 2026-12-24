@@ -630,7 +630,13 @@ public struct CursorLocalSummary: Equatable, Codable, Sendable {
     public let trackingRowCount: Int
     public let hasLocalDatabase: Bool
 
-    public init(composerRecordCount: Int, trackingRowCount: Int, hasLocalDatabase: Bool) {
+    public let composerCreations: [String: Int]?
+
+    public init(
+        composerRecordCount: Int, trackingRowCount: Int, hasLocalDatabase: Bool,
+        composerCreations: [String: Int]? = nil
+    ) {
+        self.composerCreations = composerCreations
         self.composerRecordCount = composerRecordCount
         self.trackingRowCount = trackingRowCount
         self.hasLocalDatabase = hasLocalDatabase

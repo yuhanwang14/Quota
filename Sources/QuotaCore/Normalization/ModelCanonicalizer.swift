@@ -276,6 +276,12 @@ public enum ModelCanonicalizer {
     public static func providerDisplayName(forKey key: String, locale: Locale = .current) -> String {
         let normalized = TextSanitizer.sanitizeField(key.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
         switch normalized {
+        case "claude-project": return "Claude Code"
+        case "claude-desktop": return "Claude Desktop"
+        case "open-code": return "OpenCode"
+        case "pi-agent": return "Pi"
+        case "vs-code": return "VS Code"
+        case "cc-switch": return "CC Switch"
         case "openai": return "OpenAI"
         case "codex-native": return CoreL10n.string("source.codex_native", locale: locale)
         case "anthropic": return "Anthropic"

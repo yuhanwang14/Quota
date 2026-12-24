@@ -21,7 +21,7 @@ struct UsageRequestPresentation {
         let daysKey = s.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
         let days = QuotaL10n.format(daysKey, locale: locale, Int64(s.activeDays))
         if report.requestEvidence == .unavailable {
-            return QuotaL10n.format("detail.report.metric.requests.claude_tooltip", table: "Detail", locale: locale, days)
+            return QuotaL10n.format("detail.report.metric.requests.unavailable_tooltip", table: "Detail", locale: locale, days)
         }
         var lines = [
             QuotaL10n.format(report.requestEvidence == .partial ? "usage.requests.known_count" : "usage.tooltip.total_requests", locale: locale, value),

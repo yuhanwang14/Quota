@@ -988,8 +988,8 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(ToolLocator.validateManualPath(brokenSymlinkOcx.path, for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
         #expect(ToolLocator.validateManualPath("ocx", for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
         #expect(ToolLocator.validateManualPath("./ocx", for: .ocx) == .invalid(error: ManagedTool.ocx.localizedMismatchMessage))
-        #expect(CoreL10n.string(ManagedTool.ocx.localizedMismatchMessage, locale: Locale(identifier: "zh-Hans")) == "不是 ocx")
-        #expect(CoreL10n.string(ManagedTool.ocx.localizedMismatchMessage, locale: Locale(identifier: "en")) == "Not ocx")
+        #expect(CoreL10n.string(ManagedTool.ocx.localizedMismatchMessage, locale: Locale(identifier: "zh-Hans")) == "不是 OpenCodex")
+        #expect(CoreL10n.string(ManagedTool.ocx.localizedMismatchMessage, locale: Locale(identifier: "en")) == "Not OpenCodex")
 
         #expect(!FileManager.default.fileExists(atPath: markerFile.path))
 

@@ -94,11 +94,17 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 中文 | English | Context |
 | --- | --- | --- |
 | 总览 | Overview | Sidebar navigation and page title |
-| ocx 代理 | ocx Proxy | Sidebar navigation and page title |
-| Codex 原生 | Native Codex | Sidebar navigation, page title and Settings Data Sources |
+| OpenCodex | OpenCodex | Sidebar navigation and page title |
+| Codex | Codex | Sidebar navigation, page title and Settings Data Sources |
 | Claude Code | Claude Code | Sidebar navigation and page title |
 | Antigravity | Antigravity | Sidebar navigation and page title |
-| Grok Build (Cursor) | Grok Build (Cursor) | Sidebar navigation and page title |
+| Cursor | Cursor | Sidebar navigation and page title |
+| Claude Desktop | Claude Desktop | Desktop sessions with usage |
+| Splash | Splash | Local Qwen accounting |
+| OpenCode | OpenCode | Local message database |
+| Pi | Pi | Local session usage |
+| VS Code | VS Code | Chat usage |
+| CC Switch | CC Switch | Local proxy requests |
 | 数据源诊断 | Source Diagnostics | Sidebar navigation and page title |
 | 设置 | Settings | Sidebar navigation and page title |
 | 数据来源 | Data Sources | Sidebar section header |

@@ -1158,3 +1158,96 @@ struct HistoryReadersTests {
         )
     }
 }
+
+extension HistoryReadersTests {
+    @Test func legacyAgySummariesAreSupplementalAndDeduplicated() throws {
+        let home = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: home) }
+        func create(_ folder: String, _ rows: [String]) throws {
+            let dir = home.appendingPathComponent(".gemini/\(folder)")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try executeSQL(dir.appendingPathComponent("conversation_summaries.db").path, statements: [
+                "CREATE TABLE conversation_summaries(conversation_id TEXT PRIMARY KEY, step_count INTEGER, last_modified_time TEXT)"
+            ] + rows.map { "INSERT INTO conversation_summaries VALUES (\($0), '2026-06-03T12:00:00Z')" })
+        }
+        try create("antigravity", ["'shared', 11", "'old', 5"])
+        let reader = AgyHistoryReader(homeDirectory: home.path)
+        #expect(reader.isRootInstalled)
+        #expect(try reader.readSummary().totalSteps == 16)
+        let old = reader.historyFileStamp()
+        try create("antigravity-cli", ["'shared', 12", "'new', 9"])
+        #expect(reader.historyFileStamp() != old)
+        let combined = try reader.readSummary()
+        #expect(combined.totalSteps == 26)
+        #expect(combined.totalConversations == 3)
+        #expect(combined.topLevelConversations == 3)
+        let bad = home.appendingPathComponent(".gemini/antigravity-backup")
+        try FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true)
+        try Data("invalid".utf8).write(to: bad.appendingPathComponent("conversation_summaries.db"))
+        #expect(try reader.readSummary().totalSteps == 26)
+    }
+
+    @Test func cursorOnlyCountsComposerDates() throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = root.appendingPathComponent("state.vscdb").path
+        try executeSQL(db, statements: [
+            "CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB)",
+            #"INSERT INTO cursorDiskKV VALUES ('composerData:1','{"createdAt":1780000000000,"title":"discard"}')"#,
+            #"INSERT INTO cursorDiskKV VALUES ('composerData:2','{"createdAt":1780000000000}')"#,
+            #"INSERT INTO cursorDiskKV VALUES ('composerData:3','{"createdAt":1}')"#,
+            #"INSERT INTO cursorDiskKV VALUES ('composerData:4','bad')"#,
+            #"INSERT INTO cursorDiskKV VALUES ('other:1','{"createdAt":1780000000000}')"#
+        ])
+        let reader = CursorHistoryReader(stateVscdbPath: db, aiTrackingDbPath: root.appendingPathComponent("none").path)
+        let archive = try reader.readSummary()
+        #expect(archive.composerRecordCount == 4)
+        #expect(archive.composerCreations == [TimestampNormalizer.dayString(from: Date(timeIntervalSince1970: 1_780_000_000)): 2])
+        let text = String(decoding: try JSONEncoder().encode(archive), as: UTF8.self)
+        #expect(!text.contains("discard"))
+    }
+
+    @Test func openCodeAndCCSwitchReadMeteringOnlyAndNormalizeCaches() async throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let open = root.appendingPathComponent(".local/share/opencode")
+        let cc = root.appendingPathComponent(".cc-switch")
+        for path in [open, cc] { try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true) }
+        try executeSQL(open.appendingPathComponent("opencode.db").path, statements: [
+            "CREATE TABLE message(time_created INTEGER, data TEXT)",
+            #"INSERT INTO message VALUES (1780000000000, '{"role":"assistant","modelID":"gpt-5","providerID":"openai","tokens":{"input":8,"output":3,"cache":{"read":5,"write":1}}}')"#,
+            #"INSERT INTO message VALUES (1780000000000, '{"role":"user","modelID":"other","tokens":{"input":9,"output":9}}')"#,
+            "INSERT INTO message VALUES (1780000000000,'corrupt')"
+        ])
+        try executeSQL(cc.appendingPathComponent("cc-switch.db").path, statements: [
+            """
+            CREATE TABLE proxy_request_logs (
+              created_at INTEGER, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER,
+              cache_creation_tokens INTEGER, app_type TEXT, status_code INTEGER, data_source TEXT, input_token_semantics INTEGER
+            )
+            """,
+            "INSERT INTO proxy_request_logs VALUES (1780000000,'gpt-5',10,2,4,2,'codex',200,'proxy',1)",
+            "INSERT INTO proxy_request_logs VALUES (1780000000,'gpt-5',10,2,4,2,'codex',200,'proxy',2)",
+            "INSERT INTO proxy_request_logs VALUES (1780000000,'gpt-5',10,2,4,2,'codex',200,'proxy',0)",
+            "INSERT INTO proxy_request_logs VALUES (1780000000,'gpt-5',10,2,4,2,'opencode',200,'proxy',2)",
+            "INSERT INTO proxy_request_logs VALUES (1780000000,'gpt-5',10,2,4,2,'codex',200,'session',1)",
+            "INSERT INTO proxy_request_logs VALUES (1780000000,'gpt-5',10,2,4,2,'codex',500,'proxy',1)"
+        ])
+        let reader = ClientUsageReader(homeDirectory: root.path)
+        let history = await reader.read(timeZone: .gmt)
+        func report(_ filter: OverviewSourceFilter) -> OverviewReport {
+            OverviewReport.build(ocx: nil, agy: nil, range: .all, sourceFilter: filter, timeZone: .gmt, clientHistory: history)
+        }
+        #expect(report(.openCode).summary.totalTokens == 17)
+        #expect(report(.ccSwitch).summary.totalTokens == 62)
+        #expect(report(.ccSwitch).summary.requests == 4)
+        #expect(report(.all).summary.totalTokens == 61)
+        #expect(report(.all).summary.requests == 4)
+        #expect(report(.all).summary.cacheReadTokens == 17)
+        #expect(report(.all).summary.cacheWriteTokens == 7)
+        #expect(report(.all).summary.outputTokens == 9)
+        #expect(report(.all).days.count == 1)
+        let disabled = await reader.read(timeZone: .gmt, disabled: [.openCode, .ccSwitch])
+        #expect(!disabled.hasUsage)
+    }
+}

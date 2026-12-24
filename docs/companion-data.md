@@ -22,6 +22,8 @@ The Mac encodes a validated `CompanionSnapshot` as JSON with ISO 8601 dates and 
 - **Request counts.** An optional completeness flag separates unavailable counts from measured zeros. The phone labels a partial count as known requests. Small surfaces omit incomplete counts. In older snapshots without the flag, a positive count is a known subtotal. A zero without evidence of completeness is unavailable.
 - **Exclusions.** The projector omits disabled sources, full email addresses, API keys, raw account identifiers, local account folder names, paths, prompts, responses, raw logs, diagnostics and preference files. No commands or model controls travel through this channel.
 
+Session, proxy and local inference measurements feed the same usage summaries as the existing sources. Source switches apply before projection. The companion receives no transcript identifiers, file stamps, local installation details or date-matching evidence.
+
 ## Stopping sync and removing data
 
 In Mac Settings, open **Sync to iPhone** and turn off **Automatic Sync** to stop publishing. A write already sent may complete. **Delete This Mac’s iCloud Snapshot…** asks for confirmation. **Turn Off Sync and Delete** disables automatic sync before removing this Mac’s record. Automatic sync stays off if the request fails. Other Macs have independent records. Removing the phone app alone leaves the cloud record in place. An account change invalidates the phone cache and queues an empty Watch context. An offline watch can retain its last reading until delivery.

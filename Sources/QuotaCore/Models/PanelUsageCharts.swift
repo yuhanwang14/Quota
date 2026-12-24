@@ -597,6 +597,9 @@ public enum PanelUsageStatusHelper {
            let claudeTime = snapshot.claudeHistory.fetchedAt {
             times.append(claudeTime)
         }
+        if let updated = snapshot.clientsUpdatedAt, report.participatingSources.contains(where: {
+            snapshot.clientHistory?.hasUsage($0) == true && snapshot.sourceAvailability.isActive($0)
+        }) { times.append(updated) }
         return times.min() ?? snapshot.localModel?.updatedAt
     }
 

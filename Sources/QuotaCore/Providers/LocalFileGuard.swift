@@ -288,7 +288,8 @@ enum LocalFileGuard {
         inDirectoryFD dirFD: Int32,
         canonicalDirectory: String,
         fileName: String,
-        maxBytes: Int
+        maxBytes: Int,
+        singleLinkOnly: Bool = false
     ) -> Result<Data, GuardError> {
         guard isSafeSingleFilenameComponent(fileName) else {
             return .failure(.rejected("invalid filename"))
@@ -322,7 +323,8 @@ enum LocalFileGuard {
         guard Darwin.fstat(fd, &openedSt) == 0,
               (openedSt.st_mode & S_IFMT) == S_IFREG,
               openedSt.st_dev == linkSt.st_dev,
-              openedSt.st_ino == linkSt.st_ino else {
+              openedSt.st_ino == linkSt.st_ino,
+              !singleLinkOnly || openedSt.st_nlink == 1 else {
             return .failure(.rejected("non-regular or swapped file rejected"))
         }
         guard openedSt.st_size >= 0, openedSt.st_size <= off_t(maxBytes) else {
@@ -391,7 +393,7 @@ enum LocalFileGuard {
         )
     }
 
-    static func listDirectoryEntries(fd: Int32) -> [String]? {
+    static func listDirectoryEntries(fd: Int32, limit: Int = .max) -> [String]? {
         let dupFD = Darwin.dup(fd)
         guard dupFD >= 0 else {
             return nil
@@ -417,6 +419,7 @@ enum LocalFileGuard {
                 }
             }
             if name != ".", name != ".." {
+                if names.count >= limit { return nil }
                 names.append(name)
             }
         }

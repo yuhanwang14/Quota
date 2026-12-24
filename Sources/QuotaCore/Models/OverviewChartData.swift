@@ -5,6 +5,7 @@ import QuotaShared
 public struct OverviewCacheKey: Equatable, Hashable, Sendable {
     public let ocxDataVersion: UInt64
     public let localHistory: LocalModelHistory?
+    public let clientHistory: ClientUsageHistory?
     public let codexDataVersion: UInt64
     public let claudeDataVersion: UInt64
     public let agyDataVersion: UInt64
@@ -18,6 +19,7 @@ public struct OverviewCacheKey: Equatable, Hashable, Sendable {
     public init(
         ocxDataVersion: UInt64,
         localHistory: LocalModelHistory? = nil,
+        clientHistory: ClientUsageHistory? = nil,
         codexDataVersion: UInt64 = 0,
         claudeDataVersion: UInt64 = 0,
         agyDataVersion: UInt64,
@@ -30,6 +32,7 @@ public struct OverviewCacheKey: Equatable, Hashable, Sendable {
     ) {
         self.ocxDataVersion = ocxDataVersion
         self.localHistory = localHistory
+        self.clientHistory = clientHistory
         self.codexDataVersion = codexDataVersion
         self.claudeDataVersion = claudeDataVersion
         self.agyDataVersion = agyDataVersion
@@ -285,7 +288,7 @@ public struct OverviewChartData: Equatable, Sendable {
             timeZone: timeZone
         )
         return OverviewChartData(
-            requestSparkline: sparklines.requests,
+            requestSparkline: report.requestEvidence == .unavailable ? [] : sparklines.requests,
             tokenSparkline: sparklines.tokens,
             costSparkline: sparklines.costs,
             dailyBarPoints: barPoints,
@@ -322,7 +325,7 @@ public struct OverviewChartData: Equatable, Sendable {
             let parsedFirst = days.first.flatMap { parseLocalYMD($0.date, timeZone: timeZone) }
             let parsedLast = days.last.flatMap { parseLocalYMD($0.date, timeZone: timeZone) }
             startDate = parsedFirst ?? today
-            endDate = (sourceFilter == .claude && parsedLast != nil) ? parsedLast! : max(today, parsedLast ?? today)
+            endDate = sourceFilter == .claude ? (parsedLast ?? today) : max(today, parsedLast ?? today)
         }
 
         var reqs: [OverviewSparklinePoint] = []
@@ -334,9 +337,7 @@ public struct OverviewChartData: Equatable, Sendable {
             if Task.isCancelled { break }
             let ymd = TimestampNormalizer.dayString(from: cursor, timeZone: timeZone)
             let pt = dayByYMD[ymd]
-            if sourceFilter != .claude {
-                reqs.append(OverviewSparklinePoint(id: ymd, date: cursor, value: Double(pt?.requests ?? 0)))
-            }
+            reqs.append(OverviewSparklinePoint(id: ymd, date: cursor, value: Double(pt?.requests ?? 0)))
             toks.append(OverviewSparklinePoint(id: ymd, date: cursor, value: Double(pt?.totalTokens ?? 0)))
             costs.append(OverviewSparklinePoint(id: ymd, date: cursor, value: max(0, pt?.estimatedCostUsd ?? 0)))
             guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
@@ -396,10 +397,10 @@ public struct OverviewChartData: Equatable, Sendable {
             let allDates = days.compactMap { parseLocalYMD($0.date, timeZone: timeZone) }
             let firstDataDate = positiveDates.min() ?? allDates.min()
             let lastDataDate = positiveDates.max() ?? allDates.max()
-            let isRetired = (sourceFilter == .claude)
+            let usesRecordedSpan = sourceFilter == .claude
             let isOlderThanTwelveMonths = lastDataDate.map { $0 < twelveMonthsAgo } ?? false
 
-            if (isRetired || isOlderThanTwelveMonths),
+            if (usesRecordedSpan || isOlderThanTwelveMonths),
                let first = firstDataDate,
                let last = lastDataDate {
                 windowStart = first
@@ -652,7 +653,8 @@ public struct OverviewCachedBundle: OverviewKeyedEntry {
             ocxFallbackWindowStart: ocxFallbackWindowStart,
             ocxAllReport: ocxAllReport,
             fallbackCodexCutoff: fallbackCodexCutoff,
-            localHistory: key.localHistory
+            localHistory: key.localHistory,
+            clientHistory: key.clientHistory
         )
         let chartData = OverviewChartData.build(from: report, now: now, timeZone: timeZone)
         return OverviewCachedBundle(key: key, report: report, chartData: chartData)
@@ -683,7 +685,8 @@ public struct OverviewCachedBundle: OverviewKeyedEntry {
             ocxFallbackWindowStart: ocxFallbackWindowStart,
             ocxAllReport: ocxAllReport,
             fallbackCodexCutoff: fallbackCodexCutoff,
-            localHistory: key.localHistory
+            localHistory: key.localHistory,
+            clientHistory: key.clientHistory
         )
         guard !Task.isCancelled else { return nil }
         let chartData = OverviewChartData.build(from: report, now: now, timeZone: timeZone)

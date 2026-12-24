@@ -56,9 +56,13 @@ struct SettingsView: View {
     }
 
     private var dataSourcesSection: some View {
-        Section {
+        let sources = DataSourceKind.allCases.filter {
+            !DataSourceKind.localAdditions.contains($0) || !store.isSourceEnabled($0)
+                || ($0 == .splash ? store.snapshot.localModel != nil : store.snapshot.clientHistory?.hasUsage($0) == true)
+        }
+        return Section {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(DataSourceKind.allCases.enumerated()), id: \.element.id) { idx, source in
+                ForEach(Array(sources.enumerated()), id: \.element.id) { idx, source in
                     if idx > 0 {
                         HairlineDivider()
                     }

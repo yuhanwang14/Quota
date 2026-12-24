@@ -431,7 +431,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         case 2:
             let costValueText = CostDisplayHelper.panelSummaryCostText(s)
             let costSubtitle = Self.dailyAverageCostSubtitle(summary: s, locale: locale)
-            let costTooltip = overviewCostTooltip(summary: s, sourceFilter: report.sourceFilter)
+            let costTooltip = overviewCostTooltip(report: report)
             metricCardWithSparkline(
                 title: QuotaL10n.string(CostDisplayHelper.isPureActualOverviewSpend(s) ? "usage.cost.actual_spend" : "usage.cost.api_estimate", locale: locale),
                 value: costValueText,
@@ -602,7 +602,9 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         .hoverCard(tooltip)
     }
 
-    private func overviewCostTooltip(summary: OverviewSummary, sourceFilter: OverviewSourceFilter) -> String {
+    private func overviewCostTooltip(report: OverviewReport) -> String {
+        let sourceFilter = report.sourceFilter
+        let summary = report.summary
         var lines: [String] = [QuotaL10n.string("usage.cost_tooltip.api_estimate_header", locale: locale)]
         if sourceFilter.includesOcx {
             lines.append(QuotaL10n.format("usage.cost_tooltip.ocx_native", locale: locale, MetricFormatters.formatCostUsd(summary.ocxNativeCostUsd)))
@@ -613,13 +615,14 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         }
         if sourceFilter.includesClaude {
             lines.append(QuotaL10n.format("usage.cost_tooltip.claude_code", locale: locale, MetricFormatters.formatCostUsd(summary.claudeEstimatedCostUsd)))
-            if sourceFilter == .claude {
+            if sourceFilter == .claude, report.requestEvidence != .complete {
                 lines.append(QuotaL10n.string("detail.report.tooltip.claude_cache_note", table: "Detail", locale: locale))
             }
         }
         if sourceFilter.includesAgy {
             lines.append(QuotaL10n.format("usage.cost_tooltip.antigravity", locale: locale, MetricFormatters.formatCostUsd(summary.agyEstimatedCostUsd)))
         }
+        lines += CostDisplayHelper.clientCostLines(report.sourceTotals, locale: locale)
         if let actual = summary.actualSpendUsd, actual >= 0, sourceFilter.includesOcx {
             lines.append(QuotaL10n.format("usage.cost_tooltip.including_actual_deepseek", locale: locale, MetricFormatters.formatCostUsd(actual)))
         }

@@ -209,7 +209,7 @@ struct QuotaAppLocalizationTests {
         #expect(QuotaL10n.string("detail.overview.tooltip.unpriced_excluded", table: "Detail", languageCode: "zh-Hans") == "未定价模型 %@（未计入）")
         #expect(QuotaL10n.format("menubar.card.dual_line", locale: en, "Claude", "62%", "41%") == "Claude: 5h 62% · Week 41%")
         #expect(QuotaL10n.format("menubar.card.dual_line", locale: zh, "Claude", "62%", "41%") == "Claude：5h 62% · 周 41%")
-        #expect(DataSourceKind.codex.displayName(locale: en) == "Native Codex")
+        #expect(DataSourceKind.codex.displayName(locale: en) == "Codex")
         #expect(MenuBarMode.logoAndTokens.displayTitle(locale: en) == "Logo & Tokens")
         #expect(MenuBarMode.logoAndTokens.displayTitle(locale: zh) == "图标与今日 token")
     }
@@ -225,9 +225,9 @@ struct QuotaAppLocalizationTests {
 
         #expect(QuotaL10n.string("detail.report.tooltip.claude_cache_note", table: "Detail", locale: zh) == "缓存写入按 5m 价 · 上下文未分段")
         #expect(QuotaL10n.string("detail.report.tooltip.claude_cache_note", table: "Detail", locale: en) == "Cache writes use the 5-minute rate · No context tiers")
-        #expect(QuotaL10n.format("detail.report.stats.cov.codex_measured", table: "Detail", locale: zh, "12") == "Codex 原生：12")
-        #expect(QuotaL10n.format("detail.report.stats.cov.codex_measured", table: "Detail", locale: en, "12") == "Native Codex: 12")
-        #expect(QuotaL10n.format("usage.cost_tooltip.ocx_included", locale: zh, "$1.00") == "ocx 自带：$1.00")
+        #expect(QuotaL10n.format("detail.report.stats.cov.codex_measured", table: "Detail", locale: zh, "12") == "Codex：12")
+        #expect(QuotaL10n.format("detail.report.stats.cov.codex_measured", table: "Detail", locale: en, "12") == "Codex: 12")
+        #expect(QuotaL10n.format("usage.cost_tooltip.ocx_included", locale: zh, "$1.00") == "OpenCodex：$1.00")
         #expect(QuotaL10n.format("menubar.card.updated", locale: zh, "刚刚") == "更新：刚刚")
 
         let agyOne = QuotaL10n.resource("detail.report.stats.cov.agy_measured", defaultValue: "agy Measured: \(Int64(1)) steps", table: "Detail")
@@ -254,7 +254,7 @@ struct QuotaAppLocalizationTests {
 
         #expect(QuotaL10n.format("usage.agy_banner.cached_age", locale: en, "5m ago") == "Using cached data from 5m ago")
         #expect(QuotaL10n.format("detail.common.refresh_failed_cached", table: "Detail", locale: en, "Timeout") == "Refresh failed (Timeout), showing cached data")
-        #expect(QuotaL10n.format("detail.overview.notice.loading_ocx_range", table: "Detail", locale: en, "Last 7 Days") == "Loading ocx data (Last 7 Days)…")
+        #expect(QuotaL10n.format("detail.overview.notice.loading_ocx_range", table: "Detail", locale: en, "Last 7 Days") == "Loading OpenCodex data (Last 7 Days)…")
     }
 
     @Test("Round 5 M3: Widget and iOS views localize CompanionAccount names instead of reading raw account.name")

@@ -4,7 +4,7 @@ import QuotaShared
 struct SplashUsage {
     private static let provider = ProviderID(rawValue: "splash-local")
     private static let proxyProvider = ProviderID(rawValue: "qwen-local")
-    private static func isProxyCopy(_ row: UsageModelRow) -> Bool {
+    static func isProxyCopy(_ row: UsageModelRow) -> Bool {
         row.provider == proxyProvider && row.model == ModelPriceCatalog.managedLocalModel
     }
 
@@ -20,7 +20,7 @@ struct SplashUsage {
     ) {
         let history = source.includesSplash && history?.timeZone == timeZone ? history : nil
         let nativeDays = history?.selected(range, now: now) ?? [:]
-        let undated = range == .all ? history?.unassigned ?? .init() : .init()
+        let undated = history?.undated(in: range, now: now) ?? .init()
         metrics = nativeDays.values.reduce(undated) { $0.adding($1) }
         let aggregate = proxy?.models.filter(Self.isProxyCopy) ?? []
         let proxyDays = proxy?.days ?? []

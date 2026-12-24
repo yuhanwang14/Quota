@@ -749,6 +749,74 @@
         }
       }
     },
+    "detail.cursor.timeline.month": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Month"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "月份"
+          }
+        }
+      }
+    },
+    "detail.cursor.timeline.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations started"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建对话"
+          }
+        }
+      }
+    },
+    "detail.cursor.timeline.info": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on creation dates. These records don’t contain token counts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按对话创建日期统计。这些记录没有 Token 数。"
+          }
+        }
+      }
+    },
+    "detail.cursor.timeline.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话数"
+          }
+        }
+      }
+    },
     "detail.cursor.upstream_updated_age": {
       "extractionState": "manual",
       "localizations": {
@@ -874,13 +942,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx Coverage & Truncation Flags"
+            "value": "OpenCodex Coverage & Truncation Flags"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 覆盖率与截断标志"
+            "value": "OpenCodex 覆盖率与截断标志"
           }
         }
       }
@@ -1333,13 +1401,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No ocx proxy data"
+            "value": "No OpenCodex data"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂无 ocx 代理数据"
+            "value": "暂无 OpenCodex数据"
           }
         }
       }
@@ -1401,13 +1469,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex / ocx cutoff: %@"
+            "value": "Codex / OpenCodex cutoff: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex / ocx 切分点：%@"
+            "value": "Codex / OpenCodex 切分点：%@"
           }
         }
       }
@@ -1537,13 +1605,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native Codex read failed (%@)"
+            "value": "Codex read failed (%@)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生读取失败（%@）"
+            "value": "Codex读取失败（%@）"
           }
         }
       }
@@ -1554,13 +1622,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native Codex partial read (%@)"
+            "value": "Codex partial read (%@)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生部分读取（%@）"
+            "value": "Codex部分读取（%@）"
           }
         }
       }
@@ -1571,13 +1639,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "zstd not found for Native Codex, excluded from Overview"
+            "value": "zstd not found for Codex, excluded from Overview"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生未找到 zstd，未计入总览"
+            "value": "Codex未找到 zstd，未计入总览"
           }
         }
       }
@@ -1588,13 +1656,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "zstd not found for Native Codex, some compressed logs skipped"
+            "value": "zstd not found for Codex, some compressed logs skipped"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生未找到 zstd，部分压缩文件未解压"
+            "value": "Codex未找到 zstd，部分压缩文件未解压"
           }
         }
       }
@@ -1605,13 +1673,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loading ocx data (%@)…"
+            "value": "Loading OpenCodex data (%@)…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在读取 ocx %@ 数据…"
+            "value": "正在读取 OpenCodex %@ 数据…"
           }
         }
       }
@@ -1622,13 +1690,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx read failed (%@)"
+            "value": "OpenCodex read failed (%@)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 读取失败（%@）"
+            "value": "OpenCodex 读取失败（%@）"
           }
         }
       }
@@ -1639,13 +1707,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx read failed (%@), showing cached data"
+            "value": "OpenCodex read failed (%@), showing cached data"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 读取失败（%@），当前显示缓存"
+            "value": "OpenCodex 读取失败（%@），当前显示缓存"
           }
         }
       }
@@ -3022,19 +3090,19 @@
         }
       }
     },
-    "detail.report.metric.requests.claude_tooltip": {
+    "detail.report.metric.requests.unavailable_tooltip": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code’s statistics cache has no API request count.\nActive Days: %@"
+            "value": "These records don’t include request counts.\nActive Days: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 统计缓存未提供 API 请求数。\n活跃天数：%@"
+            "value": "这些记录不含请求数。\n活跃天数：%@"
           }
         }
       }
@@ -3210,13 +3278,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native Codex: %@"
+            "value": "Codex: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生：%@"
+            "value": "Codex：%@"
           }
         }
       }

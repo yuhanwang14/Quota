@@ -337,12 +337,21 @@ enum CostDisplayHelper {
         return MetricFormatters.formatEstimatedCostUsd(amount, unpricedTokens: summary.unpricedTokens)
     }
 
+    static func clientCostLines(_ sources: [SourceUsageTotal]?, locale: Locale) -> [String] {
+        (sources ?? []).compactMap { total in
+            guard let kind = total.source.sourceKind, DataSourceKind.localAdditions.contains(kind),
+                  kind != .splash, total.tokens > 0, let cost = total.cost else { return nil }
+            return kind.displayName(locale: locale) + " · " + MetricFormatters.formatCostUsd(cost)
+        }
+    }
+
     static func overviewSummaryTooltip(
         summary: OverviewSummary,
         includesOcx: Bool,
         includesAgy: Bool,
         includesCodex: Bool = false,
         includesClaude: Bool = false,
+        sources: [SourceUsageTotal]? = nil,
         locale: Locale = .current
     ) -> String {
         var lines: [String] = [QuotaL10n.string("usage.cost_tooltip.api_estimate_header", locale: locale)]
@@ -359,6 +368,7 @@ enum CostDisplayHelper {
         if includesAgy {
             lines.append(QuotaL10n.format("usage.cost_tooltip.antigravity", locale: locale, MetricFormatters.formatCostUsd(summary.agyEstimatedCostUsd)))
         }
+        lines += clientCostLines(sources, locale: locale)
         if let actual = summary.actualSpendUsd, actual >= 0 {
             lines.append(QuotaL10n.format("usage.cost_tooltip.including_actual_deepseek", locale: locale, MetricFormatters.formatCostUsd(actual)))
         }

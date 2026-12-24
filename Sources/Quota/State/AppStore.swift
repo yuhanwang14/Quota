@@ -8,71 +8,57 @@ enum DetailSidebarItem: String, CaseIterable, Identifiable, Sendable {
     case ocx
     case codex
     case claude
+    case claudeDesktop
     case antigravity
+    case splash
     case cursor
+    case openCode
+    case pi
+    case vscode
+    case ccSwitch
     case diagnostics
     case settings
 
     var id: String { rawValue }
 
+    var sourceKind: DataSourceKind? {
+        self == .antigravity ? .agy : DataSourceKind(rawValue: rawValue)
+    }
+
+    var filter: OverviewSourceFilter? {
+        sourceKind.flatMap { OverviewSourceFilter(rawValue: $0.rawValue) }
+    }
+
+    static func target(for filter: OverviewSourceFilter) -> Self {
+        filter == .agy ? .antigravity : Self(rawValue: filter.rawValue) ?? .overview
+    }
+
     var localizedTitle: LocalizedStringResource {
         switch self {
         case .overview: return QuotaL10n.resource("sidebar.overview")
-        case .ocx: return QuotaL10n.resource("sidebar.ocx")
-        case .codex: return QuotaL10n.resource("sidebar.codex")
-        case .claude: return QuotaL10n.resource("sidebar.claude")
-        case .antigravity: return QuotaL10n.resource("sidebar.antigravity")
-        case .cursor: return QuotaL10n.resource("sidebar.cursor")
         case .diagnostics: return QuotaL10n.resource("sidebar.diagnostics")
         case .settings: return QuotaL10n.resource("sidebar.settings")
+        default: return sourceKind?.localizedDisplayName ?? QuotaL10n.resource("sidebar.overview")
         }
     }
 
     func displayTitle(locale: Locale) -> String {
         switch self {
         case .overview: return QuotaL10n.string("sidebar.overview", locale: locale)
-        case .ocx: return QuotaL10n.string("sidebar.ocx", locale: locale)
-        case .codex: return QuotaL10n.string("sidebar.codex", locale: locale)
-        case .claude: return QuotaL10n.string("sidebar.claude", locale: locale)
-        case .antigravity: return QuotaL10n.string("sidebar.antigravity", locale: locale)
-        case .cursor: return QuotaL10n.string("sidebar.cursor", locale: locale)
         case .diagnostics: return QuotaL10n.string("sidebar.diagnostics", locale: locale)
         case .settings: return QuotaL10n.string("sidebar.settings", locale: locale)
+        default: return sourceKind?.displayName(locale: locale) ?? QuotaL10n.string("sidebar.overview", locale: locale)
         }
     }
 
-    var logo: SourceLogo? {
-        switch self {
-        case .ocx: return .ocx
-        case .codex: return .codex
-        case .claude: return .claude
-        case .antigravity: return .antigravity
-        case .cursor: return .grokBuild
-        case .overview, .diagnostics, .settings: return nil
-        }
-    }
-
-    var sourceKind: DataSourceKind? {
-        switch self {
-        case .ocx: return .ocx
-        case .codex: return .codex
-        case .claude: return .claude
-        case .antigravity: return .agy
-        case .cursor: return .cursor
-        case .overview, .diagnostics, .settings: return nil
-        }
-    }
+    var logo: SourceLogo? { sourceKind.map(SourceLogo.forSource) }
 
     var systemImage: String {
         switch self {
         case .overview: return "square.grid.2x2"
-        case .ocx: return "network"
-        case .codex: return "terminal"
-        case .claude: return "sparkles"
-        case .antigravity: return "waveform.path.ecg"
-        case .cursor: return "cursorarrow.rays"
         case .diagnostics: return "stethoscope"
         case .settings: return "gearshape"
+        default: return logo?.fallbackSymbol ?? "desktopcomputer"
         }
     }
 }
@@ -107,6 +93,7 @@ final class AppStore {
     private let desktopWidgets = DesktopWidgetPublisher()
     private var companionSync: CompanionSyncController!
     private let localController: LocalModelController
+    private let clientController: ClientHistoryController
     private let overviewReportCache = OverviewReportCache()
     private let panelOverviewCache = PanelOverviewCache()
     @ObservationIgnored
@@ -181,6 +168,7 @@ final class AppStore {
         set { detailState.detailOcxSurface = newValue }
     }
     var detailCodexRange: UsageRange = .all
+    var detailClientRange: UsageRange = .all
     var detailClaudeRange: UsageRange = .all
     var detailAgyRange: UsageRange = .all
     var diagnosticsSnapshot: DiagnosticsSnapshot? { detailState.diagnosticsSnapshot }
@@ -223,9 +211,11 @@ final class AppStore {
         cacheStore: SnapshotCacheStore = SnapshotCacheStore(),
         defaults: UserDefaults = .standard,
         coordinator: RefreshCoordinator? = nil,
-        localController: LocalModelController = LocalModelController()
+        localController: LocalModelController = LocalModelController(),
+        clientController: ClientHistoryController = ClientHistoryController()
     ) {
         self.localController = localController
+        self.clientController = clientController
         self.preferencesStore = preferencesStore
         self.defaults = defaults
 
@@ -309,6 +299,10 @@ final class AppStore {
                 self?.setCompanionSyncEnabled(false)
             }
         )
+        clientController.onChange = { [weak self] in
+            guard let self else { return }
+            self.applySnapshot(self.snapshot)
+        }
         localController.onChange = { [weak self] in
             guard let self else { return }
             self.applySnapshot(self.snapshot)
@@ -363,7 +357,8 @@ final class AppStore {
         guard snapshotTask == nil else { return }
         updatePowerCondition()
         updateController.start()
-        localController.start(timeZone: currentTimeZone())
+        if isSourceEnabled(.splash) { localController.start(timeZone: currentTimeZone()) }
+        clientController.start(timeZone: currentTimeZone(), disabled: preferences.disabledSources)
         companionSync.start()
         desktopWidgets.syncLanguageCode(resolvedLanguageCode, forceReload: false)
         desktopWidgets.start { [weak self] in
@@ -395,6 +390,7 @@ final class AppStore {
         desktopWidgets.stop()
         companionSync.stop()
         localController.stop()
+        clientController.stop()
         snapshotTask?.cancel()
         snapshotTask = nil
         overviewReportCache.reset()
@@ -411,6 +407,7 @@ final class AppStore {
 
     func onPanelWillOpen() {
         localController.refresh(ifOlderThan: 4)
+        clientController.refresh(ifOlderThan: 12)
         let initialTab = snapshot.preferredPanelTab
         selectedTab = initialTab
         panelModelFamily = nil
@@ -458,6 +455,7 @@ final class AppStore {
 
     func refreshNow(deepProbe: Bool) {
         localController.refresh()
+        clientController.refresh()
         let tab: PanelTabKind? = isPanelVisible ? selectedTab : nil
         let range: UsageRange? = (isPanelVisible && selectedTab == .usage) ? selectedUsageRange : nil
         let includeHistory = isPanelVisible && (selectedTab == .usage && selectedUsageRange == .all)
@@ -472,6 +470,7 @@ final class AppStore {
     }
 
     func retrySource(_ key: RefreshSourceKey) {
+        if key == .claudeHistory { clientController.refresh() }
         Task { [coordinator] in
             await coordinator.refreshSource(key)
         }
@@ -481,7 +480,12 @@ final class AppStore {
         localController.refresh(timeZone: currentTimeZone())
     }
 
+    func refreshClientHistory() {
+        clientController.refresh(timeZone: currentTimeZone())
+    }
+
     func refreshAllHistorySources() {
+        refreshClientHistory()
         refreshLocalModel()
         let overviewRange = detailOverviewRange
         Task { [coordinator] in
@@ -519,6 +523,7 @@ final class AppStore {
     }
 
     func onDetailWindowOpened() {
+        clientController.refresh(ifOlderThan: 12)
         isDetailWindowOpen = true
         refreshAccessibilityFlags()
         detailState.onDetailWindowOpened()
@@ -567,9 +572,10 @@ final class AppStore {
         }()
         return OverviewCacheKey(
             ocxDataVersion: ocxVersion,
-            localHistory: resolvedFilter.includesSplash && ocxSurface == .all ? snapshot.localModel?.history : nil,
+            localHistory: resolvedFilter.includesSplash && ocxSurface == .all ? snapshot.reconciledLocalHistory : nil,
+            clientHistory: ocxSurface == .all ? snapshot.clientHistory?.filtered(to: resolvedFilter) : nil,
             codexDataVersion: resolvedFilter.includesCodex ? codexTokenDataVersion : 0,
-            claudeDataVersion: resolvedFilter.includesClaude ? claudeDataVersion : 0,
+            claudeDataVersion: resolvedFilter.includesClaude || resolvedFilter == .claudeDesktop ? claudeDataVersion : 0,
             agyDataVersion: resolvedFilter.includesAgy ? agyTokenDataVersion : 0,
             range: resolvedRange,
             sourceFilter: resolvedFilter,
@@ -596,6 +602,10 @@ final class AppStore {
             ensureDetailReportCurrent(range: detailClaudeRange, sourceFilter: .claude, ocxSurface: .all, now: now)
         case .antigravity:
             ensureDetailReportCurrent(range: detailAgyRange, sourceFilter: .agy, ocxSurface: .all, now: now)
+        case .claudeDesktop, .splash, .openCode, .pi, .vscode, .ccSwitch:
+            if let filter = selectedDetailSidebar.filter {
+                ensureDetailReportCurrent(range: detailClientRange, sourceFilter: filter, ocxSurface: .all, now: now)
+            }
         case .cursor, .diagnostics, .settings:
             overviewReportCache.cancelInFlight()
         }
@@ -615,7 +625,7 @@ final class AppStore {
         let codexTokens = (sourceFilter.includesCodex && availability.isActive(.codex))
             ? snapshot.codexTokenHistory.value
             : nil
-        let claudeSummary = (sourceFilter.includesClaude && availability.isActive(.claude))
+        let claudeSummary = ((sourceFilter.includesClaude || sourceFilter == .claudeDesktop) && availability.isActive(.claude))
             ? snapshot.claudeHistory.value
             : nil
         let agySummary = (sourceFilter.includesAgy && availability.isActive(.agy))
@@ -654,6 +664,10 @@ final class AppStore {
     }
 
     func refreshDiagnostics(force: Bool = false) async {
+        if force {
+            refreshClientHistory()
+            refreshLocalModel()
+        }
         await detailState.refreshDiagnostics(force: force)
     }
 
@@ -757,6 +771,12 @@ final class AppStore {
                 prefs.disabledSources.insert(source)
             }
         }
+        if source == .splash {
+            if enabled, snapshotTask != nil { localController.start(timeZone: currentTimeZone()) }
+            if !enabled { localController.stop() }
+        } else if DataSourceKind.meteredClients.contains(source) {
+            clientController.refresh(disabled: preferences.disabledSources)
+        }
         snapshot.applyingDisabledSources(preferences.disabledSources)
         applySnapshot(snapshot)
     }
@@ -791,6 +811,10 @@ final class AppStore {
         if snapshot.sourceAvailability.state(for: source) == .notInstalled {
             return (QuotaL10n.string("settings.source.status.not_installed", locale: locale), false)
         }
+        if snapshot.clientHistory?.isIncomplete(source) == true
+            || source == .splash && (snapshot.reconciledLocalHistory?.unassigned.requests ?? 0) > 0 {
+            return (QuotaL10n.string("settings.source.status.partial", locale: locale), false)
+        }
         switch source {
         case .ocx:
             if let err = snapshot.ocxAccounts.lastError
@@ -821,8 +845,11 @@ final class AppStore {
                 return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
             return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
+        case .claudeDesktop, .splash, .openCode, .pi, .vscode, .ccSwitch:
+            return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
         case .claude:
-            if let err = snapshot.claudeHistory.lastError {
+            if let err = snapshot.claudeHistory.lastError,
+               err != .fileMissing || snapshot.clientHistory?.hasUsage(.claude) != true {
                 return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
             return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
@@ -980,6 +1007,7 @@ final class AppStore {
 
     func handleSystemWake() {
         localController.setAsleep(false)
+        clientController.setAsleep(false)
         companionSync.systemDidWake()
         Task { [coordinator] in
             await coordinator.handleSystemWake()
@@ -988,6 +1016,7 @@ final class AppStore {
 
     func handleSystemWillSleep() {
         localController.setAsleep(true)
+        clientController.setAsleep(true)
         companionSync.systemWillSleep()
     }
 
@@ -996,6 +1025,7 @@ final class AppStore {
         currentTimeZoneIdentifier = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier)?.identifier
             ?? TimeZone.current.identifier
         localController.refresh(timeZone: currentTimeZone())
+        refreshClientHistory()
         var activeRollingQueries: [UsageQueryKey] = []
         if isDetailWindowOpen {
             switch selectedDetailSidebar {
@@ -1110,7 +1140,8 @@ final class AppStore {
         let tz = currentTimeZone()
         return OverviewCacheKey(
             ocxDataVersion: ocxUsageVersions[range, default: 0],
-            localHistory: snapshot.localModel?.history,
+            localHistory: snapshot.reconciledLocalHistory,
+            clientHistory: snapshot.clientHistory,
             codexDataVersion: codexTokenDataVersion,
             claudeDataVersion: claudeDataVersion,
             agyDataVersion: agyTokenDataVersion,
@@ -1215,7 +1246,10 @@ final class AppStore {
 
     private func applySnapshot(_ incoming: CoordinatorSnapshot) {
         var resolved = incoming
-        resolved.localModel = localController.snapshot
+        resolved.attachLocalUsage(
+            model: localController.snapshot, history: clientController.history,
+            updatedAt: clientController.updatedAt, disabled: preferences.disabledSources
+        )
         let isWaitingForInitialData = !incoming.hasProbedSourceAvailability && !Self.hasAnyCachedContent(incoming)
         if isWaitingForInitialData {
             Self.applyingInitialRefreshingFlags(to: &resolved)
@@ -1289,6 +1323,7 @@ final class AppStore {
         snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
         snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.agyPollIntervalSeconds)
         applyingInitialRefreshingFlags(to: &snapshot)
+        snapshot.attachLocalUsage(model: nil, history: nil, updatedAt: nil, disabled: preferences.disabledSources)
         snapshot.applyingDisabledSources(preferences.disabledSources)
         return snapshot
     }
