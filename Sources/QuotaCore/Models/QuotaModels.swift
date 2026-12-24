@@ -166,16 +166,28 @@ public enum DataSourceKind: String, Codable, CaseIterable, Hashable, Identifiabl
     case codex
     case claude
     case cursor
+    case claudeDesktop
+    case splash
+    case openCode
+    case pi
+    case vscode
+    case ccSwitch
 
     public var id: String { rawValue }
 
     public var localizedDisplayName: LocalizedStringResource {
         switch self {
-        case .ocx: return CoreL10n.resource("source.ocx_proxy", defaultValue: "ocx Proxy")
+        case .ocx: return CoreL10n.resource("source.ocx_proxy", defaultValue: "OpenCodex")
         case .agy: return LocalizedStringResource(stringLiteral: "Antigravity")
-        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Native Codex")
+        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Codex")
         case .claude: return LocalizedStringResource(stringLiteral: "Claude Code")
-        case .cursor: return LocalizedStringResource(stringLiteral: "Grok Build (Cursor)")
+        case .cursor: return CoreL10n.resource("source.cursor", defaultValue: "Cursor")
+        case .claudeDesktop: return CoreL10n.resource("source.claude_desktop", defaultValue: "Claude Desktop")
+        case .splash: return CoreL10n.resource("source.splash", defaultValue: "Splash")
+        case .openCode: return CoreL10n.resource("source.open_code", defaultValue: "OpenCode")
+        case .pi: return CoreL10n.resource("source.pi", defaultValue: "Pi")
+        case .vscode: return CoreL10n.resource("source.vs_code", defaultValue: "VS Code")
+        case .ccSwitch: return CoreL10n.resource("source.cc_switch", defaultValue: "CC Switch")
         }
     }
 
@@ -185,7 +197,13 @@ public enum DataSourceKind: String, Codable, CaseIterable, Hashable, Identifiabl
         case .agy: return "Antigravity"
         case .codex: return CoreL10n.string("source.codex_native", locale: locale)
         case .claude: return "Claude Code"
-        case .cursor: return "Grok Build (Cursor)"
+        case .cursor: return CoreL10n.string("source.cursor", locale: locale)
+        case .claudeDesktop: return CoreL10n.string("source.claude_desktop", locale: locale)
+        case .splash: return CoreL10n.string("source.splash", locale: locale)
+        case .openCode: return CoreL10n.string("source.open_code", locale: locale)
+        case .pi: return CoreL10n.string("source.pi", locale: locale)
+        case .vscode: return CoreL10n.string("source.vs_code", locale: locale)
+        case .ccSwitch: return CoreL10n.string("source.cc_switch", locale: locale)
         }
     }
 
@@ -196,7 +214,7 @@ public enum DataSourceKind: String, Codable, CaseIterable, Hashable, Identifiabl
     public var supportsQuota: Bool {
         switch self {
         case .ocx, .agy: return true
-        case .codex, .claude, .cursor: return false
+        case .codex, .claude, .cursor, .claudeDesktop, .splash, .openCode, .pi, .vscode, .ccSwitch: return false
         }
     }
 }

@@ -43,6 +43,7 @@ public struct CompanionStateFingerprint: Equatable, Sendable {
     private let starredAccountIDs: Set<String>
     private let usageStamps: [UsageStateStamp]
     private let localHistory: LocalModelHistory?
+    private let clientHistory: ClientUsageHistory?
     private let sourceAvailability: SourceInstallationState
     private let disabledSources: Set<DataSourceKind>
     private let capacityMultiplierOverrides: [String: Double]
@@ -52,7 +53,8 @@ public struct CompanionStateFingerprint: Equatable, Sendable {
     public init(snapshot: CoordinatorSnapshot, preferences: UserPreferences, now: Date, timeZone: TimeZone) {
         let focus = snapshot.focusStatus(preferences: preferences)
         self.alertLevel = CompanionAlertLevel(focus.alertLevel)
-        self.localHistory = snapshot.localModel?.history
+        self.localHistory = snapshot.companionLocalHistory(disabled: preferences.disabledSources)
+        self.clientHistory = snapshot.companionClients(disabled: preferences.disabledSources)
         self.quotaAccounts = CompanionSnapshotProjector.activeQuotaAccounts(in: snapshot, preferences: preferences)
             .map { $0.withoutFetchTimestamp() }
         self.starredAccountIDs = focus.resolvedPinnedIDs

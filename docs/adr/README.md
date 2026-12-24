@@ -42,3 +42,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0038](0038-family-usage-views.md) | Rank model families and show their share of the selected period |
 | [0039](0039-request-completeness.md) | Carry request count completeness across devices |
 | [0040](0040-usage-inspection.md) | Separate date inspection from period totals and layout selection |
+| [0041](0041-local-client-usage.md) | Reconcile local client usage with proxy history |

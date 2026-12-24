@@ -8,31 +8,21 @@ public enum OverviewSourceFilter: String, CaseIterable, Codable, Sendable, Ident
     case claude
     case agy
     case splash
+    case claudeDesktop
+    case openCode
+    case pi
+    case vscode
+    case ccSwitch
 
     public var id: String { rawValue }
 
     public var localizedTitle: LocalizedStringResource {
-        switch self {
-        case .all: return CoreL10n.resource("overview.filter.all", defaultValue: "All Sources")
-        case .ocx: return CoreL10n.resource("source.ocx_proxy", defaultValue: "ocx Proxy")
-        case .codex: return CoreL10n.resource("source.codex_native", defaultValue: "Native Codex")
-        case .claude: return LocalizedStringResource(stringLiteral: "Claude Code")
-        case .agy: return LocalizedStringResource(stringLiteral: "Antigravity")
-        case .splash: return LocalizedStringResource(stringLiteral: "Splash")
-        }
+        sourceKind?.localizedDisplayName ?? CoreL10n.resource("overview.filter.all", defaultValue: "All Sources")
     }
 
     public func displayTitle(locale: Locale) -> String {
-        switch self {
-        case .all: return CoreL10n.string("overview.filter.all", locale: locale)
-        case .ocx: return CoreL10n.string("source.ocx_proxy", locale: locale)
-        case .codex: return CoreL10n.string("source.codex_native", locale: locale)
-        case .claude: return "Claude Code"
-        case .agy: return "Antigravity"
-        case .splash: return "Splash"
-        }
+        sourceKind?.displayName(locale: locale) ?? CoreL10n.string("overview.filter.all", locale: locale)
     }
-
     public var displayTitle: String {
         displayTitle(locale: .current)
     }
@@ -44,13 +34,7 @@ public enum OverviewSourceFilter: String, CaseIterable, Codable, Sendable, Ident
     public var includesAgy: Bool { self == .all || self == .agy }
 
     public var sourceKind: DataSourceKind? {
-        switch self {
-        case .all, .splash: return nil
-        case .ocx: return .ocx
-        case .codex: return .codex
-        case .claude: return .claude
-        case .agy: return .agy
-        }
+        DataSourceKind(rawValue: rawValue)
     }
 }
 
@@ -723,7 +707,8 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         ocxFallbackWindowStart: Date? = nil,
         ocxAllReport: UsageReport? = nil,
         fallbackCodexCutoff: Date? = nil,
-        localHistory: LocalModelHistory? = nil
+        localHistory: LocalModelHistory? = nil,
+        clientHistory: ClientUsageHistory? = nil
     ) -> OverviewReport {
         let includeOcx = sourceFilter.includesOcx
         let includeCodex = sourceFilter.includesCodex
@@ -803,14 +788,23 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         if agyAgg.steps > 0 || agyAgg.totalTokens > 0 { participating.append(.agy) }
 
         let splash = SplashUsage(
-            history: localHistory, proxy: effectiveOcx, range: range, source: sourceFilter, now: now, timeZone: timeZone
+            history: localHistory?.dated(using: [ocx, ocxAllReport]),
+            proxy: effectiveOcx, range: range, source: sourceFilter, now: now, timeZone: timeZone
         )
         let ocxSummary = splash.onlyProxyCopies ? nil : effectiveOcx?.summary
         if effectiveOcx != nil && !splash.onlyProxyCopies { participating.insert(.ocx, at: 0) }
+        let clients = ClientContribution(
+            history: clientHistory, timeZone: timeZone, filter: sourceFilter,
+            range: range, allowedDates: allowedDates, archive: claude, ocx: effectiveOcx,
+            codexDays: codexAgg.matchingDays, agyDays: agyAgg.matchingDays
+        )
+        for source in clients.sources where !participating.contains(source) { participating.append(source) }
+        let localClaude = clients.totals[.claude] ?? ClientCounts()
         let native = splash.metrics
-        let ocxRequests = splash.adjustedCount(max(0, ocxSummary?.requests ?? 0), removing: \.requests, adding: native.requests)
-        let ocxMeasured = min(ocxRequests, splash.adjustedCount(max(0, ocxSummary?.measuredRequests ?? 0), removing: \.measuredRequests, adding: native.requests))
-        let ocxExcluded = splash.adjustedCount(max(0, ocxSummary?.excludedRequests ?? 0), removing: \.excludedRequests, adding: 0)
+        let reportedLocal = SaturatingMath.addInt(native.requests, clients.all.requests)
+        let ocxRequests = splash.adjustedCount(max(0, ocxSummary?.requests ?? 0), removing: \.requests, adding: reportedLocal)
+        let ocxMeasured = min(ocxRequests, splash.adjustedCount(max(0, ocxSummary?.measuredRequests ?? 0), removing: \.measuredRequests, adding: reportedLocal))
+        let ocxExcluded = splash.adjustedCount(max(0, ocxSummary?.excludedRequests ?? 0), removing: \.excludedRequests, adding: clients.all.unpricedRequests)
         let codexRequests = max(0, codexAgg.requests)
         let codexExcluded = max(0, codexAgg.unpricedRequests)
         let agySteps = max(0, agyAgg.steps)
@@ -821,11 +815,11 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         let totalExcluded = SaturatingMath.addInt(ocxExcluded, SaturatingMath.addInt(codexExcluded, agyExcluded))
         let coverageRatio = totalRequests > 0 ? Double(totalMeasured) / Double(totalRequests) : 0.0
 
-        let normalizedOcxInput = splash.adjusted(normalizeOcxInputTokens(ocxSummary), removing: \.inputTokens, adding: native.inputTokens)
-        let ocxOutput = splash.adjusted(max(0, ocxSummary?.outputTokens ?? 0), removing: \.outputTokens, adding: native.outputTokens)
-        let ocxTotal = splash.adjusted(max(0, ocxSummary?.totalTokens ?? 0), removing: \.totalTokens, adding: native.totalTokens)
-        let ocxCacheRead = splash.adjusted(max(0, ocxSummary?.cachedInputTokens ?? 0), removing: \.cacheReadInputTokens, adding: native.cacheReadTokens)
-        let ocxCacheWrite = splash.adjusted(max(Int64(0), ocxSummary?.cacheCreationInputTokens ?? 0), removing: \.cacheCreationInputTokens, adding: 0)
+        let normalizedOcxInput = splash.adjusted(normalizeOcxInputTokens(ocxSummary), removing: \.inputTokens, adding: SaturatingMath.add(native.inputTokens, clients.all.input))
+        let ocxOutput = splash.adjusted(max(0, ocxSummary?.outputTokens ?? 0), removing: \.outputTokens, adding: SaturatingMath.add(native.outputTokens, clients.all.output))
+        let ocxTotal = splash.adjusted(max(0, ocxSummary?.totalTokens ?? 0), removing: \.totalTokens, adding: SaturatingMath.add(native.totalTokens, clients.all.total))
+        let ocxCacheRead = splash.adjusted(max(0, ocxSummary?.cachedInputTokens ?? 0), removing: \.cacheReadInputTokens, adding: SaturatingMath.add(native.cacheReadTokens, clients.all.read))
+        let ocxCacheWrite = splash.adjusted(max(Int64(0), ocxSummary?.cacheCreationInputTokens ?? 0), removing: \.cacheCreationInputTokens, adding: clients.all.write)
 
         let totalInput = SaturatingMath.add(
             SaturatingMath.add(normalizedOcxInput, codexAgg.inputTokensIncludingCache),
@@ -848,12 +842,12 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             SaturatingMath.add(claudeAgg.cacheWriteTokens, agyAgg.cacheWriteTokens)
         )
 
-        var observedInputSum: Int64 = 0
-        var observedReadSum: Int64 = 0
-        var hasObservedDenominator = false
+        var observedInputSum = clients.all.observed
+        var observedReadSum = clients.all.read
+        var hasObservedDenominator = observedInputSum > 0
         if let ocxObserved = splash.observedInput(ocxSummary?.cacheObservedInputTokens), ocxObserved > 0 {
             observedInputSum = SaturatingMath.add(observedInputSum, ocxObserved)
-            observedReadSum = SaturatingMath.add(observedReadSum, ocxCacheRead)
+            observedReadSum = ocxCacheRead
             hasObservedDenominator = true
         }
         let codexObserved = codexAgg.inputTokensIncludingCache
@@ -901,17 +895,18 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         let totalCost = sumOfCosts([
             splash.onlyProxyCopies ? nil : ocxSummary?.estimatedCostUsd,
             splash.hasNative ? 0 : nil,
+            clients.all.cost,
             codexAgg.estimatedCostUsd,
             claudeAgg.estimatedCostUsd,
             agyAgg.estimatedCostUsd
         ])
         let totalUnpriced = SaturatingMath.add(
-            SaturatingMath.add(splash.adjusted(max(0, ocxSummary?.unpricedTokens ?? 0), removing: \.unpricedTokens, adding: 0), codexAgg.unpricedTokens),
+            SaturatingMath.add(splash.adjusted(max(0, ocxSummary?.unpricedTokens ?? 0), removing: \.unpricedTokens, adding: clients.all.unpriced), codexAgg.unpricedTokens),
             SaturatingMath.add(claudeAgg.unpricedTokens, agyAgg.unpricedTokens)
         )
 
         let days = buildDailySeries(
-            ocxDays: effectiveOcx.map { OcxRouteResolution.resolving(splash.days, in: $0) } ?? splash.days,
+            ocxDays: (effectiveOcx.map { OcxRouteResolution.resolving(splash.days, in: $0) } ?? splash.days) + clients.days,
             codexDays: codexAgg.matchingDays,
             claudeDays: claudeAgg.matchingDays,
             agyDays: agyAgg.matchingDays
@@ -937,7 +932,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             ocxNativeCostUsd: ocxSummary?.ocxNativeCostUsd,
             supplementedCostUsd: ocxSummary?.supplementedCostUsd ?? 0,
             codexEstimatedCostUsd: codexAgg.estimatedCostUsd,
-            claudeEstimatedCostUsd: claudeAgg.estimatedCostUsd,
+            claudeEstimatedCostUsd: sumOfCosts([claudeAgg.estimatedCostUsd, localClaude.cost]),
             agyEstimatedCostUsd: agyAgg.estimatedCostUsd,
             actualSpendUsd: ocxSummary?.actualSpendUsd,
             unpricedTokens: totalUnpriced,
@@ -948,11 +943,11 @@ public struct OverviewReport: Equatable, Codable, Sendable {
 
         let coverageBreakdown: OverviewCoverageBreakdown = {
             if let ocxSummary {
-                let hasReported = ocxSummary.hasReportedRequests || splash.hasNative
+                let hasReported = ocxSummary.hasReportedRequests || reportedLocal > 0
                 let hasEstimated = ocxSummary.hasEstimatedRequests
                 let hasUnreported = ocxSummary.hasUnreportedRequests
                 let hasUnsupported = ocxSummary.hasUnsupportedRequests
-                let reported = splash.adjustedCount(ocxSummary.hasReportedRequests ? max(0, ocxSummary.reportedRequests) : 0, removing: \.measuredRequests, adding: native.requests)
+                let reported = splash.adjustedCount(ocxSummary.hasReportedRequests ? max(0, ocxSummary.reportedRequests) : 0, removing: \.measuredRequests, adding: reportedLocal)
                 let estimated = hasEstimated ? max(0, ocxSummary.estimatedRequests) : 0
                 let unreported = hasUnreported ? max(0, ocxSummary.unreportedRequests) : 0
                 let unsupported = hasUnsupported ? max(0, ocxSummary.unsupportedRequests) : 0
@@ -978,7 +973,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 )
             } else {
                 return OverviewCoverageBreakdown(
-                    reportedRequests: native.requests,
+                    reportedRequests: reportedLocal,
                     estimatedRequests: 0,
                     unreportedRequests: 0,
                     unsupportedRequests: 0,
@@ -995,14 +990,14 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         }()
 
         let modelRows = buildModelBreakdownRows(
-            ocxModels: splash.models(effectiveOcx.map(OcxRouteResolution.ranking(in:)) ?? []),
+            ocxModels: splash.models(effectiveOcx.map(OcxRouteResolution.ranking(in:)) ?? []) + clients.models,
             codexModels: codexAgg.models,
             claudeModels: claudeAgg.models,
             agyModels: agyAgg.models,
             grandTotalTokens: grandTotalTokens
         )
         let providerRows = buildProviderBreakdownRows(
-            ocxProviders: splash.providers(effectiveOcx?.providers ?? []),
+            ocxProviders: splash.providers(effectiveOcx?.providers ?? []) + clients.providers,
             codexAgg: codexAgg,
             claudeAgg: claudeAgg,
             agyAgg: agyAgg,
@@ -1013,7 +1008,8 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             grandTotalTokens: grandTotalTokens
         )
         let appRows = buildAppBreakdownRows(
-            ocxApps: splash.apps(effectiveOcx),
+            ocxApps: splash.apps(effectiveOcx) + clients.apps,
+            localClaude: localClaude,
             codexAgg: codexAgg,
             claudeAgg: claudeAgg,
             agyAgg: agyAgg,
@@ -1038,7 +1034,9 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         }
         if participating.contains(.claude) {
             sourceTotals.append(SourceUsageTotal(
-                .claude, requests: nil, tokens: claudeAgg.totalTokens, cost: claudeAgg.estimatedCostUsd
+                .claude, requests: claudeAgg.totalTokens > 0 ? nil : localClaude.requests,
+                tokens: SaturatingMath.add(claudeAgg.totalTokens, localClaude.total),
+                cost: sumOfCosts([claudeAgg.estimatedCostUsd, localClaude.cost])
             ))
         }
         if participating.contains(.agy) {
@@ -1052,6 +1050,12 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             ))
         }
 
+        for source in clients.sources where source != .claude {
+            guard let item = clients.totals[source], let filter = OverviewSourceFilter(rawValue: source.rawValue) else { continue }
+            sourceTotals.append(SourceUsageTotal(
+                filter, requests: source == .vscode ? nil : item.requests, tokens: item.total, cost: item.cost
+            ))
+        }
         return OverviewReport(
             range: range,
             sourceFilter: sourceFilter,
@@ -1063,7 +1067,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             accounts: accountRows,
             apps: appRows,
             hasLowCoverage: !splash.onlyProxyCopies && (effectiveOcx?.hasLowCoverage ?? false),
-            mayBeTruncated: (effectiveOcx?.mayBeTruncated ?? false) || splash.hasUndatedUsage,
+            mayBeTruncated: (effectiveOcx?.mayBeTruncated ?? false) || splash.hasUndatedUsage || clients.incomplete,
             participatingSources: participating,
             sourceTotals: sourceTotals,
             codexCutoffDate: reportedCutoff
@@ -1943,6 +1947,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
 
     private static func buildAppBreakdownRows(
         ocxApps: [UsageAppRow],
+        localClaude: ClientCounts,
         codexAgg: CodexAggregate,
         claudeAgg: ClaudeAggregate,
         agyAgg: AgyAggregate,
@@ -1980,7 +1985,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             rows.append(OverviewBreakdownRow(
                 id: "app:codex-native",
                 key: "codex-native",
-                displayName: "Native Codex",
+                displayName: "Codex",
                 subtitle: nil,
                 family: nil,
                 logoKey: "codex",
@@ -2003,7 +2008,9 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             ))
         }
 
-        if claudeAgg.totalTokens > 0 {
+        let claudeTotal = SaturatingMath.add(claudeAgg.totalTokens, localClaude.total)
+        if claudeTotal > 0 {
+            let observed = SaturatingMath.add(claudeAgg.inputTokensIncludingCache, localClaude.observed)
             rows.append(OverviewBreakdownRow(
                 id: "app:claude-code-local",
                 key: "claude-code",
@@ -2014,18 +2021,18 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 isAmbiguous: false,
                 isUnclassified: false,
                 isFree: false,
-                shareRatio: grandTotalTokens > 0 ? Double(claudeAgg.totalTokens) / Double(grandTotalTokens) : 0.0,
-                totalTokens: claudeAgg.totalTokens,
-                cacheReadTokens: max(0, claudeAgg.cacheReadTokens),
-                cacheWriteTokens: max(0, claudeAgg.cacheWriteTokens),
-                cacheObservedInputTokens: claudeAgg.inputTokensIncludingCache > 0 ? claudeAgg.inputTokensIncludingCache : nil,
-                estimatedCostUsd: claudeAgg.estimatedCostUsd,
+                shareRatio: grandTotalTokens > 0 ? Double(claudeTotal) / Double(grandTotalTokens) : 0.0,
+                totalTokens: claudeTotal,
+                cacheReadTokens: SaturatingMath.add(claudeAgg.cacheReadTokens, localClaude.read),
+                cacheWriteTokens: SaturatingMath.add(claudeAgg.cacheWriteTokens, localClaude.write),
+                cacheObservedInputTokens: observed > 0 ? observed : nil,
+                estimatedCostUsd: sumOfCosts([claudeAgg.estimatedCostUsd, localClaude.cost]),
                 supplementedCostUsd: 0,
                 actualSpendUsd: nil,
-                unpricedTokens: claudeAgg.unpricedTokens,
-                excludedRequests: 0,
-                requests: 0,
-                measuredRequests: 0,
+                unpricedTokens: SaturatingMath.add(claudeAgg.unpricedTokens, localClaude.unpriced),
+                excludedRequests: localClaude.unpricedRequests,
+                requests: localClaude.requests,
+                measuredRequests: localClaude.requests,
                 throughputTokensPerSec: nil
             ))
         }
@@ -2076,14 +2083,15 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         case "claude", "claude-code", "claude_code": return "Claude Code"
         case "cursor": return "Cursor"
         case "agy": return "agy"
-        case "ocx": return "ocx"
+        case "ocx": return "OpenCodex"
         default: return trimmed
         }
     }
 
     private static func logoKey(forProviderKey key: String) -> String? {
         switch key.lowercased() {
-        case "anthropic", "anthropic2", "anthropic-native": return "claude"
+        case "anthropic", "anthropic2", "anthropic-native", "claude-project", "claude-desktop": return "claude"
+        case "splash-local", "open-code", "pi-agent", "cc-switch", "vs-code": return key
         case "openai": return "codex"
         case "google-antigravity", "antigravity", "agy": return "antigravity"
         case "cursor": return "grokBuild"
@@ -2094,7 +2102,12 @@ public struct OverviewReport: Equatable, Codable, Sendable {
     private static func logoKey(forAppClient client: String) -> String? {
         switch client.lowercased() {
         case "codex": return "codex"
-        case "claude", "claude-code", "claude_code": return "claude"
+        case "claude", "claude-code", "claude_code", "claude desktop": return "claude"
+        case "splash": return "splash"
+        case "opencode": return "open-code"
+        case "pi": return "pi-agent"
+        case "cc switch": return "cc-switch"
+        case "vs code": return "vs-code"
         case "agy", "antigravity": return "antigravity"
         case "cursor": return "grokBuild"
         case "ocx": return "ocx"

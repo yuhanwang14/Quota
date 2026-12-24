@@ -6,13 +6,7 @@ struct DetailWindowRootView: View {
 
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
-    private let sourceItems: [DetailSidebarItem] = [
-        .ocx,
-        .codex,
-        .claude,
-        .antigravity,
-        .cursor
-    ]
+    private let sourceItems = DetailSidebarItem.allCases.filter { $0.sourceKind != nil }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -99,6 +93,20 @@ struct DetailWindowRootView: View {
             DetailAntigravityView(store: store)
         case .cursor:
             DetailCursorView(store: store)
+        case .claudeDesktop, .splash, .openCode, .pi, .vscode, .ccSwitch:
+            if let filter = store.selectedDetailSidebar.filter {
+                UsageReportTemplateView(
+                    store: store, title: filter.localizedTitle, sourceFilter: filter,
+                    range: Binding(get: { store.detailClientRange }, set: { store.detailClientRange = $0 }),
+                    onRefresh: {
+                        if filter == .splash { store.refreshLocalModel() }
+                        else { store.refreshClientHistory() }
+                    }
+                ) { } belowTemplate: { _ in
+                    EmptyView()
+                }
+                .id(filter)
+            }
         case .diagnostics:
             DetailDiagnosticsView(store: store)
         case .settings:

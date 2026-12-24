@@ -44,7 +44,8 @@ public struct PanelOverviewCachedEntry: OverviewKeyedEntry {
             ocxFallbackWindowStart: ocxFallbackWindowStart,
             ocxAllReport: ocxAllReport,
             fallbackCodexCutoff: fallbackCodexCutoff,
-            localHistory: key.localHistory
+            localHistory: key.localHistory,
+            clientHistory: key.clientHistory
         )
         guard !Task.isCancelled else { return nil }
         let visualData = PanelUsageVisualData.build(from: report, now: now, timeZone: timeZone)

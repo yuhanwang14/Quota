@@ -35,8 +35,10 @@ For usage from 21 December 2026, Quota can supplement missing costs using Anthro
 | --- | --- | --- |
 | ocx proxy | Uses the amount from ocx first. Missing amounts are supplemented per day per model | No tiers. Only aggregate totals are known |
 | Antigravity | Each step at that day's price | Tiered |
-| Native Codex | Each turn at that day's price | Tiered |
-| Claude Code | Total volume per model | No tiers |
+| Codex | Each turn at that day's price | Tiered |
+| Claude Code archive | Total volume per model | No tiers |
+| Claude project files, Claude Desktop, OpenCode, Pi and CC Switch | Each measured response at that day's price | Per response |
+| VS Code | Per-model counters for each chat request | Counts can cover several calls |
 
 ### ocx
 
@@ -52,7 +54,7 @@ DeepSeek shows Actual Spend, which equals the sum of the native amounts of DeepS
 
 ### Claude Code
 
-Each model is priced on its total volume, and the cost is then allocated to days in proportion to the daily non-cached tokens. See [data-sources.md](data-sources.md).
+For the statistics archive, Quota prices each model on its total volume and allocates cost in proportion to daily non-cached tokens. For later project entries, it prices the recorded input, output, cache reads and cache writes on the day of each response. See [data-sources.md](data-sources.md).
 
 ## Unpriced and free
 

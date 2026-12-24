@@ -704,13 +704,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native Codex SQLite"
+            "value": "Codex SQLite"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生 SQLite"
+            "value": "Codex SQLite"
           }
         }
       }
@@ -721,13 +721,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grok Build (Cursor) Global State DB"
+            "value": "Cursor Global State DB"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grok Build (Cursor) 全局状态库"
+            "value": "Cursor 全局状态库"
           }
         }
       }
@@ -738,13 +738,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grok Build (Cursor) AI Tracking DB"
+            "value": "Cursor AI Tracking DB"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grok Build (Cursor) 代码追踪库"
+            "value": "Cursor 代码追踪库"
           }
         }
       }
@@ -1127,13 +1127,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native Codex History"
+            "value": "Codex History"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生历史"
+            "value": "Codex历史"
           }
         }
       }
@@ -1144,13 +1144,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native Codex Turn History"
+            "value": "Codex Turn History"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生逐回合"
+            "value": "Codex逐回合"
           }
         }
       }
@@ -1161,13 +1161,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grok Build (Cursor) Local History"
+            "value": "Cursor Local History"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grok Build (Cursor) 本地历史"
+            "value": "Cursor 本地历史"
           }
         }
       }
@@ -1178,13 +1178,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx Usage · Last 30 Days"
+            "value": "OpenCodex Usage · Last 30 Days"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 30 天用量"
+            "value": "OpenCodex 30 天用量"
           }
         }
       }
@@ -1195,13 +1195,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx Usage · Last 7 Days"
+            "value": "OpenCodex Usage · Last 7 Days"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 7 天用量"
+            "value": "OpenCodex 7 天用量"
           }
         }
       }
@@ -1212,13 +1212,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx Usage · All Time"
+            "value": "OpenCodex Usage · All Time"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 全量用量"
+            "value": "OpenCodex 全量用量"
           }
         }
       }
@@ -1229,13 +1229,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx Quota"
+            "value": "OpenCodex Quota"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 额度"
+            "value": "OpenCodex 额度"
           }
         }
       }
@@ -1246,13 +1246,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx Usage · Today"
+            "value": "OpenCodex Usage · Today"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 今日用量"
+            "value": "OpenCodex 今日用量"
           }
         }
       }
@@ -1575,13 +1575,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "[ocx Coverage & Truncation]"
+            "value": "[OpenCodex Coverage & Truncation]"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "【ocx 覆盖率与截断标志】"
+            "value": "【OpenCodex 覆盖率与截断标志】"
           }
         }
       }
@@ -2521,13 +2521,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx Quota: %@"
+            "value": "OpenCodex Quota: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 额度：%@"
+            "value": "OpenCodex 额度：%@"
           }
         }
       }
@@ -2857,19 +2857,70 @@
         }
       }
     },
+    "source.claude_desktop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Desktop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Desktop"
+          }
+        }
+      }
+    },
+    "source.cc_switch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CC Switch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CC Switch"
+          }
+        }
+      }
+    },
     "source.codex_native": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Native Codex"
+            "value": "Codex"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 原生"
+            "value": "Codex"
+          }
+        }
+      }
+    },
+    "source.cursor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor"
           }
         }
       }
@@ -2880,13 +2931,81 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx Proxy"
+            "value": "OpenCodex"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ocx 代理"
+            "value": "OpenCodex"
+          }
+        }
+      }
+    },
+    "source.splash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splash"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splash"
+          }
+        }
+      }
+    },
+    "source.open_code": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode"
+          }
+        }
+      }
+    },
+    "source.pi": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi"
+          }
+        }
+      }
+    },
+    "source.vs_code": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VS Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VS Code"
           }
         }
       }
@@ -3033,13 +3152,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not ocx"
+            "value": "Not OpenCodex"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不是 ocx"
+            "value": "不是 OpenCodex"
           }
         }
       }

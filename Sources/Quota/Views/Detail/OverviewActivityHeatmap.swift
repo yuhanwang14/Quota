@@ -1,4 +1,5 @@
 import QuotaCore
+import QuotaDesign
 import SwiftUI
 
 struct OverviewActivityHeatmap: View {
@@ -8,9 +9,9 @@ struct OverviewActivityHeatmap: View {
     var hideRequestCounts: Bool = false
     @Binding var hoveredDay: OverviewDayPoint?
 
-    private static let minCellSize: CGFloat = 10
+    private static let minCellSize = UsageCalendarMetrics.cell
     private static let maxCellSize: CGFloat = 18
-    private static let cellSpacing: CGFloat = 2
+    private static let cellSpacing = UsageCalendarMetrics.gap
     private static let monthLabelHeight: CGFloat = 14
     private static let trailingLabelReserve: CGFloat = 22
     private static let weekdayLabelKeys: [(row: Int, key: String)] = [
@@ -39,7 +40,6 @@ struct OverviewActivityHeatmap: View {
         let pitch = cellSize + Self.cellSpacing
         let cornerRadius = max(2, min(3.5, cellSize * 0.2))
         let contentWidth = CGFloat(weekCount) * pitch - Self.cellSpacing + Self.trailingLabelReserve
-        let needsHorizontalScroll = contentWidth > scrollViewportWidth + 0.5
 
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: weekdaySpacing) {
@@ -62,26 +62,18 @@ struct OverviewActivityHeatmap: View {
                     }
                 }
 
-                Group {
-                    if needsHorizontalScroll {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            heatmapGridContent(
-                                cellSize: cellSize,
-                                pitch: pitch,
-                                cornerRadius: cornerRadius,
-                                contentWidth: contentWidth
-                            )
-                        }
-                        .defaultScrollAnchor(range == .all ? .trailing : .leading)
-                    } else {
-                        heatmapGridContent(
-                            cellSize: cellSize,
-                            pitch: pitch,
-                            cornerRadius: cornerRadius,
-                            contentWidth: contentWidth
-                        )
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    }
+                CalendarScrollView(
+                    contentWidth: contentWidth, pitch: pitch, model: model,
+                    hoveredDay: $hoveredDay, initialAnchor: range == .all ? .trailing : .leading,
+                    alignment: .leading
+                ) { moving in
+                    heatmapGridContent(
+                        cellSize: cellSize,
+                        pitch: pitch,
+                        cornerRadius: cornerRadius,
+                        contentWidth: contentWidth,
+                        moving: moving
+                    )
                 }
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -119,19 +111,15 @@ struct OverviewActivityHeatmap: View {
         cellSize: CGFloat,
         pitch: CGFloat,
         cornerRadius: CGFloat,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        moving: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ZStack(alignment: .leading) {
                 Color.clear
                     .frame(width: contentWidth, height: Self.monthLabelHeight)
                 ForEach(model.monthLabels) { item in
-                    Text(verbatim: item.title(locale: locale))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .fixedSize()
-                        .offset(x: CGFloat(item.columnIndex) * pitch)
+                    CalendarMonthTitle(text: item.title(locale: locale), offset: CGFloat(item.columnIndex) * pitch)
                 }
             }
 
@@ -167,6 +155,7 @@ struct OverviewActivityHeatmap: View {
             .padding(.trailing, Self.trailingLabelReserve)
             .contentShape(Rectangle())
             .onContinuousHover { phase in
+                guard !moving else { return }
                 switch phase {
                 case .active(let location):
                     let day = model.day(at: location, pitch: pitch)

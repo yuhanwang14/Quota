@@ -40,6 +40,8 @@ flowchart LR
         CLAUDE[~/.claude/stats-cache.json]
         AGYDB[Antigravity conversation databases]
         CURSOR[Cursor local databases]
+        CLIENTS[Session and proxy metering]
+        SPLASH[Splash completions]
     end
     OCX --> RC[RefreshCoordinator]
     AGY --> RC
@@ -51,6 +53,8 @@ flowchart LR
     SNAP --> CACHE[(snapshot.json)]
     CACHE --> HIST[(History generation)]
     SNAP --> STORE[AppStore]
+    CLIENTS --> CH[ClientHistoryController] --> STORE
+    SPLASH --> LM[LocalModelController] --> STORE
     STORE --> OVR[OverviewReportCache]
     OVR --> REPORT[OverviewReport]
     REPORT --> UI[Panel and detail window]
@@ -60,23 +64,29 @@ flowchart LR
     PROJ --> CK[(CloudKit private database)]
 ```
 
-1. `RefreshCoordinator` collects data from the five coding tools. By default ocx quota refreshes every 10 seconds and agy quota every 30 seconds. Settings offer 5, 10 or 30 seconds. A background loop checks once a second which source is due. ocx and agy refresh independently, and each source has at most one request in flight. In low power mode or while the screen sleeps, the intervals double. Usage refreshes on demand when the panel opens or when the tab or range changes, and every 5 minutes for all four ranges while iPhone sync is on. Merged usage loads local histories on demand for every range. For short ranges the Codex reader can skip a scan when the whole range is after the cutoff. An application filter reads only OpenCodex. Failed ocx and agy quota polls back off independently from their poll intervals while other sources start at 60 seconds, doubling on each retry up to 15 minutes. The panel does not show a warning for a single failure until the cached data passes its stale threshold.
+1. `RefreshCoordinator` collects account readings, OpenCodex usage and the original local histories. By default ocx quota refreshes every 10 seconds and agy quota every 30 seconds. Settings offer 5, 10 or 30 seconds. A background loop checks once a second which source is due. ocx and agy refresh independently, and each source has at most one request in flight. In low power mode or while the screen sleeps, the intervals double. Usage refreshes on demand when the panel opens or when the tab or range changes, and every 5 minutes for all four ranges while iPhone sync is on. Merged usage loads local histories on demand for every range. For short ranges the Codex reader can skip a scan when the whole range is after the cutoff. An application filter reads only OpenCodex. Failed ocx and agy quota polls back off independently from their poll intervals while other sources start at 60 seconds, doubling on each retry up to 15 minutes. The panel does not show a warning for a single failure until the cached data passes its stale threshold.
 2. Reader output goes through `Normalization` and becomes unified models. When ocx usage is mapped, Quota also computes cost supplements and DeepSeek actual spend. All external text goes through `TextSanitizer`, which removes emails, keys and local paths.
 3. Each collection result is written into `CoordinatorSnapshot` and persisted to `~/Library/Caches/com.yuhanwang.quota/snapshot.json`. This small manifest records account readings and references one matching history file. A new generation is committed only when history changes. Legacy snapshots migrate on save. See [ADR 0036](adr/0036-cache-generations.md). Preferences are stored in UserDefaults under `com.yuhanwang.quota.preferences`.
 4. `AppStore` holds the snapshot on the main thread. Each data source value carries a version number. When the snapshot changes, only the version numbers are compared.
-5. `OverviewReport.build` combines ocx, native Codex, Claude Code, agy and discovered Splash usage into one report. The report contains totals, daily series, four breakdown tables and a coverage breakdown. Usage of the same model across account pools and providers is merged by the canonical name from `ModelCanonicalizer`.
+5. `OverviewReport.build` combines OpenCodex, Codex, Claude Code, Antigravity, Splash and client histories into one report. The report contains totals, daily series, four breakdown tables and a coverage breakdown. Usage of the same model across account pools and providers is merged by the canonical name from `ModelCanonicalizer`.
+
+## Client histories
+
+`ClientHistoryController` refreshes local client histories every 90 seconds while awake. The panel can request a newer reading. `ClientUsageReader` compares bounded manifests of file stamps and the current time zone on its own actor. It keeps aggregate results in memory. The read task drops cancelled results. Disabling a source removes its contribution before the next read.
+
+`CoordinatorSnapshot.attachLocalUsage` joins the two controllers to the data used by the panel, detail window and companion. The Claude archive boundary applies to both entry points. `ClientContribution` applies the report range and source precedence before aggregation. See [ADR 0041](adr/0041-local-client-usage.md).
 
 ## Native Splash usage
 
 `LocalModelController` schedules a read on a utility queue every 15 seconds while the log is present and every two minutes otherwise. Opening the panel can request a fresh read. Sleep cancels the task. The controller publishes only changes and never executes Splash. `AppStore` attaches the resulting history to the coordinator snapshot, report cache key and companion fingerprint.
 
-`SplashUsage` removes the exact loopback proxy copy and feeds native counts to the shared report. Model rows carry their provider through family classification. The iPhone and Apple Watch receive the same ranked usage with no separate local state. See [ADR 0030](adr/0030-unified-splash-usage.md).
+`SplashDateEvidence` checks ambiguous clock ranges against dated OpenCodex measurements when available. `SplashUsage` removes the exact loopback proxy copy and feeds native counts to the shared report. Model rows carry their provider through family classification. The iPhone and Apple Watch receive the same ranked usage with no separate local state. See [ADR 0030](adr/0030-unified-splash-usage.md).
 
 `CompanionModelFamily` defines chart order, the three quota instruments and the additional provider sections. The Mac assigns usage by model ID. Separate provider keys group quota accounts. `FamilyUsage` totals the full model ranking before companion limits apply. The Mac caches these totals alongside the report. `FamilyUsageDistribution` supplies the order, shares and arc boundaries for `QuotaDesign` on each device. The shared asset catalog supplies offline marks and appearance-aware chart colours. See [ADR 0031](adr/0031-model-family-usage.md) and [ADR 0038](adr/0038-family-usage-views.md).
 
 ## Report cache and concurrency
 
-The overview, the five source pages and the usage tab of the panel all get their reports from `OverviewReportCache`. The cache key includes each source's data version, the range, the source filter, the ocx surface, the local date, the time zone and the Codex cutoff.
+The overview, the source pages and the usage tab of the panel all get their reports from `OverviewReportCache`. The cache key includes each source's data version, the range, the source filter, the ocx surface, the local date, the time zone and the Codex cutoff.
 
 - Reports are built in background tasks. The UI only reads results that are already computed.
 - When the selection changes, in-flight tasks with a different key are cancelled first, and then the cache is checked.

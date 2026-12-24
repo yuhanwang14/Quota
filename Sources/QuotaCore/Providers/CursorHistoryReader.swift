@@ -83,6 +83,7 @@ public struct CursorHistoryReader: Sendable {
 
         var hasStateDB = false
         var composerCount = 0
+        var creations: [String: Int] = [:]
         if let stateTarget {
             do {
                 composerCount = try ReadOnlySQLite.withConnection(
@@ -90,8 +91,21 @@ public struct CursorHistoryReader: Sendable {
                     expectedContainmentDirectory: stateTarget.containmentDirectory
                 ) { db in
                     guard try db.tableExists("cursorDiskKV") else { return 0 }
-                    let sql = "SELECT COUNT(*) FROM cursorDiskKV WHERE key LIKE 'composerData:%'"
-                    return SaturatingMath.clampedInt(from: max(0, try db.queryScalarInt64(sql) ?? 0))
+                    let sql = """
+                    SELECT CASE WHEN length(value) <= 4194304 AND json_valid(CAST(value AS TEXT))
+                        THEN json_extract(CAST(value AS TEXT), '$.createdAt') END
+                    FROM cursorDiskKV WHERE key GLOB 'composerData:*'
+                    """
+                    var count = 0
+                    let zone = TimeZone.current
+                    try db.forEachRow(sql) { row in
+                        count = SaturatingMath.addInt(count, 1)
+                        guard let ms = row.int64(at: 0), (946_684_800_000..<4_102_444_800_000).contains(ms) else { return }
+                        let date = Date(timeIntervalSince1970: Double(ms) / 1000)
+                        let day = TimestampNormalizer.dayString(from: date, timeZone: zone)
+                        creations[day] = SaturatingMath.addInt(creations[day] ?? 0, 1)
+                    }
+                    return count
                 }
                 hasStateDB = true
             } catch SourceError.fileMissing {
@@ -133,7 +147,8 @@ public struct CursorHistoryReader: Sendable {
         return CursorLocalSummary(
             composerRecordCount: composerCount,
             trackingRowCount: trackingRows,
-            hasLocalDatabase: true
+            hasLocalDatabase: true,
+            composerCreations: creations.isEmpty ? nil : creations
         )
     }
 

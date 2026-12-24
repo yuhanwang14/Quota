@@ -29,13 +29,13 @@
 
 <p align="center"><sub>截图里是示例数据。</sub></p>
 
-数据来自 opencodex（ocx）代理下的全部账号、Antigravity（agy）、Codex 原生历史、Claude Code 历史和 Grok Build（Cursor）。Quota 是个人项目，按现状提供。文档默认是英文，这份是 README 的中文版。
+Quota 汇总各账号的额度和本机用量，支持 OpenCodex、Codex、Claude Code、Antigravity 和 Splash 等来源。Quota 是个人项目，按现状提供。文档默认使用英文，这份是 README 中文版。
 
 ## 功能
 
 - **菜单栏。**显示 Claude、GPT、Gemini 三家关注账号的剩余额度，按套餐容量加权（Claude Max 按五个 Pro 算，Antigravity Google AI Ultra 的 Gemini 额度按二十个 Pro 算，Pro 按一个算）。有四种样式：三色圆环加平均值、圆环里直接写每家的数字、同时显示 5 小时与每周额度的双层圆环加瓶颈数字、和应用图标一样的分段圆环加今天的 token 总量。有账号快用完时出现彩色圆点。
 - **面板。** 点开菜单栏图标，按服务查看额度，或切换到用量，查看今日、7 天、30 天或全部历史。账号名会打码。点「用量详情」会保留当前时段和模型系列。「设置」和「检查更新」都在 `…` 菜单里。
-- **详情窗口。** 可按模型、提供方、账号池和应用搜索或排序，点「模型 → 模型系列」可对比各系列。7 天和 30 天默认显示柱状图，全部历史默认显示热力图。选中日期即可查看用量。部分来源缺少 API 请求数时，合计标为「已知请求」，完全缺失时显示「—」。[统计方式](docs/data-sources.md#claude-code)
+- **详情窗口。** 可按模型、提供方、账号池和应用搜索或排序，点「模型 → 模型系列」可对比各系列。7 天和 30 天默认显示柱状图，全部历史默认显示热力图。菜单栏面板一次能看到约半年，横向滚动或拖动日历可查看更早的周。选中日期即可查看用量。部分来源缺少 API 请求数时，合计标为「已知请求」，完全缺失时显示「—」。[统计方式](docs/data-sources.md#claude-code)
 - **模型合并。**同一个模型在不同账号池和提供方下的用量合并成一行，例如两个 Anthropic 账号池里的 Claude Opus 5.5。token 用 K、M、B 单位显示。
 - **悬停卡片。**所有悬停提示都是跟着鼠标走的毛玻璃卡片。鼠标停在模型上会弹出各来源的次数、token 和费用。
 - **语言支持。**支持 English 和简体中文。Mac 可在设置里切换，iPhone 跟随系统的按 App 语言设置。
@@ -94,12 +94,17 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 
 | 来源 | 额度 | 用量 |
 | --- | --- | --- |
-| ocx 代理 | `ocx account list --quota --json` | `ocx usage --range … --json` |
-| Antigravity | `agy usage --json` | 本地对话库里每一步的 token 记录 |
-| Codex 原生 | 经 ocx 显示 | `~/.codex` 的线程库和 rollout 日志，只计 ocx 历史开始之前的部分 |
-| Claude Code | 经 ocx 显示 | `~/.claude/stats-cache.json` |
-| Grok Build (Cursor) | 经 ocx 显示 | Cursor 本地库的 Composer 记录数，没有 token 数据 |
-| [Splash](docs/data-sources.md#splash) | — | 直接读取千问的请求完成记录。由 Splash 自动管理权重的释放和加载 |
+| OpenCodex | `ocx account list --quota --json` | `ocx usage --range … --json` |
+| Antigravity | `agy usage --json` | 新旧安装目录中的对话历史和每一步的 Token 记录 |
+| Codex | 经 OpenCodex 显示 | 线程库和 rollout 日志，只计 OpenCodex 历史开始之前的部分 |
+| Claude Code | 经 OpenCodex 显示 | 历史统计缓存和较新的项目、子代理用量 |
+| Claude Desktop | — | 标注为桌面端的助手响应 |
+| Cursor | 经 OpenCodex 显示 | Composer 对话创建日期和活动次数 |
+| [Splash](docs/data-sources.md#splash) | — | 千问请求完成记录，含 Pi 的直连请求 |
+| OpenCode | — | 本机消息库中的助手用量 |
+| Pi | — | 会话用量记录 |
+| VS Code | — | 含分模型 Token 统计的聊天记录 |
+| CC Switch | — | 代理记录的成功请求 |
 
 独立启动器在 `~/.agy-accounts` 下保持登录的其他 agy 账号会作为单独的 Antigravity 账号列出，历史记录并入 Antigravity。
 
@@ -107,7 +112,7 @@ Quota iPhone 应用和小组件读取 Mac 发布的一份摘要。摘要包括�
 
 每个来源读哪些字段、怎么去重、怎么避免和其他来源重复计算，见 [docs/data-sources.md](docs/data-sources.md)（英文）。
 
-未安装的数据源自动隐藏。五个编程工具可以在设置中分别关闭。Quota 仅读取 Splash 的使用记录，不会启动或停止模型。
+未安装的来源自动隐藏。新接入的客户端有用量才会出现，可在「设置 → 数据来源」中关闭。Splash 开关只控制统计，模型的加载和释放由 Splash 管理。
 
 ## 费用估算
 

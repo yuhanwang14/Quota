@@ -75,7 +75,8 @@ public enum CompanionSnapshotProjector {
                 ocxFallbackWindowStart: ocxActive ? snapshot.ocxUsageToday.value?.snapshotWindowStart : nil,
                 ocxAllReport: ocxActive ? snapshot.ocxUsageAll.value : nil,
                 fallbackCodexCutoff: ocxActive ? snapshot.lastKnownCodexCutoff : nil,
-                localHistory: snapshot.localModel?.history
+                localHistory: snapshot.companionLocalHistory(disabled: preferences.disabledSources),
+                clientHistory: snapshot.companionClients(disabled: preferences.disabledSources)
             )
             return (range, report)
         }
@@ -133,7 +134,12 @@ public enum CompanionSnapshotProjector {
                 dates.append(fetchedAt)
             }
         }
-        return dates.min() ?? snapshot.localModel?.updatedAt
+        if let date = snapshot.clientsUpdatedAt, usageReports.values.contains(where: { report in
+            report.participatingSources.contains {
+                snapshot.clientHistory?.hasUsage($0) == true && isUsageSourceActive($0, in: snapshot, preferences: preferences)
+            }
+        }) { dates.append(date) }
+        return dates.min() ?? (isUsageSourceActive(.splash, in: snapshot, preferences: preferences) ? snapshot.localModel?.updatedAt : nil)
     }
 
     private static func rings(
@@ -291,7 +297,7 @@ public enum CompanionSnapshotProjector {
         switch account.source {
         case .agy:
             return account.localizedDisambiguator(locale: Locale(identifier: "zh-Hans")).flatMap(allowedText)
-        case .ocx, .codex, .claude, .cursor:
+        case .ocx, .codex, .claude, .cursor, .claudeDesktop, .splash, .vscode, .openCode, .pi, .ccSwitch:
             guard account.disambiguator != nil else { return nil }
             return label
         }

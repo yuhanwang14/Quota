@@ -72,7 +72,7 @@ final class LocalModelController {
         let next = log.flatMap { log -> LocalModelSnapshot? in
             guard !log.days.isEmpty || log.unassigned.requests > 0 else { return nil }
             return LocalModelSnapshot(
-                history: LocalModelHistory(days: log.days, timeZone: zone, unassigned: log.unassigned),
+                history: LocalModelHistory(log: log, timeZone: zone),
                 updatedAt: log.updatedAt
             )
         }

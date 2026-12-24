@@ -29,13 +29,13 @@
 
 <p align="center"><sub>Screenshots show example data.</sub></p>
 
-Quota collects data from every account behind the opencodex (ocx) proxy, Antigravity (agy), native Codex history, Claude Code history and Grok Build (Cursor). It is a personal project, provided as is.
+Quota combines account limits with usage from local tools, including OpenCodex, Codex, Claude Code, Antigravity and Splash. It is a personal project, provided as is.
 
 ## Features
 
 - **Menu bar.** Remaining quota for Claude, GPT and Gemini across your starred accounts, weighted by plan capacity (a Claude Max account counts as five Pro accounts, and an Antigravity Google AI Ultra account counts as 20 Pro accounts for Gemini while Pro counts as one). Four styles: provider rings with the average, rings with each provider's percentage inside, dual rings showing five-hour and weekly windows with the bottleneck percentage inside, or the segmented logo gauge with today's token total. A coloured dot appears when an account is close to its limit.
 - **Panel.** Open the menu bar icon to check quota by service or usage for today, 7 days, 30 days or all time. Account names are masked. Choose **Usage Details** to keep your period and model family in the larger report. Find **Settings** and **Check for Updates** in the `…` menu.
-- **Detail window.** Search and sort models, providers, account pools and apps. Choose **Models → Families** to compare families. The 7-day and 30-day reports open with bars and all time opens with a calendar. Select a date for its totals. If a source has tokens but lacks an API request count, the report shows **Known requests** for a partial count or a dash for an unavailable count. [How Quota counts usage](docs/data-sources.md#claude-code)
+- **Detail window.** Search and sort models, providers, account pools and apps. Choose **Models → Families** to compare families. The 7-day and 30-day reports open with bars and all time opens with a calendar. The panel shows about six months at a time. Scroll horizontally or drag the calendar to see older weeks. Select a date for its totals. If a source has tokens but lacks an API request count, the report shows **Known requests** for a partial count or a dash for an unavailable count. [How Quota counts usage](docs/data-sources.md#claude-code)
 - **Merged models.** The same model is merged across account pools and providers, for example Claude Opus 5.5 used through two Anthropic pools. Tokens use K, M and B.
 - **Hover cards.** Every tooltip is a Liquid Glass card that follows the cursor. Model rows open a card with a per-source breakdown of requests, tokens and cost.
 - **Languages.** English and Simplified Chinese. Switch in Settings on Mac, or use the system per-app language setting on iPhone.
@@ -94,12 +94,17 @@ The phone sends a compact summary without account names or history. Watch update
 
 | Source | Quota | Usage |
 | --- | --- | --- |
-| ocx proxy | `ocx account list --quota --json` | `ocx usage --range … --json` |
-| Antigravity | `agy usage --json` | Per-step token records in the local conversation database |
-| Native Codex | Shown through ocx | Thread database and rollout logs in `~/.codex`, counted only before ocx history begins |
-| Claude Code | Shown through ocx | `~/.claude/stats-cache.json` |
-| Grok Build (Cursor) | Shown through ocx | Composer record counts in Cursor's local database, no token data |
-| [Splash](docs/data-sources.md#splash) | — | Native Qwen completion logs. Splash manages idle release and reload. |
+| OpenCodex | `ocx account list --quota --json` | `ocx usage --range … --json` |
+| Antigravity | `agy usage --json` | Local step records and conversation history across current and older installations |
+| Codex | Via OpenCodex | Thread database and rollout logs before the start of OpenCodex history |
+| Claude Code | Via OpenCodex | Statistics archive and newer project and subagent usage |
+| Claude Desktop | — | Assistant messages marked with the desktop entry point |
+| Cursor | Via OpenCodex | Composer creation dates and activity counts |
+| [Splash](docs/data-sources.md#splash) | — | Qwen completion logs, including direct Pi requests |
+| OpenCode | — | Assistant token counters in the local message database |
+| Pi | — | Session usage records |
+| VS Code | — | Chat sessions that include per-model token totals |
+| CC Switch | — | Successful requests logged by the proxy |
 
 Extra agy accounts that a separate launcher keeps signed in under `~/.agy-accounts` appear as their own Antigravity accounts, and their history merges into Antigravity.
 
@@ -107,7 +112,7 @@ Signed-in accounts are named by the masked local part of their email, and each p
 
 [docs/data-sources.md](docs/data-sources.md) describes which fields each source reads, how records are deduplicated and how double counting across sources is avoided.
 
-Missing sources stay hidden. The five coding tools have individual switches in Settings. Quota reads Splash usage without starting or stopping the model.
+Quota hides missing sources. The new client pages appear when Quota finds usage. Turn a source off in **Settings → Data Sources**. The Splash switch controls accounting only. Splash manages the model’s lifetime.
 
 ## Cost estimates
 

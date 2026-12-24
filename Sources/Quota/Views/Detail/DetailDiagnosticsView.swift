@@ -81,7 +81,7 @@ struct DetailDiagnosticsView: View {
                 Text("detail.diagnostics.tools.title", tableName: "Detail", bundle: .module)
                     .font(.system(size: 14, weight: .semibold))
 
-                toolRow(name: "ocx", info: diag.ocxTool)
+                toolRow(name: "OpenCodex (ocx)", info: diag.ocxTool)
                 HairlineDivider()
                 toolRow(name: "agy", info: diag.agyTool)
                 HairlineDivider()

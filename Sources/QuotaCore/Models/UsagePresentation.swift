@@ -32,7 +32,7 @@ extension CoordinatorSnapshot {
     }
 
     public var usageSourceAccess: UsageSourceAccess {
-        if localModel != nil { return .ready }
+        if localModel != nil || clientHistory?.hasUsage == true { return .ready }
         guard hasProbedSourceAvailability else {
             if ocxUsageToday.value != nil || ocxUsage7d.value != nil || ocxUsage30d.value != nil
                 || ocxUsageAll.value != nil || codexTokenHistory.value != nil
@@ -68,7 +68,9 @@ extension OverviewReport {
     }
 
     public var requestEvidence: RequestEvidence {
-        guard sourceFilter == .claude || participatingSources.contains(.claude) else { return .complete }
+        let missing = sourceTotals?.contains { $0.requests == nil && $0.tokens > 0 }
+            ?? (sourceFilter == .claude || participatingSources.contains(.claude))
+        guard missing else { return .complete }
         return summary.requests > 0 ? .partial : .unavailable
     }
 }

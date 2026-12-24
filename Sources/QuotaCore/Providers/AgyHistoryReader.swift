@@ -1,6 +1,23 @@
+import Darwin
 import Foundation
 
 public struct AgyHistoryReader: Sendable {
+    static let roots = ["antigravity-cli", "antigravity", "antigravity-ide", "antigravity-backup", "antigravity-acp"]
+
+    private var additionalDatabases: [String] {
+        guard usesDefaultHomeRoot else { return [] }
+        return Self.roots.dropFirst().compactMap { name in
+            guard let dir = try? LocalFileGuard.openVerifiedDirectory(
+                basePath: homeDirectory, relativeComponents: [".gemini", name]
+            ).get() else { return nil }
+            defer { Darwin.close(dir.fd) }
+            guard LocalFileGuard.regularFileModificationDate(
+                inDirectoryFD: dir.fd, fileName: "conversation_summaries.db"
+            ) != nil else { return nil }
+            return dir.canonicalPath + "/conversation_summaries.db"
+        }
+    }
+
     private struct SummaryRow {
         let conversationID: String?
         let stepCount: Int
@@ -37,7 +54,7 @@ public struct AgyHistoryReader: Sendable {
             let primaryDir = URL(fileURLWithPath: homeDirectory)
                 .appendingPathComponent(".gemini/antigravity-cli", isDirectory: true)
                 .path
-            if SourceRootCheck.directoryExists(atPath: primaryDir) {
+            if SourceRootCheck.directoryExists(atPath: primaryDir) || !additionalDatabases.isEmpty {
                 return true
             }
             return !(accountDiscovery?.extraAccounts().isEmpty ?? true)
@@ -46,11 +63,18 @@ public struct AgyHistoryReader: Sendable {
     }
 
     public func historyFileStamp() -> HistoryFileStamp {
-        let extraAccounts = accountDiscovery?.extraAccounts() ?? []
-        let paths = [databasePath] + extraAccounts.map(\.summaryDatabasePath)
+        let legacy = additionalDatabases
+        let extras = accountDiscovery?.extraAccounts() ?? []
+        let paths = [databasePath] + legacy + extras.map(\.summaryDatabasePath)
+        let dates = paths.map { ReadOnlySQLite.combinedModificationDate(atPath: $0) }
+        let components = zip(paths, dates).map { path, stamp in
+            path + ":" + String(stamp?.timeIntervalSinceReferenceDate ?? 0)
+        }
         return HistoryFileStamp(
-            path: extraAccounts.isEmpty ? nil : extraAccounts.map(\.name).joined(separator: ","),
-            modificationDate: paths.compactMap { ReadOnlySQLite.combinedModificationDate(atPath: $0) }.max()
+            path: legacy.isEmpty
+                ? (extras.isEmpty ? nil : extras.map(\.name).joined(separator: ","))
+                : components.joined(separator: ","),
+            modificationDate: dates.compactMap { $0 }.max()
         )
     }
 
@@ -59,23 +83,28 @@ public struct AgyHistoryReader: Sendable {
     }
 
     public var resolvedDatabasePaths: [String] {
-        [databasePath] + (accountDiscovery?.extraAccounts().map(\.summaryDatabasePath) ?? [])
+        [databasePath] + additionalDatabases + (accountDiscovery?.extraAccounts().map(\.summaryDatabasePath) ?? [])
     }
 
     public func readSummary() throws -> AntigravityArchiveSummary {
-        let paths = resolvedDatabasePaths
+        let legacy = additionalDatabases
+        let paths = [databasePath] + legacy + (accountDiscovery?.extraAccounts().map(\.summaryDatabasePath) ?? [])
         var collectedRows: [SummaryRow] = []
-        var missingDatabaseCount = 0
+        var loaded = false
+        var legacyError: Error?
         for path in paths {
             do {
-                collectedRows.append(contentsOf: try Self.readRows(atPath: path))
+                let rows = try Self.readRows(atPath: path)
+                collectedRows.append(contentsOf: rows)
+                loaded = true
             } catch SourceError.fileMissing {
-                missingDatabaseCount += 1
+                continue
+            } catch {
+                guard legacy.contains(path) else { throw error }
+                legacyError = error
             }
         }
-        if missingDatabaseCount == paths.count {
-            throw SourceError.fileMissing
-        }
+        if !loaded { throw legacyError ?? SourceError.fileMissing }
 
         var seenConversationIDs = Set<String>()
         let rows = collectedRows.filter { row in
@@ -170,8 +199,9 @@ public struct AgyHistoryReader: Sendable {
             let cols = try db.tableColumns("conversation_summaries")
             let conversationIDExpr = cols.contains("conversation_id") ? "conversation_id" : "NULL"
             let workspaceExpr = cols.contains("workspace_uris") ? "workspace_uris" : "NULL"
+            let parentExpr = cols.contains("parent_conversation_id") ? "parent_conversation_id" : "NULL"
             let sql = """
-            SELECT \(conversationIDExpr), step_count, last_modified_time, parent_conversation_id, \(workspaceExpr)
+            SELECT \(conversationIDExpr), step_count, last_modified_time, \(parentExpr), \(workspaceExpr)
             FROM conversation_summaries
             """
             return try db.queryRows(sql) { row in

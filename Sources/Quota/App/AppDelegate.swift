@@ -3,7 +3,7 @@ import Foundation
 import QuotaCore
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pendingDestination: GlanceDestination?
     private let store = AppStore()
     private var panelController: PanelController?
@@ -92,6 +92,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let target: DetailSidebarItem = store.isSidebarItemVisible(selected) ? selected : .overview
         panelController?.dismiss(animated: false)
         detailWindowController?.show(selecting: target)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let sections = DetailSidebarItem.allCases
+        for row in menu.items where row.action == #selector(selectDetailSidebarSection(_:)) {
+            guard sections.indices.contains(row.tag) else { continue }
+            row.isHidden = !store.isSidebarItemVisible(sections[row.tag])
+        }
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -223,19 +231,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HoverCardPresenter.shared.refreshIfVisible()
     }
 
-    private func sidebarMenuKey(for item: DetailSidebarItem) -> String {
-        switch item {
-        case .overview: return "sidebar.overview"
-        case .ocx: return "sidebar.ocx"
-        case .codex: return "sidebar.codex"
-        case .claude: return "sidebar.claude"
-        case .antigravity: return "sidebar.antigravity"
-        case .cursor: return "sidebar.cursor"
-        case .diagnostics: return "sidebar.diagnostics"
-        case .settings: return "menu.app.settings"
-        }
-    }
-
     private func buildMinimalMainMenu() -> NSMenu {
         let languageCode = store.resolvedLanguageCode
         func l(_ key: String) -> String {
@@ -309,19 +304,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         detailMenuItem.target = self
         windowMenu.addItem(detailMenuItem)
         windowMenu.addItem(NSMenuItem.separator())
-        var shortcutNumber = 1
+        windowMenu.delegate = self
+        let shortcuts: [DetailSidebarItem] = [.overview, .ocx, .codex, .claude, .antigravity, .cursor, .diagnostics]
         for (idx, item) in DetailSidebarItem.allCases.enumerated() {
             guard item != .settings else { continue }
             let sectionItem = NSMenuItem(
-                title: l(sidebarMenuKey(for: item)),
+                title: item.displayTitle(locale: Locale(identifier: languageCode)),
                 action: #selector(selectDetailSidebarSection(_:)),
-                keyEquivalent: "\(shortcutNumber)"
+                keyEquivalent: shortcuts.firstIndex(of: item).map { String($0 + 1) } ?? ""
             )
             sectionItem.keyEquivalentModifierMask = [.command]
             sectionItem.tag = idx
             sectionItem.target = self
             windowMenu.addItem(sectionItem)
-            shortcutNumber += 1
         }
         windowMenu.addItem(NSMenuItem.separator())
         let closeItem = NSMenuItem(

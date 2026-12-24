@@ -61,6 +61,8 @@ public struct SourceRetryInfo: Equatable, Sendable {
 
 public struct CoordinatorSnapshot: Equatable, Sendable {
     public var localModel: LocalModelSnapshot?
+    public var clientHistory: ClientUsageHistory?
+    public var clientsUpdatedAt: Date?
     public var ocxAccounts: SourceFetchState<[QuotaAccount]>
     public var agyAccounts: SourceFetchState<[QuotaAccount]>
     public var agyExtraAccounts: [String: SourceFetchState<[QuotaAccount]>]
@@ -211,6 +213,9 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
     }
 
     public mutating func resetSourceState(for source: DataSourceKind) {
+        if DataSourceKind.meteredClients.contains(source) {
+            clientHistory?.ledgers.removeValue(forKey: source)
+        }
         switch source {
         case .ocx:
             ocxAccounts = SourceFetchState(staleAfterSeconds: ocxAccounts.staleAfterSeconds)
@@ -234,6 +239,10 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
             claudeHistory = SourceFetchState(staleAfterSeconds: claudeHistory.staleAfterSeconds)
         case .cursor:
             cursorHistory = SourceFetchState(staleAfterSeconds: cursorHistory.staleAfterSeconds)
+        case .splash:
+            localModel = nil
+        case .claudeDesktop, .openCode, .pi, .vscode, .ccSwitch:
+            break
         }
     }
 
@@ -3557,6 +3566,9 @@ public actor RefreshCoordinator {
         map[.agy] = preferences.disabledSources.contains(.agy) ? .disabled : ((agyQuotaInstalled || agyHistoryInstalled) ? .installed : .notInstalled)
         map[.codex] = preferences.disabledSources.contains(.codex) ? .disabled : (codexInstalled ? .installed : .notInstalled)
         map[.claude] = preferences.disabledSources.contains(.claude) ? .disabled : (claudeInstalled ? .installed : .notInstalled)
+        for source in DataSourceKind.localAdditions {
+            map[source] = preferences.disabledSources.contains(source) ? .disabled : .notInstalled
+        }
         map[.cursor] = preferences.disabledSources.contains(.cursor) ? .disabled : (cursorInstalled ? .installed : .notInstalled)
 
         return SourceInstallationState(
@@ -3706,6 +3718,8 @@ public actor RefreshCoordinator {
             snapshot.sourceAvailability.availability[.claude] = .installed
             return .installed
 
+        case .splash, .claudeDesktop, .openCode, .pi, .vscode, .ccSwitch:
+            return snapshot.sourceAvailability.state(for: source)
         case .cursor:
             if !cursorReader.isRootInstalled {
                 snapshot.sourceAvailability.availability[.cursor] = .notInstalled
@@ -3870,6 +3884,8 @@ public actor RefreshCoordinator {
                     group.addTask { await self.refreshClaudeHistory(force: true) }
                 case .cursor:
                     group.addTask { await self.refreshCursorHistory(force: true) }
+                case .splash, .claudeDesktop, .openCode, .pi, .vscode, .ccSwitch:
+                    break
                 }
             }
         }

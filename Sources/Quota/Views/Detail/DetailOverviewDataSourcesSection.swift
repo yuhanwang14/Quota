@@ -45,13 +45,7 @@ struct DetailOverviewDataSourcesSection: View {
     }
 
     private func sourceRow(_ item: SourceUsageTotal) -> some View {
-        let target: DetailSidebarItem = switch item.source {
-        case .ocx: .ocx
-        case .codex: .codex
-        case .claude: .claude
-        case .agy: .antigravity
-        case .splash, .all: .overview
-        }
+        let target = DetailSidebarItem.target(for: item.source)
         let price = summaryCostText(estimatedCost: item.cost, actualSpend: item.actualSpend, supplementedCost: item.supplement)
         return Button {
             switch item.source {
@@ -59,7 +53,8 @@ struct DetailOverviewDataSourcesSection: View {
             case .codex: store.detailCodexRange = report.range
             case .claude: store.detailClaudeRange = report.range
             case .agy: store.detailAgyRange = report.range
-            case .splash, .all: store.detailOverviewSourceFilter = item.source
+            case .all: store.detailOverviewSourceFilter = .all
+            case .claudeDesktop, .splash, .openCode, .pi, .vscode, .ccSwitch: store.detailClientRange = report.range
             }
             store.selectedDetailSidebar = target
         } label: {
@@ -250,7 +245,7 @@ struct DetailOverviewDataSourcesSection: View {
         switch track.id {
         case "ocx": ocxSummaryTooltip(snapshot.ocxUsageAll.value) ?? track.spanText
         case "codex": codexSummaryTooltip(displayCodexRollout(from: snapshot), error: snapshot.codexTokenHistory.lastError)
-        case "claude": claudeSummaryTooltip(snapshot.claudeHistory.value) ?? track.spanText
+        case "claude" where snapshot.clientHistory?.hasUsage(.claude) != true: claudeSummaryTooltip(snapshot.claudeHistory.value) ?? track.spanText
         case "agy": agySummaryTooltip(snapshot.agyTokenHistory.value, meta: snapshot.agyHistory.value) ?? track.spanText
         default: track.spanText
         }
@@ -361,18 +356,19 @@ struct DetailOverviewDataSourcesSection: View {
             ))
         }
 
-        if snapshot.isSourceVisible(.claude),
-           let claude = snapshot.claudeHistory.value,
-           let span = claude.tokenSpan ?? claude.activitySpan,
-           let s = DateParsingHelper.parseYMD(span.start),
-           let e = DateParsingHelper.parseYMD(span.end) {
+        let clients: [(DataSourceKind, Color)] = [
+            (.claude, .orange), (.claudeDesktop, .brown), (.openCode, .gray), (.pi, .teal),
+            (.vscode, .cyan), (.ccSwitch, .mint)
+        ]
+        for (kind, color) in clients where snapshot.isSourceVisible(kind) {
+            guard let span = snapshot.clientUsageSpan(for: kind),
+                  let start = DateParsingHelper.parseYMD(span.start),
+                  let end = DateParsingHelper.parseYMD(span.end) else { continue }
             tracks.append(OverviewGanttTrack(
-                id: "claude",
-                label: DetailSidebarItem.claude.displayTitle(locale: locale),
-                start: s,
-                end: max(s, e),
+                id: kind.rawValue, label: kind.displayName(locale: locale),
+                start: start, end: max(start, end),
                 spanText: DetailFormatting.formatSpanBadge(span, isUTC: false, locale: locale),
-                color: .orange
+                color: color
             ))
         }
 
@@ -408,7 +404,7 @@ struct DetailOverviewDataSourcesSection: View {
             ))
         }
 
-        if let days = snapshot.localModel?.history.days.keys,
+        if let days = snapshot.reconciledLocalHistory?.days.keys,
            let first = days.min(), let last = days.max(),
            let start = DateParsingHelper.parseYMD(first), let end = DateParsingHelper.parseYMD(last) {
             tracks.append(OverviewGanttTrack(

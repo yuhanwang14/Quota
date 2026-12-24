@@ -1,10 +1,10 @@
 # Data sources
 
-Quota gathers data from five coding tools and an optional local Splash installation. All data collection is read-only and makes no network requests unless the user explicitly runs a deep refresh via `ocx`. Subprocess arguments and readable files follow an allow-list. Network code in Quota is limited to the built-in updater (`UpdateNetworkClient`), which performs HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no user data, and the iPhone companion publisher (`CompanionCloudSync`), which writes a summary projected from the data below to the user's CloudKit private database. See the read-only red lines in [AGENTS.md](../AGENTS.md), [ADR 0020](adr/0020-in-app-updates.md) and [ADR 0022](adr/0022-iphone-companion-cloudkit.md).
+Quota gathers account limits and usage from the tools on the Mac. All data collection is read-only and makes no network requests unless the user explicitly runs a deep refresh via `ocx`. Subprocess arguments and readable files follow an allow-list. Network code in Quota is limited to the built-in updater (`UpdateNetworkClient`), which performs HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no user data, and the iPhone companion publisher (`CompanionCloudSync`), which writes a summary projected from the data below to the user's CloudKit private database. See the read-only red lines in [AGENTS.md](../AGENTS.md), [ADR 0020](adr/0020-in-app-updates.md) and [ADR 0022](adr/0022-iphone-companion-cloudkit.md).
 
 The quota timestamp reflects the oldest successful reading still on display. Hidden sources and empty results do not affect it. A new reading for one account cannot renew a different account's cached quota.
 
-## ocx proxy
+## OpenCodex
 
 ocx (opencodex) is a local proxy that connects multiple accounts to Codex. Most of the quota and usage data comes from here.
 
@@ -27,7 +27,7 @@ ocx (opencodex) is a local proxy that connects multiple accounts to Codex. Most 
 | Purpose | Source |
 | --- | --- |
 | Quota | `agy usage --json` |
-| Conversations and workspaces | `~/.gemini/antigravity-cli/conversation_summaries.db` |
+| Conversations and workspaces | `conversation_summaries.db` in the same five roots as step history. Prefer the CLI copy for duplicate conversation IDs. |
 | Per-step tokens | `conversations/*.db` in the five directories antigravity-cli, antigravity, antigravity-ide, antigravity-backup and antigravity-acp under `~/.gemini/` |
 
 Per-step tokens come from the `metadata` column of the `steps` table in each conversation database. This column holds protobuf data. `ProtobufWireDecoder` decodes only the fields below.
@@ -81,7 +81,7 @@ The same launcher records the plan and masked email of each agy account. Quota u
 - The files are read again on every agy quota refresh. A missing or invalid file means an unknown plan. The account is then named `agy` for the primary or by its account name, and its Gemini pool counts as 1.
 - Gemini pools count as 20 for `Google AI Ultra` or `Ultra`, and 1 for `Google AI Pro`, `Pro`, `Free`, `Antigravity Starter Quota` and unknown plans. Letter case does not matter. Claude and GPT pools always count as 1. Multipliers set in settings still win.
 
-## Native Codex
+## Codex
 
 Codex usage from before Codex was connected to ocx exists only in local logs.
 
@@ -104,21 +104,34 @@ When zstd cannot be found, the Native Codex page shows the cumulative thread tok
 
 ## Claude Code
 
-Claude Code history comes from `~/.claude/stats-cache.json`.
+Quota reads archived totals from `~/.claude/stats-cache.json` and recent usage from assistant records under `~/.claude/projects`. The project reader also works when there is no archive.
 
 - `modelUsage` holds each model's totals for input, output, cache reads and cache writes. Cost is computed from these totals.
 - `dailyModelTokens` has only non-cached tokens per model per day. To chart daily data, each model's cache tokens and cost are allocated to days in proportion to that model's daily non-cached tokens. Integers use the largest remainder method, so the daily values add up exactly to the totals. Allocation happens by raw model name first, and the results are then merged by canonical name.
 - Session count, message count, tool calls and the 24-hour distribution come from `totalSessions`, `totalMessages`, `dailyActivity` and `hourCounts`.
 - This cache has no count of all API requests. Messages, tool calls and web searches each count different events. Days with tokens still count as active days. Quota shows a dash for missing counts and labels a subtotal from other sources **Known requests**. Request coverage only includes sources with request counts.
-- Project transcripts can contain a request ID and a message ID. Multiple records can describe the same response. Their dates can differ from the cache and the proxy may have already measured the request. Quota reads the cache alone for this source. See [Claude’s guidance on duplicate usage](https://code.claude.com/docs/en/agent-sdk/cost-tracking) and [ADR 0039](adr/0039-request-completeness.md).
+- The newest valid cache watermark or last day of token coverage bounds the archive. For a nonempty archive, only newer project records enter the report. In its absence, all available dated responses are eligible.
+- The reader scans project JSONL files and the `subagents/agent-*.jsonl` files under each session. It uses the entry point, timestamp, request ID, message ID, model and token counters. It merges repeated observations by ID and keeps the largest complete measurement. See [Anthropic’s usage guidance](https://code.claude.com/docs/en/agent-sdk/cost-tracking).
+- The `claude-desktop` entry point gets a separate **Claude Desktop** page. Both switches control the same reader. Turning either one off excludes its records. Turning both off skips the project directory. The historical archive has no separate desktop totals.
 
-## Grok Build (Cursor)
+## Cursor
 
-Cursor has been renamed Grok Build. Only counts exist locally, with no token records.
+- Quota counts keys with the `composerData:` prefix in `cursorDiskKV` in `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Only creation timestamps enter the monthly conversation chart. Records without a date still contribute to the record count.
+- The AI code tracking count comes from `~/.cursor/ai-tracking/ai-code-tracking.db`.
+- These counts describe activity. They cannot establish token volume or API requests. Cursor requests routed through OpenCodex appear in its usage, and an account there can provide quota.
 
-- The Composer record count comes from `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Quota only counts the keys in `cursorDiskKV` that start with `composerData:`.
-- The AI code tracking count is the number of rows in `~/.cursor/ai-tracking/ai-code-tracking.db`.
-- The current month's quota is the quota of the Cursor account in ocx. Cursor requests that go through the ocx proxy are already counted in ocx usage.
+## Other local clients
+
+| Client | Local records | What counts |
+| --- | --- | --- |
+| OpenCode | `~/.local/share/opencode/opencode.db` | Assistant rows in `message` with per-model token counters and creation times |
+| Pi | `~/.pi/agent/sessions` | Assistant response IDs, times, model, provider, input, output and cache counts |
+| VS Code | `~/Library/Application Support/Code/User/workspaceStorage/*/chatSessions` and `globalStorage/emptyWindowChatSessions` under the same User directory | Restored JSON or JSONL requests with per-model `modelTotals` and timestamps. The number of chat turns cannot establish the number of API calls. |
+| CC Switch | `~/.cc-switch/cc-switch.db` | Successful `proxy_request_logs` rows with `data_source = 'proxy'`. Imported session copies are excluded. |
+
+The readers use bounded file and row counts. Missing or unsupported records do not generate usage. In-memory file stamps avoid decoding unchanged files. Timestamps are grouped in the Mac’s current time zone. A time zone change invalidates those aggregates. No transcript text, credentials or conversation identifiers enter the report.
+
+In **All Sources**, the direct reader has priority over a matching CC Switch client, model and day. OpenCodex takes priority for an explicitly routed request with the same model and day. For reports spanning multiple apps, a matching app name alone is insufficient. Quota also compares per-day input, output and available request counts. These are aggregate comparisons. Clients with partially overlapping histories can still disagree. The individual source pages let you inspect the original counts. See [ADR 0041](adr/0041-local-client-usage.md).
 
 ## Splash
 
@@ -126,22 +139,24 @@ Quota automatically discovers Qwen4 35B under `~/Library/Application Support/Qwe
 
 The only usage source is `logs/api-service.log` under the installation directory. Each complete Splash request contributes its input and output once, regardless of client, including Pi Agent. Cached input is already included in input. The API price is $0. The exact proxy route `qwen-local` with model `local/Qwen4-35B-A3B-Unbound` is excluded even if the native log is missing. Other cloud routes keep their existing prices.
 
-The reader tracks file identity, offset and numeric aggregates in `~/Library/Caches/com.yuhanwang.quota/local-model-history-v1.json`. It re-reads the available log after replacement or truncation. Splash supplies clock times. File modification time, the previous timestamp and midnight rollovers anchor completion dates. Requests with ambiguous dates count only toward all time. Incomplete lines wait for the next read.
+The reader tracks file identity, offset and numeric aggregates in `~/Library/Caches/com.yuhanwang.quota/local-model-history-v1.json`. It re-reads the available log after replacement or truncation. Incomplete lines wait for the next read.
 
-The model appears in the same charts and rankings as hosted models when usage exists. To inspect those requests alone, choose **Splash** in the Mac overview's source filter. On a Mac without that installation, the filter and model stay hidden. See [ADR 0030](adr/0030-unified-splash-usage.md).
+Splash can write a time of day without a calendar date. Quota bounds each run with file timestamps and observed clock rollovers. It can match a run to a unique day using both input and output volumes from the same OpenCodex route. A short initial run can also match an observed launch and the corresponding count on the first day. The local log supplies the actual totals. A remaining ambiguous run contributes to a period only if its entire possible interval fits. It never creates a speculative daily point.
+
+Local Qwen appears in the same charts and rankings as other models. Select **Splash** in the Mac sidebar or overview source filter to inspect it. The switch in Settings controls counting. See [ADR 0030](adr/0030-unified-splash-usage.md).
 
 ## Optional sources and toggles
 
-Every data source is optional. A source counts as not installed when its CLI tool (`ocx`, `agy`) cannot be found or its local data root (`~/.codex`, `~/.claude`, Cursor's `~/Library/Application Support/Cursor` and `~/.cursor`, or `~/.gemini/antigravity*` for Antigravity history when `agy` is also missing) does not exist. Not-installed sources produce no error banners or offline badges and are hidden from panels, averages, sidebars, and overview totals. Detection runs again on later refreshes so newly installed tools appear without a restart, while installed sources that fail still show their errors.
+All sources are optional. Quota checks CLI availability, the supported installation or a local data root, as appropriate. Claude Desktop, OpenCode, Pi, VS Code and CC Switch appear when there is metered usage. An empty VS Code session directory does not add a sidebar item. Discovery runs again on refresh.
 
-Users can disable each of the five coding tools from the `Data Sources` section in Settings (`UserPreferences.disabledSources`). A disabled source runs no subprocess and reads no files, drops its cached values from the live snapshot, and stays hidden like a not-installed source while showing `Off` in Settings and Source Diagnostics.
+Turn a source off in **Settings → Data Sources** to remove it from the report and iPhone summary. A disabled source stays available in Settings for re-enabling. Dedicated readers stop when disabled. The two Claude entry points share one directory scan while either remains enabled.
 
 Disabled and not-installed sources are also left out of the iPhone summary. While iPhone sync is on, Quota asks the coordinator for the four usage ranges every 5 minutes through the same entry point the panel uses, so each source keeps its own refresh limits and file stamp checks.
 
 ## Merging rules
 
 - Usage of the same model is merged across account pools and providers. `ModelCanonicalizer` strips routing prefixes (for example `main/` and `p000001/`), date suffixes and reasoning effort suffixes to get the canonical name, then derives the display name. Merged rows can be expanded to show each source.
-- In the provider table, native Codex is merged into OpenAI and Claude Code into Anthropic. Antigravity has its own row.
-- Total tokens equal input plus output. Input includes cache reads. For ocx and Claude Code it also includes cache writes. Antigravity lists cache writes separately. Thinking tokens are already part of output and are not added again.
+- In the provider table, Codex is merged into OpenAI and the Claude Code archive into Anthropic. Antigravity has its own row.
+- Total tokens equal input plus output. Input includes cache reads. For OpenCodex and clients reporting separate cache writes it also includes those writes. Antigravity lists cache writes separately. Thinking tokens are already part of output and are not added again.
 - When rows are merged, output speed is weighted as Σ timed output ÷ Σ timed seconds.
 - Cache hit rate equals cache reads divided by observable input. The ocx model and provider rows use the observable input that ocx reports. Account pool rows use input including cache. App rows have no cache data and show —. Antigravity, native Codex and Claude Code each use their own input including cache. When several rows are merged, only the parts with known observable input are added up, so the numerator and the denominator use the same basis. Every row of the breakdown tables in the detail window has a Hit Rate column. Hovering over it shows cache reads, cache writes and observable input.

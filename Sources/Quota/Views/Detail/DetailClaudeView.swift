@@ -18,7 +18,7 @@ struct DetailClaudeView: View {
                 set: { store.detailClaudeRange = $0 }
             ),
             showAllBreakdownTabs: false,
-            emptyBehavior: state.value == nil
+            emptyBehavior: state.value == nil && store.snapshot.clientHistory?.hasUsage(.claude) != true
                 ? .placeholder(
                     isRefreshing: state.isRefreshing,
                     error: state.lastError,

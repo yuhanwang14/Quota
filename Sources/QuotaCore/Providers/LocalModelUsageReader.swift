@@ -9,9 +9,22 @@ public struct LocalModelLog: Equatable, Sendable {
     public let days: [String: LocalModelMetrics]
 
     public let unassigned: LocalModelMetrics
+    let windows: [LocalModelWindow]
 
     public init(startedAt: Date, updatedAt: Date, days: [String: LocalModelMetrics], unassigned: LocalModelMetrics = .init()) {
+        self.init(
+            startedAt: startedAt, updatedAt: updatedAt, days: days, unassigned: unassigned,
+            windows: unassigned.requests > 0 && startedAt <= updatedAt
+                ? [LocalModelWindow(start: startedAt, end: updatedAt, metrics: unassigned)] : []
+        )
+    }
+
+    fileprivate init(
+        startedAt: Date, updatedAt: Date, days: [String: LocalModelMetrics],
+        unassigned: LocalModelMetrics, windows: [LocalModelWindow]
+    ) {
         self.unassigned = unassigned
+        self.windows = windows
         self.startedAt = startedAt
         self.updatedAt = updatedAt
         self.days = days
@@ -103,13 +116,13 @@ public actor LocalModelUsageReader {
         let end = min(stamp.modified, Date())
         if let previous, previous.stamp == stamp, stamp.modified <= end,
            previous.zoneOffset == timeZone.secondsFromGMT(for: stamp.modified) {
-            return LocalModelLog(startedAt: stamp.birth, updatedAt: end, days: previous.days, unassigned: previous.unassigned)
+            return previous.log(through: end)
         }
         let saved = previous ?? Checkpoint.load(from: cacheDirectory)
         let prior = saved.flatMap { $0.reusable(fd: fd, stamp: stamp, end: end, timeZone: timeZone) ? $0 : nil }
         if let prior, prior.stamp == stamp {
             previous = prior
-            return LocalModelLog(startedAt: stamp.birth, updatedAt: end, days: prior.days, unassigned: prior.unassigned)
+            return prior.log(through: end)
         }
 
         let start = prior?.offset ?? 0
@@ -123,21 +136,23 @@ public actor LocalModelUsageReader {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         var days = prior?.days ?? [:]
-        var unassigned = prior?.unassigned ?? LocalModelMetrics()
+        let startDate = prior?.stamp.modified ?? stamp.birth
+        var batch: [LocalModelWindow] = []
         scanner.addDays(
-            to: &days, unassigned: &unassigned, since: prior?.stamp.modified ?? stamp.birth,
-            through: end, calendar: calendar
+            to: &days, windows: &batch, since: startDate, through: end, calendar: calendar
         )
-        guard days.count <= SplashLogScanner.dayLimit else { return nil }
+        let windows = (prior?.validatedWindows ?? []) + batch
+        let unassigned = batch.reduce(prior?.unassigned ?? LocalModelMetrics()) { $0.adding($1.metrics) }
+        guard days.count <= SplashLogScanner.dayLimit, windows.count <= SplashLogScanner.dayLimit else { return nil }
         let checkpoint = Checkpoint(
             stamp: stamp, zoneOffset: timeZone.secondsFromGMT(for: stamp.modified),
             offset: scanner.offset, skipping: scanner.skipping,
             first: prior?.first ?? scanner.first, last: scanner.last ?? prior?.last, days: days,
-            unassigned: unassigned
+            unassigned: unassigned, windows: windows
         )
         previous = checkpoint
         checkpoint.save(to: cacheDirectory)
-        return LocalModelLog(startedAt: stamp.birth, updatedAt: end, days: days, unassigned: unassigned)
+        return checkpoint.log(through: end)
     }
 
     private static func trusted(_ info: stat) -> Bool {
@@ -182,8 +197,36 @@ public actor LocalModelUsageReader {
         let last: SplashLogScanner.Sample?
         let days: [String: LocalModelMetrics]
         let unassigned: LocalModelMetrics
+        let windows: [LocalModelWindow]?
+
+        var validatedWindows: [LocalModelWindow] {
+            guard unassigned.requests > 0, stamp.birth <= stamp.modified else { return [] }
+            guard let windows else {
+                return [LocalModelWindow(start: stamp.birth, end: stamp.modified, metrics: unassigned)]
+            }
+            guard windows.count <= SplashLogScanner.dayLimit else { return [] }
+            var previousStart = stamp.birth
+            var total = LocalModelMetrics()
+            for window in windows {
+                guard window.start >= previousStart, window.start <= window.end, window.end <= stamp.modified,
+                      window.metrics.requests > 0, window.metrics.adding(.init()) == window.metrics else { return [] }
+                previousStart = window.start
+                total = total.adding(window.metrics)
+            }
+            return total == unassigned ? windows : []
+        }
+
+        func log(through end: Date) -> LocalModelLog {
+            LocalModelLog(
+                startedAt: stamp.birth, updatedAt: end, days: days, unassigned: unassigned,
+                windows: stamp.modified <= end ? validatedWindows : []
+            )
+        }
 
         func reusable(fd: Int32, stamp current: Stamp, end: Date, timeZone: TimeZone) -> Bool {
+            if windows == nil, days.isEmpty, unassigned.requests > 0, current.size <= LocalModelUsageReader.scanLimit {
+                return false
+            }
             guard stamp.device == current.device, stamp.inode == current.inode, stamp.birth == current.birth,
                   stamp == current || (stamp.size < current.size && stamp.modified <= current.modified),
                   zoneOffset == timeZone.secondsFromGMT(for: stamp.modified),
