@@ -111,7 +111,10 @@ This is the sole bilingual reference in the repository. It defines the Simplifie
 | 系统 | System | Sidebar section header |
 | 请求数 / 请求 | Requests | Metric card and table column |
 | Token 总数 | Total Tokens | Metric card |
-| API 估算 | API Estimate | Metric card, table column and hover card |
+| API 估算 | API Estimate | Metric card and hover card |
+| API 标价 | API list price | Usage table cost and exclusions |
+| 输入 / 输出 | Input / output | Sort by input or output tokens |
+| 输出 tok/s | Output tok/s | Measured output speed |
 | 实付 | Actual Spend | DeepSeek metric card and hover card |
 | 缓存命中 | Cache Hit Rate / Cache Hit | Metric card / compact label |
 | 命中率 | Hit Rate | Breakdown table column |

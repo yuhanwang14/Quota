@@ -34,6 +34,7 @@ enum AssistantUsage {
         let source: DataSourceKind
         let model: String
         let date: String
+        let timestamp: Date
         let counts: PricedTokenCounts
         let hasCache: Bool
         let origin: DataSourceKind?
@@ -74,7 +75,7 @@ enum AssistantUsage {
                 default: nil
                 }
                 let event = Completion(
-                    source: source, model: model, date: day,
+                    source: source, model: model, date: day, timestamp: date,
                     counts: PricedTokenCounts(uncachedInput: input, cacheRead: read ?? 0, cacheWrite: write ?? 0, output: output),
                     hasCache: read != nil, origin: origin
                 )
@@ -100,7 +101,7 @@ enum AssistantUsage {
             if Task.isCancelled { return [:] }
             ledgers[record.source]?.record(
                 model: record.model, day: record.date, counts: record.counts,
-                origin: record.origin, hasCache: record.hasCache
+                origin: record.origin, hasCache: record.hasCache, archiveTimestamp: isPi ? nil : record.timestamp
             )
         }
         return ledgers

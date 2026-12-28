@@ -24,8 +24,14 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 - Keep the blue iCloud card first in Settings. Pair the status with the last Mac update or the next recovery action. Show Watch status when applicable. Put Live Activities and the system language link under General.
 - In Usage, lead with five models per range. Keep the remaining totals on the disclosure row and unclassified usage outside the ranking. Preserve expansion through refreshes and reset it when the range changes.
 - Apple Watch uses native vertical pages for Quota, Usage and Models. Show freshness independently. A quota row opens if both windows can be compared. The token total and ranked preview open details. Return to the parent page if a refresh removes the detail. See [ADR 0027](adr/0027-companion-model-ranking.md).
-- Select a family to filter Mac models or open iPhone details. On Watch, **Models → By family** shows today’s breakdown. Omit families without measured usage. Splash contributes to usage without a separate quota card or switch.
+- Select a family to filter Mac models or open iPhone details. On Watch, **Models → By family** shows today’s breakdown. Omit families without measured usage. Splash contributes to usage. The Mac source switch controls accounting only.
 - Show a dash for an unavailable figure and preserve measured zero. Use **Known requests** for partial counts. Omit incomplete counts where the qualifier cannot fit. See [ADR 0039](adr/0039-request-completeness.md).
+
+## Usage table
+
+Keep the raw model ID and provider together. Align token totals, API price, requests, input and output, output speed and cache hit rate to the trailing edge of each column. Use monospaced digits for comparable values. Keep the share bar and percentage below the token count. The second line under other metrics explains coverage or cache volume. A missing measurement uses a dash.
+
+Preserve sortable headers and keyboard access when the detail window narrows. Move secondary metrics to row details before truncating the figures. A source expansion and a change of sort order keep the same period. See the [current Mac overview](assets/en/mac-overview-light.png).
 
 ## Services and plans
 

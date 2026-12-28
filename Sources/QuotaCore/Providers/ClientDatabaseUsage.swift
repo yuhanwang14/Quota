@@ -20,7 +20,8 @@ enum ClientDatabaseUsage {
                     if Task.isCancelled { throw CancellationError() }
                     rows += 1
                     guard rows <= 300_000 else { ledger.incomplete = true; return }
-                    guard let date = ClientFiles.date(row.int64(at: 0), zone: timeZone),
+                    guard let timestamp = TimestampNormalizer.date(fromNumericInt: row.int64(at: 0)),
+                          let date = ClientFiles.day(timestamp, zone: timeZone),
                           let model = row.text(at: 1), let input = row.int64(at: 2),
                           let output = row.int64(at: 3), input >= 0, output >= 0 else { return }
                     let read = row.int64(at: 4) ?? 0
@@ -48,7 +49,8 @@ enum ClientDatabaseUsage {
                     ledger.record(
                         model: model, day: date,
                         counts: PricedTokenCounts(uncachedInput: fresh, cacheRead: read, cacheWrite: write, output: output),
-                        origin: origin, hasCache: !row.isNull(at: 4)
+                        origin: origin, hasCache: !row.isNull(at: 4),
+                        archiveTimestamp: origin == .claude || origin == .claudeDesktop ? timestamp : nil
                     )
                 }
                 return ledger

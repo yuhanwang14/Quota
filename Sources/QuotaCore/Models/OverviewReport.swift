@@ -321,6 +321,9 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
     public let measuredRequests: Int
     public let excludedRequests: Int
     public let totalTokens: Int64
+    public let tokenSplit: UsageTokenSplit?
+    public let tableFields: UsageTableFields
+    public let totalCacheReadTokens: Int64
     public let cacheReadTokens: Int64
     public let cacheWriteTokens: Int64
     public let cacheObservedInputTokens: Int64?
@@ -342,6 +345,9 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
         measuredRequests: Int,
         excludedRequests: Int,
         totalTokens: Int64,
+        tokenSplit: UsageTokenSplit? = nil,
+        tableFields: UsageTableFields? = nil,
+        totalCacheReadTokens: Int64? = nil,
         cacheReadTokens: Int64 = 0,
         cacheWriteTokens: Int64 = 0,
         cacheObservedInputTokens: Int64? = nil,
@@ -362,6 +368,12 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
         self.measuredRequests = measuredRequests
         self.excludedRequests = excludedRequests
         self.totalTokens = totalTokens
+        self.tokenSplit = tokenSplit
+        self.tableFields = tableFields ?? .legacy(
+            requests: requests, metered: measuredRequests, total: totalTokens,
+            read: totalCacheReadTokens ?? cacheReadTokens, write: cacheWriteTokens
+        )
+        self.totalCacheReadTokens = totalCacheReadTokens ?? cacheReadTokens
         self.cacheReadTokens = cacheReadTokens
         self.cacheWriteTokens = cacheWriteTokens
         self.cacheObservedInputTokens = cacheObservedInputTokens
@@ -384,6 +396,9 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
         case measuredRequests
         case excludedRequests
         case totalTokens
+        case tokenSplit
+        case tableFields
+        case totalCacheReadTokens
         case cacheReadTokens
         case cacheWriteTokens
         case cacheObservedInputTokens
@@ -408,6 +423,9 @@ public struct OverviewBreakdownSource: Identifiable, Equatable, Codable, Sendabl
             measuredRequests: try c.decode(Int.self, forKey: .measuredRequests),
             excludedRequests: try c.decode(Int.self, forKey: .excludedRequests),
             totalTokens: try c.decode(Int64.self, forKey: .totalTokens),
+            tokenSplit: try c.decodeIfPresent(UsageTokenSplit.self, forKey: .tokenSplit),
+            tableFields: try c.decodeIfPresent(UsageTableFields.self, forKey: .tableFields),
+            totalCacheReadTokens: try c.decodeIfPresent(Int64.self, forKey: .totalCacheReadTokens),
             cacheReadTokens: try c.decodeIfPresent(Int64.self, forKey: .cacheReadTokens) ?? 0,
             cacheWriteTokens: try c.decodeIfPresent(Int64.self, forKey: .cacheWriteTokens) ?? 0,
             cacheObservedInputTokens: try c.decodeIfPresent(Int64.self, forKey: .cacheObservedInputTokens),
@@ -464,6 +482,9 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
     public let isFree: Bool
     public let shareRatio: Double
     public let totalTokens: Int64
+    public let tokenSplit: UsageTokenSplit?
+    public let tableFields: UsageTableFields
+    public let totalCacheReadTokens: Int64
     public let cacheReadTokens: Int64
     public let cacheWriteTokens: Int64
     public let cacheObservedInputTokens: Int64?
@@ -490,6 +511,9 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
         isFree: Bool = false,
         shareRatio: Double,
         totalTokens: Int64,
+        tokenSplit: UsageTokenSplit? = nil,
+        tableFields: UsageTableFields? = nil,
+        totalCacheReadTokens: Int64? = nil,
         cacheReadTokens: Int64 = 0,
         cacheWriteTokens: Int64 = 0,
         cacheObservedInputTokens: Int64? = nil,
@@ -515,6 +539,14 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
         self.isFree = isFree
         self.shareRatio = shareRatio
         self.totalTokens = totalTokens
+        self.tokenSplit = tokenSplit
+        let reads = totalCacheReadTokens ?? (sources.isEmpty ? cacheReadTokens : sources.reduce(Int64.zero) {
+            SaturatingMath.add($0, $1.totalCacheReadTokens)
+        })
+        self.tableFields = tableFields ?? .legacy(
+            requests: requests, metered: measuredRequests, total: totalTokens, read: reads, write: cacheWriteTokens
+        )
+        self.totalCacheReadTokens = reads
         self.cacheReadTokens = cacheReadTokens
         self.cacheWriteTokens = cacheWriteTokens
         self.cacheObservedInputTokens = cacheObservedInputTokens
@@ -542,6 +574,9 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
         case isFree
         case shareRatio
         case totalTokens
+        case tokenSplit
+        case tableFields
+        case totalCacheReadTokens
         case cacheReadTokens
         case cacheWriteTokens
         case cacheObservedInputTokens
@@ -572,6 +607,9 @@ public struct OverviewBreakdownRow: Identifiable, Equatable, Codable, Sendable {
             isFree: try c.decode(Bool.self, forKey: .isFree),
             shareRatio: try c.decode(Double.self, forKey: .shareRatio),
             totalTokens: try c.decode(Int64.self, forKey: .totalTokens),
+            tokenSplit: try c.decodeIfPresent(UsageTokenSplit.self, forKey: .tokenSplit),
+            tableFields: try c.decodeIfPresent(UsageTableFields.self, forKey: .tableFields),
+            totalCacheReadTokens: try c.decodeIfPresent(Int64.self, forKey: .totalCacheReadTokens),
             cacheReadTokens: try c.decodeIfPresent(Int64.self, forKey: .cacheReadTokens) ?? 0,
             cacheWriteTokens: try c.decodeIfPresent(Int64.self, forKey: .cacheWriteTokens) ?? 0,
             cacheObservedInputTokens: try c.decodeIfPresent(Int64.self, forKey: .cacheObservedInputTokens),
@@ -990,7 +1028,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         }()
 
         let modelRows = buildModelBreakdownRows(
-            ocxModels: splash.models(effectiveOcx.map(OcxRouteResolution.ranking(in:)) ?? []) + clients.models,
+            ocxModels: splash.models(effectiveOcx?.rankedTableModels ?? []) + clients.models,
             codexModels: codexAgg.models,
             claudeModels: claudeAgg.models,
             agyModels: agyAgg.models,
@@ -1456,15 +1494,10 @@ public struct OverviewReport: Equatable, Codable, Sendable {
 
     private static func normalizeOcxInputTokens(_ summary: UsageSummary?) -> Int64 {
         guard let summary else { return 0 }
-        let ocxIn = max(Int64(0), summary.inputTokens)
-        let ocxOut = max(Int64(0), summary.outputTokens)
-        let ocxTotal = max(Int64(0), summary.totalTokens)
-        let ocxBaseSum = SaturatingMath.add(ocxIn, ocxOut)
-        let ocxCacheSum = SaturatingMath.add(max(0, summary.cachedInputTokens), max(0, summary.cacheCreationInputTokens))
-        if ocxCacheSum > 0, ocxTotal > ocxBaseSum, SaturatingMath.clampedSub(ocxTotal, ocxBaseSum) >= SaturatingMath.clampedSub(ocxCacheSum, 1) {
-            return SaturatingMath.add(ocxIn, ocxCacheSum)
-        }
-        return ocxIn
+        return TokenCacheMath.inputIncludingCache(
+            input: summary.inputTokens, output: summary.outputTokens, total: summary.totalTokens,
+            cacheRead: summary.cachedInputTokens, cacheWrite: summary.cacheCreationInputTokens
+        )
     }
 
     private static func resolveOcxSummaryTiming(_ summary: UsageSummary?) -> (output: Int64, durationMs: Int64) {
@@ -1638,6 +1671,9 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 isFree: isFree,
                 shareRatio: share,
                 totalTokens: item.totalTokens,
+                tokenSplit: UsageTokenSplit.sum(sources.map(\.tokenSplit)),
+                tableFields: sources.reduce(UsageTableFields.all) { $0.intersection($1.tableFields) },
+                totalCacheReadTokens: item.cacheReadInputTokens,
                 cacheReadTokens: item.cacheReadTokens,
                 cacheWriteTokens: item.cacheWriteTokens,
                 cacheObservedInputTokens: item.cacheObservedInputTokens,
@@ -1681,6 +1717,8 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             var measuredRequests: Int = 0
             var excludedRequests: Int = 0
             var totalTokens: Int64 = 0
+            var splits: [UsageTokenSplit?] = []
+            var tableFields = UsageTableFields.all
             var totalCacheRead: Int64 = 0
             var cacheWriteTokens: Int64 = 0
             var cachePairs: [(cacheRead: Int64, cacheObserved: Int64?)] = []
@@ -1721,6 +1759,8 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             acc.measuredRequests = SaturatingMath.addInt(acc.measuredRequests, max(0, src.measuredRequests))
             acc.excludedRequests = SaturatingMath.addInt(acc.excludedRequests, max(0, src.excludedRequests))
             acc.totalTokens = SaturatingMath.add(acc.totalTokens, max(0, src.totalTokens))
+            acc.splits.append(src.tokenSplit)
+            acc.tableFields.formIntersection(src.tableFields)
             acc.totalCacheRead = SaturatingMath.add(acc.totalCacheRead, src.cacheReadTokens)
             acc.cacheWriteTokens = SaturatingMath.add(acc.cacheWriteTokens, src.cacheWriteTokens)
             acc.cachePairs.append((src.cacheReadTokens, src.cacheObservedInputTokens))
@@ -1762,6 +1802,9 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 measuredRequests: acc.measuredRequests,
                 excludedRequests: acc.excludedRequests,
                 totalTokens: acc.totalTokens,
+                tokenSplit: UsageTokenSplit.sum(acc.splits),
+                tableFields: acc.tableFields,
+                totalCacheReadTokens: acc.totalCacheRead,
                 cacheReadTokens: cacheSummary.cacheReadTokens,
                 cacheWriteTokens: acc.cacheWriteTokens,
                 cacheObservedInputTokens: cacheSummary.cacheObservedInputTokens,
@@ -1814,6 +1857,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 provider: ProviderID(rawValue: "claude-code"),
                 requests: 0,
                 measuredRequests: 0,
+                tableFields: [.tokens, .split, .cacheRead, .cacheWrite],
                 excludedRequests: 0,
                 inputTokens: claudeAgg.inputTokensIncludingCache,
                 outputTokens: claudeAgg.outputTokens,
@@ -1859,9 +1903,11 @@ public struct OverviewReport: Equatable, Codable, Sendable {
         }
 
         if Task.isCancelled { return [] }
+        let providerSplits = Dictionary(grouping: allProviders) { ModelCanonicalizer.canonicalProviderKey($0.provider) }
         let merged = UsageMerger.mergeProviders(allProviders)
         if Task.isCancelled { return [] }
         return merged.map { prov in
+            let providerRows = providerSplits[prov.key] ?? []
             let safeKey = TextSanitizer.sanitize(prov.key)
             let safeDisplay = TextSanitizer.sanitize(prov.displayName)
             let rawKeys = Set(prov.rawProviders.map { $0.lowercased() })
@@ -1883,6 +1929,16 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 isFree: !rawKeys.isEmpty && rawKeys.allSatisfy { $0 == "opencode-free" || $0 == "splash-local" },
                 shareRatio: grandTotalTokens > 0 ? Double(prov.totalTokens) / Double(grandTotalTokens) : 0.0,
                 totalTokens: prov.totalTokens,
+                tokenSplit: UsageTokenSplit.sum(providerRows.map { row in
+                    guard row.tableFields.contains(.split) else { return nil }
+                    return UsageTokenSplit(
+                        input: row.inputTokens, output: row.outputTokens, total: row.totalTokens,
+                        cacheRead: row.cacheReadInputTokens, cacheWrite: row.cacheCreationInputTokens,
+                        excludedCacheWrite: row.excludedCacheCreationTokens
+                    )
+                }),
+                tableFields: providerRows.reduce(UsageTableFields.all) { $0.intersection($1.tableFields) },
+                totalCacheReadTokens: providerRows.reduce(0) { SaturatingMath.add($0, max(0, $1.cacheReadInputTokens)) },
                 cacheReadTokens: prov.cacheReadTokens,
                 cacheWriteTokens: prov.cacheWriteTokens,
                 cacheObservedInputTokens: prov.cacheObservedInputTokens,
@@ -1909,8 +1965,12 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             let safeLabel = TextSanitizer.sanitize(acct.accountLogLabel)
             let cacheRead = max(0, acct.cacheReadInputTokens ?? 0)
             let cacheWrite = max(0, acct.cacheCreationInputTokens ?? 0)
+            let split = acct.tableFields.contains(.split) ? UsageTokenSplit(
+                input: acct.inputTokens, output: acct.outputTokens, total: acct.totalTokens,
+                cacheRead: cacheRead, cacheWrite: cacheWrite
+            ) : nil
             let observedInput: Int64? = {
-                guard let inputTokens = acct.inputTokens, inputTokens > 0, acct.cacheReadInputTokens != nil else {
+                guard let inputTokens = split?.input ?? acct.inputTokens, inputTokens > 0, acct.tableFields.contains(.cacheRead) else {
                     return nil
                 }
                 return inputTokens
@@ -1927,6 +1987,8 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 isFree: false,
                 shareRatio: grandTotalTokens > 0 ? Double(acct.totalTokens) / Double(grandTotalTokens) : 0.0,
                 totalTokens: acct.totalTokens,
+                tokenSplit: split,
+                tableFields: acct.tableFields,
                 cacheReadTokens: cacheRead,
                 cacheWriteTokens: cacheWrite,
                 cacheObservedInputTokens: observedInput,
@@ -1967,6 +2029,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 isFree: app.client == "Splash" && app.estimatedCostUsd == 0,
                 shareRatio: grandTotalTokens > 0 ? Double(app.totalTokens) / Double(grandTotalTokens) : 0.0,
                 totalTokens: app.totalTokens,
+                tableFields: app.tableFields,
                 cacheReadTokens: 0,
                 cacheWriteTokens: 0,
                 cacheObservedInputTokens: nil,
@@ -1994,6 +2057,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 isFree: false,
                 shareRatio: grandTotalTokens > 0 ? Double(codexAgg.totalTokens) / Double(grandTotalTokens) : 0.0,
                 totalTokens: codexAgg.totalTokens,
+                tableFields: [.requests, .metered, .tokens, .cacheRead, .cacheWrite],
                 cacheReadTokens: max(0, codexAgg.cacheReadTokens),
                 cacheWriteTokens: max(0, codexAgg.cacheWriteTokens),
                 cacheObservedInputTokens: codexAgg.inputTokensIncludingCache > 0 ? codexAgg.inputTokensIncludingCache : nil,
@@ -2023,6 +2087,8 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 isFree: false,
                 shareRatio: grandTotalTokens > 0 ? Double(claudeTotal) / Double(grandTotalTokens) : 0.0,
                 totalTokens: claudeTotal,
+                tableFields: claudeAgg.totalTokens > 0 ? [.tokens, .cacheRead, .cacheWrite]
+                    : [.requests, .metered, .tokens, .cacheRead, .cacheWrite],
                 cacheReadTokens: SaturatingMath.add(claudeAgg.cacheReadTokens, localClaude.read),
                 cacheWriteTokens: SaturatingMath.add(claudeAgg.cacheWriteTokens, localClaude.write),
                 cacheObservedInputTokens: observed > 0 ? observed : nil,
@@ -2050,6 +2116,7 @@ public struct OverviewReport: Equatable, Codable, Sendable {
                 isFree: false,
                 shareRatio: grandTotalTokens > 0 ? Double(agyAgg.totalTokens) / Double(grandTotalTokens) : 0.0,
                 totalTokens: agyAgg.totalTokens,
+                tableFields: [.requests, .metered, .tokens, .cacheRead, .cacheWrite],
                 cacheReadTokens: max(0, agyAgg.cacheReadTokens),
                 cacheWriteTokens: max(0, agyAgg.cacheWriteTokens),
                 cacheObservedInputTokens: agyAgg.inputTokensIncludingCache > 0 ? agyAgg.inputTokensIncludingCache : nil,

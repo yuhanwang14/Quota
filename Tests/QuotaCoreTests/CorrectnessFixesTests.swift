@@ -1080,12 +1080,12 @@ struct CorrectnessFixesTests {
         #expect(companionIntermediate.usage(for: .today)?.totalTokens == 360)
         #expect(companionIntermediate.usage(for: .all)?.totalTokens == 480)
 
-        let cutoff26 = try #require(TimestampNormalizer.startOfDay(dateString: "2026-07-26", timeZone: utc))
+        let firstCoveredDay = try #require(TimestampNormalizer.startOfDay(dateString: "2026-07-28", timeZone: utc))
         await ocxClient.setFailAllUsage(false)
         await coordinator.refreshOcxUsage(range: .all)
 
         let recoveredSnap = await coordinator.currentSnapshot()
-        #expect(recoveredSnap.lastKnownCodexCutoff == cutoff26)
+        #expect(recoveredSnap.lastKnownCodexCutoff == firstCoveredDay)
         #expect(recoveredSnap.ocxUsageAll.value != nil)
 
         let combinedTodayAfterCutoff = OverviewReport.build(

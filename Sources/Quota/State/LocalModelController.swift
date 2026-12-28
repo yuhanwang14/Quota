@@ -51,7 +51,11 @@ final class LocalModelController {
     }
 
     func refresh(timeZone: TimeZone? = nil, ifOlderThan interval: TimeInterval = 0) {
-        if let timeZone { self.timeZone = timeZone }
+        if let timeZone, timeZone != self.timeZone {
+            self.timeZone = timeZone
+            snapshot = nil
+            lastRead = nil
+        }
         guard active, !asleep else { return }
         if let lastRead, interval > 0, abs(now().timeIntervalSince(lastRead)) < interval { return }
         monitoringTask?.cancel()

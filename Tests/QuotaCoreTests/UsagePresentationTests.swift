@@ -77,17 +77,70 @@ struct UsagePresentationTests {
         #expect(snapshot.emptyUsageState(for: .today, filter: .all) == .noActivity)
     }
 
-    @Test("Compact tables keep only optional columns that can fit")
+    @Test("Compact tables keep complete leading columns and move remaining metrics into details")
     func columns() {
-        let full = BreakdownColumnVisibility(showRequests: true, showMeasuredRequests: true, showThroughput: true)
-        #expect(full.fitting(width: 900) == full)
-        #expect(!full.fitting(width: 564).showRequests)
-        let medium = full.fitting(width: 724)
-        #expect(medium.showRequests && medium.showCacheHitRate)
-        #expect(!medium.showThroughput && !medium.showMeasuredRequests)
-        let compact = full.fitting(width: 420)
-        #expect(!compact.showRequests && !compact.showCacheHitRate)
-        #expect(compact.fitting(width: 900) == compact)
+        let cases: [(CGFloat, [UsageTableColumn])] = [
+            (420, [.name, .tokens, .price]),
+            (540, [.name, .tokens, .price, .requests]),
+            (559, [.name, .tokens, .price, .requests]),
+            (560, [.name, .tokens, .price, .requests, .split]),
+            (719, [.name, .tokens, .price, .requests, .split, .speed]),
+            (720, UsageTableColumn.allCases),
+            (724, UsageTableColumn.allCases),
+            (1_080, UsageTableColumn.allCases)
+        ]
+        for (width, expected) in cases {
+            let layout = UsageTableLayout(width: width, columns: UsageTableColumn.allCases)
+            #expect(layout.columns == expected)
+            #expect(layout.columns + layout.overflow == UsageTableColumn.allCases)
+            #expect(layout.moreWidth == (layout.overflow.isEmpty ? 0 : 40))
+            #expect(layout.width(for: .name) >= 146)
+            let total = layout.columns.reduce(layout.moreWidth) { $0 + layout.width(for: $1) }
+            #expect(abs(total - width) < 0.01)
+            for hidden in layout.overflow {
+                #expect(layout.width(for: hidden) == 0)
+            }
+        }
+    }
+
+    @Test("The wide layout retains the reference proportions and sparse tables use all available space")
+    func columnProportions() {
+        let wide = UsageTableLayout(width: 1_080, columns: UsageTableColumn.allCases)
+        #expect(wide.width(for: .name) == 256)
+        #expect(wide.width(for: .tokens) == 138)
+        #expect(wide.width(for: .price) == 150)
+        #expect(wide.width(for: .cache) == 175)
+        let apps = UsageTableLayout(width: 540, columns: [.name, .tokens, .price, .requests])
+        #expect(apps.overflow.isEmpty)
+        #expect(apps.moreWidth == 0)
+        #expect(apps.width(for: .speed) == 0)
+        let appWidth = apps.columns.reduce(CGFloat.zero) { $0 + apps.width(for: $1) }
+        #expect(abs(appWidth - 540) < 0.01)
+        let initial = UsageTableLayout(width: 0, columns: UsageTableColumn.allCases)
+        #expect(initial.columns == [.name])
+        #expect(initial.width(for: .name) < 0.01)
+        #expect(initial.moreWidth == 0)
+    }
+
+    @Test("Shares preserve small contributions and never round a partial total up to 100%")
+    func tableShare() {
+        let metrics = UsageTableMetrics(locale: Locale(identifier: "en"))
+        #expect(metrics.share(0) == "0%")
+        #expect(metrics.share(0.000001) == "<0.01%")
+        #expect(metrics.share(0.0042) == "0.42%")
+        #expect(metrics.share(0.361) == "36%")
+        #expect(metrics.share(0.9999) == "99%")
+        #expect(metrics.share(1) == "100%")
+    }
+
+    @Test("Exact, estimated, free and missing amounts remain distinct")
+    func tablePrices() {
+        let metrics = UsageTableMetrics(locale: Locale(identifier: "en"))
+        #expect(metrics.price(27.1376, exact: true) == "$27.1376")
+        #expect(metrics.price(27.1376, exact: false) == "~$27.1376")
+        #expect(metrics.price(2_004.635, exact: false) == "~$2,004.6350")
+        #expect(metrics.price(0, exact: true) == "$0.00")
+        #expect(metrics.price(nil, exact: false) == "—")
     }
 
     @Test("Activity inspection skips grid padding, includes empty days, and stays in bounds")

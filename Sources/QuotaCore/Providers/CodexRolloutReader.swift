@@ -31,7 +31,7 @@ public struct CodexRolloutReader: Sendable {
     private let fixedTimeZone: TimeZone?
     private let priceCatalogVersion: String
     private let toolLocator: ToolLocator
-    private let maxDecompressedBytesPerFile: Int64
+    private let maxDecompressedBytesPerFile: Int64?
     private let maxLineBytes: Int
     private let fileTimeoutSeconds: TimeInterval
 
@@ -41,7 +41,7 @@ public struct CodexRolloutReader: Sendable {
         timeZone: TimeZone? = nil,
         priceCatalogVersion: String = ModelPriceCatalog.version,
         toolLocator: ToolLocator = ToolLocator(),
-        maxDecompressedBytesPerFile: Int64 = defaultMaxDecompressedBytesPerFile,
+        maxDecompressedBytesPerFile: Int64? = nil,
         maxLineBytes: Int = defaultMaxLineBytes,
         fileTimeoutSeconds: TimeInterval = defaultFileTimeoutSeconds
     ) {
@@ -50,7 +50,7 @@ public struct CodexRolloutReader: Sendable {
         self.fixedTimeZone = timeZone
         self.priceCatalogVersion = priceCatalogVersion
         self.toolLocator = toolLocator
-        self.maxDecompressedBytesPerFile = max(1, maxDecompressedBytesPerFile)
+        self.maxDecompressedBytesPerFile = maxDecompressedBytesPerFile.map { max(1, $0) }
         self.maxLineBytes = max(64, maxLineBytes)
         self.fileTimeoutSeconds = max(0.05, fileTimeoutSeconds)
     }
@@ -259,6 +259,13 @@ public struct CodexRolloutReader: Sendable {
         return seenPathHashes != Set(cachedEntries.keys)
     }
 
+    static func defaultByteLimit(createdAt: Date, updatedAt: Date, upperBound: Date?) -> Int64 {
+        guard let upperBound, createdAt < upperBound, updatedAt >= upperBound else {
+            return defaultMaxDecompressedBytesPerFile
+        }
+        return 1_024 * 1_024 * 1_024
+    }
+
     private static func performScan(
         customDatabasePath: String?,
         homeDirectory: String,
@@ -266,7 +273,7 @@ public struct CodexRolloutReader: Sendable {
         scanUpperBound: Date?,
         timeZone: TimeZone,
         zstdPath: String?,
-        maxDecompressedBytesPerFile: Int64,
+        maxDecompressedBytesPerFile: Int64?,
         maxLineBytes: Int,
         fileTimeoutSeconds: TimeInterval,
         cachedEntries: [String: CodexRolloutFileCacheEntry],
@@ -383,7 +390,9 @@ public struct CodexRolloutReader: Sendable {
                     openedFile: openedFile,
                     thread: thread,
                     zstdPath: zstdPath,
-                    maxDecompressedBytesPerFile: maxDecompressedBytesPerFile,
+                    maxDecompressedBytesPerFile: maxDecompressedBytesPerFile ?? defaultByteLimit(
+                        createdAt: thread.createdAt, updatedAt: thread.updatedAt, upperBound: effectiveScanUpperBound
+                    ),
                     maxLineBytes: maxLineBytes,
                     fileTimeoutSeconds: fileTimeoutSeconds,
                     isCancelled: isCancelled

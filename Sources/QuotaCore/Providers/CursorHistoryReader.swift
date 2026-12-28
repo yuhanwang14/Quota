@@ -69,7 +69,7 @@ public struct CursorHistoryReader: Sendable {
         aiTrackingDbPath
     }
 
-    public func readSummary() throws -> CursorLocalSummary {
+    public func readSummary(timeZone: TimeZone = .current) throws -> CursorLocalSummary {
         let stateTarget = try resolveStateVscdbTarget()
         let trackingTarget = try resolveAiTrackingTarget()
 
@@ -77,7 +77,8 @@ public struct CursorHistoryReader: Sendable {
             return CursorLocalSummary(
                 composerRecordCount: 0,
                 trackingRowCount: 0,
-                hasLocalDatabase: false
+                hasLocalDatabase: false,
+                timeZoneIdentifier: timeZone.identifier
             )
         }
 
@@ -97,12 +98,11 @@ public struct CursorHistoryReader: Sendable {
                     FROM cursorDiskKV WHERE key GLOB 'composerData:*'
                     """
                     var count = 0
-                    let zone = TimeZone.current
                     try db.forEachRow(sql) { row in
                         count = SaturatingMath.addInt(count, 1)
                         guard let ms = row.int64(at: 0), (946_684_800_000..<4_102_444_800_000).contains(ms) else { return }
                         let date = Date(timeIntervalSince1970: Double(ms) / 1000)
-                        let day = TimestampNormalizer.dayString(from: date, timeZone: zone)
+                        let day = TimestampNormalizer.dayString(from: date, timeZone: timeZone)
                         creations[day] = SaturatingMath.addInt(creations[day] ?? 0, 1)
                     }
                     return count
@@ -140,7 +140,8 @@ public struct CursorHistoryReader: Sendable {
             return CursorLocalSummary(
                 composerRecordCount: 0,
                 trackingRowCount: 0,
-                hasLocalDatabase: false
+                hasLocalDatabase: false,
+                timeZoneIdentifier: timeZone.identifier
             )
         }
 
@@ -148,7 +149,8 @@ public struct CursorHistoryReader: Sendable {
             composerRecordCount: composerCount,
             trackingRowCount: trackingRows,
             hasLocalDatabase: true,
-            composerCreations: creations.isEmpty ? nil : creations
+            composerCreations: creations.isEmpty ? nil : creations,
+            timeZoneIdentifier: timeZone.identifier
         )
     }
 

@@ -58,6 +58,25 @@ struct ClientContribution {
             return exclusiveClient || (route.input == counts.input && route.output == counts.output
                 && (counts.requests == 0 || route.requests == counts.requests))
         }
+        func localRecords(_ ledger: ClientLedger, source: DataSourceKind) -> [ClientUsageKey: ClientCounts] {
+            guard source == .claude || source == .claudeDesktop || source == .ccSwitch else {
+                return range == .all ? ledger.records : ledger.records.filter { allowedDates.contains($0.key.date) }
+            }
+            let archivedModels: Set<String> = source == .ccSwitch && filter == .all && cutoff != nil
+                ? Set((archive?.models ?? []).map { ModelCanonicalizer.canonicalID($0.model) }) : []
+            var daily: [ClientUsageKey: ClientCounts] = [:]
+            for (key, value) in ledger.records {
+                if Task.isCancelled { return [:] }
+                guard range == .all || allowedDates.contains(key.date) else { continue }
+                if let cutoff, key.coveredByArchive(through: cutoff) {
+                    if source != .ccSwitch { continue }
+                    if key.origin == .claude || key.origin == .claudeDesktop, archivedModels.contains(key.model) { continue }
+                }
+                let localKey = ClientUsageKey(date: key.date, model: key.model, origin: key.origin, archiveDay: nil)
+                daily[localKey, default: ClientCounts()].merge(value)
+            }
+            return daily
+        }
         var byModel: [ModelKey: ClientCounts] = [:]
         var byDay: [String: ClientCounts] = [:]
         var dayModels: [String: [UsageModelRow]] = [:]
@@ -65,10 +84,8 @@ struct ClientContribution {
         for source in order where filter == .all || filter.sourceKind == source {
             guard let ledger = history.ledgers[source] else { continue }
             incomplete = incomplete || ledger.incomplete
-            for (key, value) in ledger.records.sorted(by: Self.sorted) {
+            for (key, value) in localRecords(ledger, source: source).sorted(by: Self.sorted) {
                 if Task.isCancelled { return }
-                guard range == .all || allowedDates.contains(key.date) else { continue }
-                if source == .claude || source == .claudeDesktop, let cutoff, key.date <= cutoff { continue }
                 let pair = ModelDay(day: key.date, model: key.model)
                 if filter == .all {
                     if key.origin == .splash { continue }
@@ -76,8 +93,6 @@ struct ClientContribution {
                     if usesProxy(source, pair, value) { continue }
                     if source == .ccSwitch, let client = key.origin {
                         if direct[client]?.contains(pair) == true { continue }
-                        if client == .claude || client == .claudeDesktop, let cutoff, key.date <= cutoff,
-                           archive?.models.contains(where: { ModelCanonicalizer.canonicalID($0.model) == key.model }) == true { continue }
                         if usesProxy(client, pair, value) { continue }
                     }
                 }
@@ -103,7 +118,10 @@ struct ClientContribution {
     static func archiveBoundary(_ archive: ClaudeArchiveSummary?) -> String? {
         guard let archive, archive.totalTokensIncludingCache > 0 else { return nil }
         let bounds = [archive.lastComputedDate, archive.tokenSpan?.end, archive.dailyUsage.map(\.date).max()]
-        return bounds.compactMap { $0 }.filter { TimestampNormalizer.startOfDay(dateString: $0) != nil }.max()
+        return bounds.compactMap { $0 }.filter { day in
+            guard let date = TimestampNormalizer.startOfDay(dateString: day, timeZone: .gmt) else { return false }
+            return TimestampNormalizer.utcDayString(from: date) == day
+        }.max()
     }
 
     private static func sorted(

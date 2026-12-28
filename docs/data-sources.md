@@ -6,12 +6,17 @@ The quota timestamp reflects the oldest successful reading still on display. Hid
 
 ## OpenCodex
 
-ocx (opencodex) is a local proxy that connects multiple accounts to Codex. Most of the quota and usage data comes from here.
+OpenCodex (`ocx`) is a local proxy for multiple accounts. Quota can read the other sources on this page when OpenCodex is absent.
 
 | Purpose | Command |
 | --- | --- |
 | Quota | `ocx account list --quota --json`. A deep refresh adds `--refresh`, which makes ocx probe upstream again |
-| Usage | `ocx usage --range <today\|7d\|30d\|all> --surface <all\|codex\|claude\|grok> --json` |
+| Calendar usage | `ocx usage --range <today\|7d\|30d\|all> --surface <all\|codex\|claude\|grok> --since <ms> --until <ms> --json` |
+| Compatibility | `ocx usage --range <today\|7d\|30d\|all> --surface <all\|codex\|claude\|grok> --json` |
+
+Quota uses inclusive epoch milliseconds for the selected range and each local day. A custom response must confirm the bounds, range and surface. The all-time query starts at epoch zero and uses the observed history boundary to limit daily reads. Quota skips the named-range cache, which can still reflect a previous update or a different time zone. On older clients that explicitly reject these flags, Quota checks the returned local dates and midnight before using a named range. Update OpenCodex for full calendar support.
+
+The first history scan can take longer than a current-day refresh. Subsequent refreshes reuse completed days and check their totals against a fresh range. See [ADR 0042](adr/0042-local-calendar-reports.md).
 
 - Quota results map to `QuotaAccount`. This includes the used fraction and reset time of each quota window, the account pool and whether the account is in use. The labels and masked strings of API key accounts are neither displayed nor cached.
 - Accounts other than API keys are named by the masked local part of their email. Custom labels set in ocx are not shown. See [ADR 0019](adr/0019-plan-tier-badges-and-agy-plan-files.md).
@@ -86,7 +91,7 @@ The same launcher records the plan and masked email of each agy account. Quota u
 Codex usage from before Codex was connected to ocx exists only in local logs.
 
 1. Take the thread list and the rollout file paths from the threads table in `~/.codex/state_*.sqlite` (the one with the highest version number). Only threads created before the cutoff are taken.
-2. Rollout files are in `~/.codex/sessions` or `~/.codex/archived_sessions` and can be `.jsonl` or zstd-compressed `.jsonl.zst`. They are opened level by level with `openat` from the descriptors of the two root directories. The last level uses `O_NOFOLLOW` and `O_NONBLOCK`, and after the open, `fstat` confirms that the file is a regular file. For a compressed file, the descriptor goes to `zstd -dc` as standard input. Decompression is capped at 512 MB per file with a 10-second timeout, and each line is capped at 4 MiB.
+2. Rollout files are in `~/.codex/sessions` or `~/.codex/archived_sessions` and can be `.jsonl` or zstd-compressed `.jsonl.zst`. They are opened level by level with `openat` from the descriptors of the two root directories. The last level uses `O_NOFOLLOW` and `O_NONBLOCK`, and after the open, `fstat` confirms that the file is a regular file. For a compressed file, the descriptor goes to `zstd -dc` as standard input. The default decompression limit is 512 MiB per file. A thread created before the cutoff and updated at or after it can be read up to 1 GiB. Both limits retain the 10-second timeout and 4 MiB line cap.
 3. Only three line types are parsed. `session_meta` provides the thread ID and `forked_from_id`. `turn_context` provides the model. `token_count` in `event_msg` provides the cumulative usage and the usage for that event.
 4. Deduplication has three steps. Within one file, events with the same cumulative usage are kept only once. Events with both input and output at 0 are snapshots produced by context compaction and are dropped. A forked thread copies the events of its parent thread, so Quota walks up the `forked_from_id` chain and skips any event whose cumulative usage already appeared in an ancestor thread.
 5. The parse result of each file is cached by path hash, size, modification time, device number and inode. When the file has not changed, it is not decompressed again. The cache holds only timestamps, models and token counts.
@@ -95,7 +100,7 @@ Codex usage from before Codex was connected to ocx exists only in local logs.
 
 Native Codex and ocx record different periods of the same Codex requests. They must be split at the same moment, or usage is counted twice.
 
-- The cutoff is derived from the ocx all-time report currently on display. It is the earlier of local midnight on the report's first day and the start of the snapshot window, computed in the time zone the report was generated in.
+- The cutoff is derived from the ocx all-time report currently on display. It uses the earlier of local midnight on the first covered day and the snapshot start in the report’s time zone. Empty padding before a known boundary cannot move the cutoff. Without that boundary, Quota strips empty padding introduced by its own fallback scan and keeps the first covered date supplied by a legacy source.
 - The overview counts only Codex events with timestamps before the cutoff and leaves the ocx part unchanged. Both sides always use the same cutoff.
 - Without an ocx all-time report, the last known cutoff from the cache is used. When there is none at all, all Codex usage is counted.
 - When the start of ocx history moves later, the cutoff moves with it and an incremental scan runs automatically. The scan reads only the threads that newly fall into range and reuses the cache for files that were already parsed.
@@ -110,7 +115,7 @@ Quota reads archived totals from `~/.claude/stats-cache.json` and recent usage f
 - `dailyModelTokens` has only non-cached tokens per model per day. To chart daily data, each model's cache tokens and cost are allocated to days in proportion to that model's daily non-cached tokens. Integers use the largest remainder method, so the daily values add up exactly to the totals. Allocation happens by raw model name first, and the results are then merged by canonical name.
 - Session count, message count, tool calls and the 24-hour distribution come from `totalSessions`, `totalMessages`, `dailyActivity` and `hourCounts`.
 - This cache has no count of all API requests. Messages, tool calls and web searches each count different events. Days with tokens still count as active days. Quota shows a dash for missing counts and labels a subtotal from other sources **Known requests**. Request coverage only includes sources with request counts.
-- The newest valid cache watermark or last day of token coverage bounds the archive. For a nonempty archive, only newer project records enter the report. In its absence, all available dated responses are eligible.
+- The newest valid cache watermark or last day of token coverage bounds the archive. For a nonempty archive, only newer project records enter the report. Quota compares the response’s UTC date with this archive watermark before grouping accepted timestamps by the Mac’s local date. Changing time zones cannot move an already archived response back into the live stream. In its absence, all available dated responses are eligible.
 - The reader scans project JSONL files and the `subagents/agent-*.jsonl` files under each session. It uses the entry point, timestamp, request ID, message ID, model and token counters. It merges repeated observations by ID and keeps the largest complete measurement. See [Anthropic’s usage guidance](https://code.claude.com/docs/en/agent-sdk/cost-tracking).
 - The `claude-desktop` entry point gets a separate **Claude Desktop** page. Both switches control the same reader. Turning either one off excludes its records. Turning both off skips the project directory. The historical archive has no separate desktop totals.
 

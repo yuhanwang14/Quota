@@ -4,7 +4,7 @@ import Foundation
 public struct CodexHistoryReader: Sendable {
     private let customDatabasePath: String?
     private let homeDirectory: String
-    private let fixedTimeZone: TimeZone?
+    let fixedTimeZone: TimeZone?
 
     var configuredDatabasePath: String? { customDatabasePath }
     var configuredHomeDirectory: String { homeDirectory }
@@ -118,10 +118,19 @@ public struct CodexHistoryReader: Sendable {
         timeZone: TimeZone? = nil
     ) -> Date? {
         let tz = timeZone ?? (TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier) ?? .current)
-        let dayStart = ocxAll?.days.compactMap {
-            TimestampNormalizer.startOfDay(dateString: $0.date, timeZone: tz)
-        }.min()
         let windowStart = ocxAll?.snapshotWindowStart ?? fallbackWindowStart
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = tz
+        let firstCoveredDay = windowStart.map { calendar.startOfDay(for: $0) }
+        let dayStart = ocxAll?.days.compactMap { point -> Date? in
+            guard let date = TimestampNormalizer.startOfDay(dateString: point.date, timeZone: tz) else { return nil }
+            if let firstCoveredDay, date < firstCoveredDay,
+               point.requests == 0, point.totalTokens == 0, point.models.isEmpty,
+               (point.ocxNativeCostUsd ?? 0) == 0, (point.estimatedCostUsd ?? 0) == 0 {
+                return nil
+            }
+            return date
+        }.min()
         switch (dayStart, windowStart) {
         case (let d?, let w?):
             return min(d, w)
@@ -274,7 +283,8 @@ public struct CodexHistoryReader: Sendable {
             straddlingThreadCount: straddlingThreadCount,
             cumulativeTokensUsed: cumulativeTokensUsed,
             modelBreakdown: modelBreakdown,
-            dailyByCreatedDate: dailyPoints
+            dailyByCreatedDate: dailyPoints,
+            timeZoneIdentifier: calendar.timeZone.identifier
         )
     }
 

@@ -120,6 +120,7 @@ public enum OcxUsageMapper {
         let unpricedAttempts: Int?
         let unmeteredAttempts: Int?
         let inputTokens: Int64?
+        let outputTokens: Int64?
         let cachedInputTokens: Int64?
         let cacheReadInputTokens: Int64?
         let cacheCreationInputTokens: Int64?
@@ -162,6 +163,16 @@ public enum OcxUsageMapper {
         expectedSurface: UsageSurface = .all,
         timeZone: TimeZone = .current
     ) throws -> UsageReport {
+        let report = try unpricedReport(
+            jsonData: jsonData, expectedRange: expectedRange, expectedSurface: expectedSurface, timeZone: timeZone
+        )
+        return applyingPricing(to: report, timeZone: timeZone)
+    }
+
+    static func unpricedReport(
+        jsonData: Data, expectedRange: UsageRange, expectedSurface: UsageSurface,
+        timeZone: TimeZone, window: OcxCalendarWindow? = nil
+    ) throws -> UsageReport {
         let raw: RawReport
         do {
             raw = try JSONDecoder().decode(RawReport.self, from: jsonData)
@@ -171,7 +182,12 @@ public enum OcxUsageMapper {
 
         let range = raw.range.flatMap(UsageRange.init(rawValue:)) ?? expectedRange
         let surface = raw.surface.flatMap(UsageSurface.init(rawValue:)) ?? expectedSurface
-        let generatedAt = raw.generatedAt?.date ?? Date()
+        if let window {
+            guard window.acknowledged(by: jsonData), raw.summary != nil else {
+                throw SourceError.decodeFailed(summary: "OpenCodex did not confirm the local date interval")
+            }
+        }
+        let generatedAt = window?.end ?? raw.generatedAt?.date ?? Date()
 
         let rawSummary = raw.summary
         let (summaryNative, summaryInvalid) = parseNativeCost(rawSummary?.estimatedCostUsd)
@@ -263,6 +279,11 @@ public enum OcxUsageMapper {
                 provider: provider,
                 requests: reqs,
                 measuredRequests: max(0, row.measuredRequests ?? 0),
+                tableFields: UsageTableFields(
+                    requests: row.requests, metered: row.measuredRequests, total: row.totalTokens,
+                    input: row.inputTokens, output: row.outputTokens,
+                    read: row.cacheReadInputTokens ?? row.cachedInputTokens, write: row.cacheCreationInputTokens
+                ),
                 excludedRequests: excluded,
                 inputTokens: max(0, row.inputTokens ?? 0),
                 outputTokens: max(0, row.outputTokens ?? 0),
@@ -293,6 +314,9 @@ public enum OcxUsageMapper {
                 client: safeClient,
                 requests: reqs,
                 measuredRequests: max(0, row.measuredRequests ?? 0),
+                tableFields: UsageTableFields(
+                    requests: row.requests, metered: row.measuredRequests, total: row.totalTokens
+                ),
                 excludedRequests: excluded,
                 totalTokens: max(0, row.totalTokens ?? 0),
                 shareRatio: row.shareRatio ?? 0,
@@ -324,8 +348,14 @@ public enum OcxUsageMapper {
                 isAmbiguous: row.ambiguous ?? false,
                 requests: reqs,
                 measuredAttempts: max(0, row.measuredAttempts ?? 0),
+                tableFields: UsageTableFields(
+                    requests: row.requests, metered: row.measuredAttempts, total: row.totalTokens,
+                    input: row.inputTokens, output: row.outputTokens,
+                    read: row.cacheReadInputTokens ?? row.cachedInputTokens, write: row.cacheCreationInputTokens
+                ),
                 excludedRequests: excluded,
                 inputTokens: row.inputTokens.map { max(0, $0) },
+                outputTokens: row.outputTokens.map { max(0, $0) },
                 cacheReadInputTokens: (row.cacheReadInputTokens ?? row.cachedInputTokens).map { max(0, $0) },
                 cacheCreationInputTokens: row.cacheCreationInputTokens.map { max(0, $0) },
                 totalTokens: max(0, row.totalTokens ?? 0),
@@ -337,7 +367,7 @@ public enum OcxUsageMapper {
         }
 
         let generatedLocalDay = TimestampNormalizer.dayString(from: generatedAt, timeZone: timeZone)
-        let rawReport = UsageReport(
+        return UsageReport(
             range: range,
             surface: surface,
             since: raw.since?.date,
@@ -356,7 +386,7 @@ public enum OcxUsageMapper {
             accounts: accounts,
             participatingSources: [.ocx]
         )
-        return applyingPricing(to: rawReport, timeZone: timeZone)
+
     }
 
     private struct ModelKey: Hashable {
@@ -560,6 +590,7 @@ public enum OcxUsageMapper {
                         resolvedModel: firstRow.resolvedModel,
                         requests: 0,
                         measuredRequests: 0,
+                        tableFields: [],
                         excludedRequests: 0,
                         inputTokens: 0,
                         outputTokens: 0,
@@ -861,6 +892,7 @@ public enum OcxUsageMapper {
                 provider: prov.provider,
                 requests: prov.requests,
                 measuredRequests: prov.measuredRequests,
+                tableFields: prov.tableFields,
                 excludedRequests: prov.excludedRequests,
                 inputTokens: prov.inputTokens,
                 outputTokens: prov.outputTokens,
@@ -891,6 +923,7 @@ public enum OcxUsageMapper {
                 client: app.client,
                 requests: app.requests,
                 measuredRequests: app.measuredRequests,
+                tableFields: app.tableFields,
                 excludedRequests: app.excludedRequests,
                 totalTokens: app.totalTokens,
                 shareRatio: app.shareRatio,
@@ -911,8 +944,10 @@ public enum OcxUsageMapper {
                 isAmbiguous: account.isAmbiguous,
                 requests: account.requests,
                 measuredAttempts: account.measuredAttempts,
+                tableFields: account.tableFields,
                 excludedRequests: account.excludedRequests,
                 inputTokens: account.inputTokens,
+                outputTokens: account.outputTokens,
                 cacheReadInputTokens: account.cacheReadInputTokens,
                 cacheCreationInputTokens: account.cacheCreationInputTokens,
                 totalTokens: account.totalTokens,
@@ -1404,6 +1439,7 @@ public enum OcxUsageMapper {
             resolvedModel: row.resolvedModel,
             requests: row.requests,
             measuredRequests: row.measuredRequests,
+            tableFields: row.tableFields,
             excludedRequests: row.excludedRequests,
             inputTokens: row.inputTokens,
             outputTokens: row.outputTokens,
@@ -1472,6 +1508,11 @@ public enum OcxUsageMapper {
             resolvedModel: resolvedModel,
             requests: reqs,
             measuredRequests: max(0, row.measuredRequests ?? 0),
+            tableFields: UsageTableFields(
+                requests: row.requests, metered: row.measuredRequests, total: row.totalTokens,
+                input: row.inputTokens, output: row.outputTokens,
+                read: row.cacheReadInputTokens ?? row.cachedInputTokens, write: row.cacheCreationInputTokens
+            ),
             excludedRequests: excluded,
             inputTokens: inp,
             outputTokens: out,

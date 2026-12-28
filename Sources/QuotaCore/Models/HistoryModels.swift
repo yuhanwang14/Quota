@@ -12,6 +12,7 @@ public struct DateSpan: Equatable, Codable, Sendable {
 }
 
 public struct CodexLegacySummary: Equatable, Codable, Sendable {
+    public let timeZoneIdentifier: String?
     public let cutoffDate: Date
     public let span: DateSpan?
     public let threadCount: Int
@@ -31,8 +32,10 @@ public struct CodexLegacySummary: Equatable, Codable, Sendable {
         straddlingThreadCount: Int,
         cumulativeTokensUsed: Int64,
         modelBreakdown: [CodexLegacyModelRow],
-        dailyByCreatedDate: [CodexLegacyDayPoint]
+        dailyByCreatedDate: [CodexLegacyDayPoint],
+        timeZoneIdentifier: String? = TimeZone.current.identifier
     ) {
+        self.timeZoneIdentifier = timeZoneIdentifier.flatMap { TimeZone(identifier: $0)?.identifier }
         self.cutoffDate = cutoffDate
         self.span = span
         self.threadCount = threadCount
@@ -84,7 +87,8 @@ extension CodexLegacySummary {
             modelBreakdown: modelBreakdown.map {
                 CodexLegacyModelRow(model: $0.model, threadCount: $0.threadCount, cumulativeTokensUsed: $0.cumulativeTokensUsed)
             },
-            dailyByCreatedDate: dailyByCreatedDate
+            dailyByCreatedDate: dailyByCreatedDate,
+            timeZoneIdentifier: timeZoneIdentifier
         )
     }
 }
@@ -626,6 +630,7 @@ public struct AntigravityDayPoint: Identifiable, Equatable, Codable, Sendable {
 }
 
 public struct CursorLocalSummary: Equatable, Codable, Sendable {
+    public let timeZoneIdentifier: String?
     public let composerRecordCount: Int
     public let trackingRowCount: Int
     public let hasLocalDatabase: Bool
@@ -634,8 +639,10 @@ public struct CursorLocalSummary: Equatable, Codable, Sendable {
 
     public init(
         composerRecordCount: Int, trackingRowCount: Int, hasLocalDatabase: Bool,
-        composerCreations: [String: Int]? = nil
+        composerCreations: [String: Int]? = nil,
+        timeZoneIdentifier: String = TimeZone.current.identifier
     ) {
+        self.timeZoneIdentifier = TimeZone(identifier: timeZoneIdentifier)?.identifier
         self.composerCreations = composerCreations
         self.composerRecordCount = composerRecordCount
         self.trackingRowCount = trackingRowCount

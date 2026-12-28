@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-29
+
+### Added
+
+- The Mac usage table compares model IDs, token shares, API list prices, requests, input and output, output speed and cache hits. Expand a model to see its sources. Narrow windows keep additional metrics in a row menu.
+- The English and Simplified Chinese guides show the current Mac, iPhone and Apple Watch interfaces with sample data.
+
+### Fixed
+
+- Today and longer reports follow the Mac’s calendar when an OpenCodex process still uses the previous time zone. Closed days are checked against a fresh range total. Cached usage is invalidated after travel.
+- A large Codex session spanning the OpenCodex boundary can contribute its earlier events. The overview distinguishes incomplete session files from unreadable databases and only warns for affected periods.
+- The current period loads independently of the initial history scan. Calendar charts handle daylight saving changes, and crossing time zones keeps Claude archive coverage stable.
+
+### Changed
+
+- Quota now uses the MIT + No Capture License (MITNC-1.1). Earlier releases retain their original licenses.
+
 ## [1.10.0] - 2026-12-25
 
 ### Added
@@ -339,6 +356,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.11.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.11.0
 [1.10.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.10.0
 [1.9.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.9.2
 [1.9.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.9.1

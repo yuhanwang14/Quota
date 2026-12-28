@@ -36,6 +36,18 @@ struct ClientUsageKey: Hashable, Sendable {
     let date: String
     let model: String
     let origin: DataSourceKind?
+    let archiveDay: String?
+
+    init(date: String, model: String, origin: DataSourceKind?, archiveDay: String? = nil) {
+        self.date = date
+        self.model = model
+        self.origin = origin
+        self.archiveDay = archiveDay
+    }
+
+    func coveredByArchive(through cutoff: String) -> Bool {
+        (archiveDay ?? date) <= cutoff
+    }
 }
 
 struct ClientCounts: Hashable, Sendable {
@@ -82,7 +94,7 @@ struct ClientLedger: Hashable, Sendable {
 
     mutating func record(
         model raw: String, day: String, counts: PricedTokenCounts, origin: DataSourceKind? = nil,
-        hasCache: Bool = true, hasRequest: Bool = true
+        hasCache: Bool = true, hasRequest: Bool = true, archiveTimestamp: Date? = nil
     ) {
         guard counts.uncachedInput >= 0, counts.output >= 0, counts.cacheRead >= 0, counts.cacheWrite >= 0,
               counts.promptTokens > 0 || counts.output > 0,
@@ -95,7 +107,10 @@ struct ClientLedger: Hashable, Sendable {
         let safeModel = ModelCanonicalizer.family(ofCanonicalID: id) != .other
             && id.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || [45, 46, 95].contains($0) }
         let model = safeModel ? TextSanitizer.sanitizeField(id) : ModelCanonicalizer.unclassifiedID
-        let key = ClientUsageKey(date: day, model: model, origin: origin)
+        let key = ClientUsageKey(
+            date: day, model: model, origin: origin,
+            archiveDay: archiveTimestamp.map { TimestampNormalizer.utcDayString(from: $0) }
+        )
         guard records.count < 40_000 || records[key] != nil else { incomplete = true; return }
         let price = ModelPriceCatalog.price(for: model, onDay: day)
         var row = ClientCounts(
@@ -129,8 +144,8 @@ public struct ClientUsageHistory: Equatable, Hashable, Sendable {
         var result = self
         for kind in [DataSourceKind.claude, .claudeDesktop] {
             guard let records = ledgers[kind]?.records,
-                  records.keys.contains(where: { $0.date <= cutoff }) else { continue }
-            result.ledgers[kind]?.records = records.filter { $0.key.date > cutoff }
+                  records.keys.contains(where: { $0.coveredByArchive(through: cutoff) }) else { continue }
+            result.ledgers[kind]?.records = records.filter { !$0.key.coveredByArchive(through: cutoff) }
         }
         return result
     }

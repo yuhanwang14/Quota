@@ -15,6 +15,20 @@ public enum EmptyUsageState: Equatable, Sendable {
 }
 
 extension CoordinatorSnapshot {
+    public func codexErrorAffects(
+        _ range: UsageRange, filter: OverviewSourceFilter, now: Date = Date(), timeZone: TimeZone = .current
+    ) -> Bool {
+        guard filter.includesCodex, let error = codexTokenHistory.lastError, error != .fileMissing else { return false }
+        guard error.isPartialRead, filter.includesOcx, sourceAvailability.isActive(.ocx),
+              let upperBound = codexTokenHistory.value?.scanUpperBound,
+              let all = ocxUsageAll.value,
+              let cutoff = CodexHistoryReader.resolveCutoffDate(
+                  ocxAll: all, fallbackWindowStart: ocxUsageToday.value?.snapshotWindowStart, fallbackTimeZone: timeZone
+              ),
+              let start = range.start(endingAt: now, timeZone: timeZone) else { return true }
+        return upperBound > start || cutoff > start
+    }
+
     public func emptyUsageState(for range: UsageRange, filter: OverviewSourceFilter) -> EmptyUsageState {
         var loading = false
         var failure = false
@@ -24,7 +38,9 @@ extension CoordinatorSnapshot {
             if let error = state.lastError, source == .ocx || error != .fileMissing { failure = true }
         }
         if filter.includesOcx { include(usageState(for: range), source: .ocx) }
-        if filter.includesCodex { include(codexTokenHistory, source: .codex) }
+        if filter.includesCodex, codexTokenHistory.lastError == nil || codexErrorAffects(range, filter: filter) {
+            include(codexTokenHistory, source: .codex)
+        }
         if filter.includesClaude { include(claudeHistory, source: .claude) }
         if filter.includesAgy, sourceAvailability.agyHistoryRootInstalled { include(agyTokenHistory, source: .agy) }
         if failure { return .reportedFailure }
@@ -104,25 +120,6 @@ public struct SourceUsageTotal: Codable, Equatable, Sendable, Identifiable {
         self.cost = cost
         self.actualSpend = actualSpend
         self.supplement = supplement
-    }
-}
-
-extension BreakdownColumnVisibility {
-    public func fitting(width: CGFloat) -> BreakdownColumnVisibility {
-        var available = max(0, width - 540)
-        func fit(_ visible: Bool, _ minimum: CGFloat) -> Bool {
-            guard visible, available >= minimum else { return false }
-            available -= minimum
-            return true
-        }
-        let requests = fit(showRequests, 86)
-        let hitRate = fit(showCacheHitRate, 82)
-        let throughput = fit(showThroughput, 108)
-        let measured = fit(showMeasuredRequests, 78)
-        return BreakdownColumnVisibility(
-            showRequests: requests, showMeasuredRequests: measured,
-            showThroughput: throughput, showCacheHitRate: hitRate
-        )
     }
 }
 

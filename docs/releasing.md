@@ -4,7 +4,7 @@ The Mac release is an arm64 DMG for macOS 26. It contains Quota.app and a shortc
 
 ## Automated CI releases
 
-1. Run the [contributor checks](../CONTRIBUTING.md). Set `VERSION` and the Xcode project marketing versions to the same value. Add a matching version section and release link to [CHANGELOG.md](../CHANGELOG.md).
+1. Run the [contributor checks](../CONTRIBUTING.md). Set `VERSION` and the Xcode project marketing versions to the same value. Add a matching version section and release link to [CHANGELOG.md](../CHANGELOG.md). Review both [README files and their screenshots](readme-maintenance.md) and run `python3 scripts/check-readmes.py`.
 2. Open a pull request against `main`. Resolve conversations and wait for both required checks, `verify` and `ios`, on a branch up to date with `main`. Merge the pull request.
 3. Follow **Release** in Actions. The read-only check job verifies the release state and runs the test suite. The `macos-release` job rechecks the commit, prepares a temporary Python environment with hash-verified DMG tools, signs in a temporary keychain and runs `scripts/release.sh`. It checks release state again before publishing the version tag, the DMG and its SHA-256 file.
 4. Verify the published assets on a Mac. Confirm the version tag points to the merged commit, the release is public and the intended release is marked latest. Existing official installations with automatic checks enabled will pick it up.

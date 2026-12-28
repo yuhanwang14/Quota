@@ -2,6 +2,12 @@
 
 The amounts Quota shows are API-equivalent costs, meaning what the same tokens would cost at each provider's official API list prices. Subscription accounts actually pay according to their plan. This figure is for comparing the scale of usage and the cost differences between models.
 
+## Reading the Mac table
+
+The API list price column shows estimated dollar amounts with `~` and four fractional digits. A second line reports excluded requests when supplied. The request column separates recorded requests from those with metering. Each source can supply different counters. A dash means the measurement is unavailable. Known free usage and measured local usage have separate labels. DeepSeek rows use reported spend when available.
+
+A model’s cache detail lists total reads and writes. The percentage uses only input for which cache behavior was observed, so the displayed read count can include more tokens than the rate’s numerator. Output speed uses the source’s throughput measurement. Quota does not infer it from the age of a session.
+
 ## Local inference
 
 Completed requests served by the managed Splash instance count as measured usage with **$0** API fees. Input, output, cache reads and speed still contribute to the selected period. There is no estimate for electricity or hardware. A hosted model with a similar name keeps its own provider's pricing. See [Splash](data-sources.md#splash).
@@ -33,7 +39,7 @@ For usage from 21 December 2026, Quota can supplement missing costs using Anthro
 
 | Source | Pricing granularity | Long-context tiers |
 | --- | --- | --- |
-| ocx proxy | Uses the amount from ocx first. Missing amounts are supplemented per day per model | No tiers. Only aggregate totals are known |
+| OpenCodex | Uses the amount from ocx first. Missing amounts are supplemented per day per model | No tiers. Only aggregate totals are known |
 | Antigravity | Each step at that day's price | Tiered |
 | Codex | Each turn at that day's price | Tiered |
 | Claude Code archive | Total volume per model | No tiers |

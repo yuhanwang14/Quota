@@ -32,6 +32,9 @@ runs:
     - name: Check string localization rules
       shell: bash
       run: python3 scripts/lint-strings.py
+    - name: Verify both READMEs against the release, sources and screenshots
+      shell: bash
+      run: python3 scripts/check-readmes.py
     - name: Compare the companion data inventory with the Swift models
       shell: bash
       run: python3 scripts/check-companion-fields.py

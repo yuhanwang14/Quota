@@ -284,6 +284,7 @@ extract_block() {
 EXPECTED_INVOCATION_CASES="$(cat <<'EOF'
     case ocxAccountList(refresh: Bool)
     case ocxUsage(range: UsageRange, surface: UsageSurface)
+    case ocxCalendarUsage(OcxCalendarWindow)
     case agyUsage
     case agyAccountUsage(AgyExtraAccount)
     case hdiutilAttach(mountPoint: String, dmgPath: String)
@@ -298,7 +299,7 @@ EXPECTED_FIXED_EXECUTABLE_BLOCK="$(cat <<'EOF'
         switch self {
         case .hdiutilAttach, .hdiutilDetach:
             return "/usr/bin/hdiutil"
-        case .ocxAccountList, .ocxUsage, .agyUsage, .agyAccountUsage:
+        case .ocxAccountList, .ocxUsage, .ocxCalendarUsage, .agyUsage, .agyAccountUsage:
             return nil
         }
     }
@@ -317,6 +318,11 @@ EXPECTED_ARGUMENTS_BLOCK="$(cat <<'EOF'
             return args
         case .ocxUsage(let range, let surface):
             return ["usage", "--range", range.rawValue, "--surface", surface.rawValue, "--json"]
+        case .ocxCalendarUsage(let window):
+            return [
+                "usage", "--range", window.range.rawValue, "--surface", window.surface.rawValue,
+                "--since", String(window.since), "--until", String(window.until), "--json"
+            ]
         case .agyUsage, .agyAccountUsage:
             return ["usage", "--json"]
         case .hdiutilAttach(let mountPoint, let dmgPath):
@@ -336,7 +342,7 @@ check_exact_text "subprocess allow-list: hard-coded arguments" "$EXPECTED_ARGUME
 EXPECTED_ENVIRONMENT_BLOCK="$(cat <<'EOF'
     public var environmentOverrides: [String: String] {
         switch self {
-        case .ocxAccountList, .ocxUsage, .agyUsage, .hdiutilAttach, .hdiutilDetach:
+        case .ocxAccountList, .ocxUsage, .ocxCalendarUsage, .agyUsage, .hdiutilAttach, .hdiutilDetach:
             return [:]
         case .agyAccountUsage(let account):
             return ["HOME": account.homeDirectory, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1"]
