@@ -314,10 +314,10 @@ public struct OverviewChartData: Equatable, Sendable {
         let endDate: Date
         switch range {
         case .sevenDays:
-            startDate = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+            startDate = calendar.chartDay(byAdding: -6, to: today) ?? today
             endDate = today
         case .thirtyDays:
-            startDate = calendar.date(byAdding: .day, value: -29, to: today) ?? today
+            startDate = calendar.chartDay(byAdding: -29, to: today) ?? today
             endDate = today
         case .today:
             return ([], [], [])
@@ -340,7 +340,7 @@ public struct OverviewChartData: Equatable, Sendable {
             reqs.append(OverviewSparklinePoint(id: ymd, date: cursor, value: Double(pt?.requests ?? 0)))
             toks.append(OverviewSparklinePoint(id: ymd, date: cursor, value: Double(pt?.totalTokens ?? 0)))
             costs.append(OverviewSparklinePoint(id: ymd, date: cursor, value: max(0, pt?.estimatedCostUsd ?? 0)))
-            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            guard let next = calendar.chartDay(byAdding: 1, to: cursor), next > cursor else { break }
             cursor = next
         }
 
@@ -382,7 +382,7 @@ public struct OverviewChartData: Equatable, Sendable {
         calendar.timeZone = timeZone
 
         let todayStart = calendar.startOfDay(for: now)
-        let twelveMonthsAgo = calendar.date(byAdding: .month, value: -12, to: todayStart) ?? todayStart
+        let twelveMonthsAgo = calendar.startOfDay(for: calendar.date(byAdding: .month, value: -12, to: todayStart) ?? todayStart)
 
         let windowStart: Date
         let windowEnd: Date
@@ -417,12 +417,12 @@ public struct OverviewChartData: Equatable, Sendable {
                 windowSpan = nil
             }
         case .thirtyDays:
-            windowStart = calendar.date(byAdding: .day, value: -29, to: todayStart) ?? todayStart
+            windowStart = calendar.chartDay(byAdding: -29, to: todayStart) ?? todayStart
             windowEnd = todayStart
             isAnchoredToSourceSpan = false
             windowSpan = nil
         case .sevenDays:
-            windowStart = calendar.date(byAdding: .day, value: -6, to: todayStart) ?? todayStart
+            windowStart = calendar.chartDay(byAdding: -6, to: todayStart) ?? todayStart
             windowEnd = todayStart
             isAnchoredToSourceSpan = false
             windowSpan = nil
@@ -461,7 +461,7 @@ public struct OverviewChartData: Equatable, Sendable {
         comps.hour = 0
         comps.minute = 0
         comps.second = 0
-        return calendar.date(from: comps)
+        return calendar.date(from: comps).map { calendar.startOfDay(for: $0) }
     }
 }
 
@@ -476,9 +476,9 @@ extension OverviewHeatmapModel {
         windowSpan: DateSpan? = nil
     ) -> OverviewHeatmapModel {
         let startWeekdayOffset = mondayWeekdayIndex(for: windowStart, calendar: calendar)
-        let gridStart = calendar.date(byAdding: .day, value: -startWeekdayOffset, to: windowStart) ?? windowStart
+        let gridStart = calendar.chartDay(byAdding: -startWeekdayOffset, to: windowStart) ?? windowStart
         let endWeekdayOffset = mondayWeekdayIndex(for: windowEnd, calendar: calendar)
-        let gridEnd = calendar.date(byAdding: .day, value: 6 - endWeekdayOffset, to: windowEnd) ?? windowEnd
+        let gridEnd = calendar.chartDay(byAdding: 6 - endWeekdayOffset, to: windowEnd) ?? windowEnd
 
         var inWindowPositiveTokens: [Int64] = []
         var visibleTotalTokens: Int64 = 0
@@ -492,7 +492,7 @@ extension OverviewHeatmapModel {
                     visibleTotalTokens = SaturatingMath.add(visibleTotalTokens, pt.totalTokens)
                 }
             }
-            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            guard let next = calendar.chartDay(byAdding: 1, to: cursor), next > cursor else { break }
             cursor = next
         }
         let thresholds = computeQuartileThresholds(inWindowPositiveTokens)
@@ -519,7 +519,7 @@ extension OverviewHeatmapModel {
             var firstInWindowMonth: (month: Int, key: String)?
 
             for rowIndex in 0..<7 {
-                let cellDate = calendar.date(byAdding: .day, value: rowIndex, to: weekCursor) ?? weekCursor
+                let cellDate = calendar.chartDay(byAdding: rowIndex, to: weekCursor) ?? weekCursor
                 let inWindow = (cellDate >= windowStart && cellDate <= windowEnd)
                 let ymd = TimestampNormalizer.dayString(from: cellDate, timeZone: timeZone)
                 let point = inWindow ? dayByYMD[ymd] : nil
@@ -569,7 +569,7 @@ extension OverviewHeatmapModel {
 
             weeks.append(OverviewHeatmapWeek(id: colIndex, cells: cells))
             colIndex += 1
-            guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: weekCursor) else { break }
+            guard let nextWeek = calendar.chartDay(byAdding: 7, to: weekCursor), nextWeek > weekCursor else { break }
             weekCursor = nextWeek
         }
 

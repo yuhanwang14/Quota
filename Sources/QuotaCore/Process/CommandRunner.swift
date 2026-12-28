@@ -11,6 +11,7 @@ public struct ProcessOutput: Sendable {
 public enum WhitelistedInvocation: Sendable {
     case ocxAccountList(refresh: Bool)
     case ocxUsage(range: UsageRange, surface: UsageSurface)
+    case ocxCalendarUsage(OcxCalendarWindow)
     case agyUsage
     case agyAccountUsage(AgyExtraAccount)
     case hdiutilAttach(mountPoint: String, dmgPath: String)
@@ -18,7 +19,7 @@ public enum WhitelistedInvocation: Sendable {
 
     public var tool: ManagedTool? {
         switch self {
-        case .ocxAccountList, .ocxUsage:
+        case .ocxAccountList, .ocxUsage, .ocxCalendarUsage:
             return .ocx
         case .agyUsage, .agyAccountUsage:
             return .agy
@@ -31,7 +32,7 @@ public enum WhitelistedInvocation: Sendable {
         switch self {
         case .hdiutilAttach, .hdiutilDetach:
             return "/usr/bin/hdiutil"
-        case .ocxAccountList, .ocxUsage, .agyUsage, .agyAccountUsage:
+        case .ocxAccountList, .ocxUsage, .ocxCalendarUsage, .agyUsage, .agyAccountUsage:
             return nil
         }
     }
@@ -46,6 +47,11 @@ public enum WhitelistedInvocation: Sendable {
             return args
         case .ocxUsage(let range, let surface):
             return ["usage", "--range", range.rawValue, "--surface", surface.rawValue, "--json"]
+        case .ocxCalendarUsage(let window):
+            return [
+                "usage", "--range", window.range.rawValue, "--surface", window.surface.rawValue,
+                "--since", String(window.since), "--until", String(window.until), "--json"
+            ]
         case .agyUsage, .agyAccountUsage:
             return ["usage", "--json"]
         case .hdiutilAttach(let mountPoint, let dmgPath):
@@ -61,7 +67,7 @@ public enum WhitelistedInvocation: Sendable {
 
     public var environmentOverrides: [String: String] {
         switch self {
-        case .ocxAccountList, .ocxUsage, .agyUsage, .hdiutilAttach, .hdiutilDetach:
+        case .ocxAccountList, .ocxUsage, .ocxCalendarUsage, .agyUsage, .hdiutilAttach, .hdiutilDetach:
             return [:]
         case .agyAccountUsage(let account):
             return ["HOME": account.homeDirectory, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1"]
@@ -72,7 +78,7 @@ public enum WhitelistedInvocation: Sendable {
         switch self {
         case .ocxAccountList(let refresh):
             return refresh ? 30 : 8
-        case .ocxUsage:
+        case .ocxUsage, .ocxCalendarUsage:
             return 8
         case .agyUsage, .agyAccountUsage:
             return 30
@@ -662,7 +668,7 @@ public actor CommandRunner {
             return Self.isSafeAbsoluteArgumentPath(mountPoint) && Self.isSafeAbsoluteArgumentPath(dmgPath)
         case .hdiutilDetach(let mountPoint, _):
             return Self.isSafeAbsoluteArgumentPath(mountPoint)
-        case .ocxAccountList, .ocxUsage, .agyUsage, .agyAccountUsage:
+        case .ocxAccountList, .ocxUsage, .ocxCalendarUsage, .agyUsage, .agyAccountUsage:
             return true
         }
     }

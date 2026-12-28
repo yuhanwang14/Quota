@@ -13,6 +13,7 @@ swift test --build-system swiftbuild --no-parallel
 python3 scripts/lint-comments.py
 python3 scripts/lint-strings.py
 python3 scripts/check-companion-fields.py
+python3 scripts/check-readmes.py
 python3 scripts/check-ios-sdk.py --self-test
 python3 scripts/release-guard.py --self-test
 ./scripts/build-app.sh --debug

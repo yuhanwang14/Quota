@@ -19,7 +19,7 @@ private enum OverviewActivityMode: String, CaseIterable, Identifiable {
     }
 }
 
-private enum OverviewBreakdownTab: String, CaseIterable, Identifiable {
+enum OverviewBreakdownTab: String, CaseIterable, Identifiable {
     case models
     case families
     case providers
@@ -276,17 +276,20 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         let status = allowsSourceSelection
             ? store.snapshot.emptyUsageState(for: range, filter: sourceFilter)
             : .noActivity
-        if status == .noActivity {
+        if status != .loading {
             DetailCard(reduceTransparency: store.reduceTransparency) {
                 Label {
-                    Text("detail.report.no_period_data", tableName: "Detail", bundle: .module)
+                    if status == .reportedFailure {
+                        Text("detail.report.empty.incomplete", tableName: "Detail", bundle: .module)
+                    } else {
+                        Text("detail.report.no_period_data", tableName: "Detail", bundle: .module)
+                    }
                 } icon: {
                     Image(systemName: "chart.bar")
                 }
                 .foregroundStyle(.secondary)
             }
-        } else if status == .loading,
-                  !(sourceFilter.includesOcx && store.isSourceVisible(.ocx) && store.snapshot.usageState(for: range).isRefreshing) {
+        } else {
             ProgressView {
                 Text("detail.common.calculating", tableName: "Detail", bundle: .module)
             }
@@ -1333,15 +1336,8 @@ private struct OverviewDailyActivityCard: View {
     }
 }
 
-private enum BreakdownTableMetrics {
-    static let headerHeight: CGFloat = 28
-    static let verticalInset: CGFloat = 5
-    static let singleLineCellHeight: CGFloat = 20
-    static let singleLineRowHeight: CGFloat = 28
-    static let collapsedItemLimit: Int = 10
-}
-
-private struct OverviewBreakdownSection: View {
+struct OverviewBreakdownSection: View {
+    private static let collapsedItemLimit = 10
     let report: OverviewReport
     let families: [FamilyUsage]
     let showAllTabs: Bool
@@ -1355,7 +1351,6 @@ private struct OverviewBreakdownSection: View {
     @State private var collapsedSingleSearchIDs: Set<String> = []
     @State private var showsAllItems = false
     @State private var tableWidth: CGFloat = 0
-    @State private var inspectedID: String?
     @Environment(\.locale) private var locale
 
     @State private var modelSortOrder = [KeyPathComparator(\OverviewTableItem.totalTokens, order: .reverse)]
@@ -1418,7 +1413,7 @@ private struct OverviewBreakdownSection: View {
                         .accessibilityHint(Text("usage.models.all", bundle: .module))
                     }
                     breakdownTable(
-                        tabKey: activeTab.rawValue,
+                        tab: activeTab,
                         rows: report.models.filter { family == nil || ($0.family ?? .other) == family },
                         sortOrder: $modelSortOrder,
                         showLogos: false,
@@ -1433,7 +1428,7 @@ private struct OverviewBreakdownSection: View {
                     }
                 case .providers:
                     breakdownTable(
-                        tabKey: activeTab.rawValue,
+                        tab: activeTab,
                         rows: report.providers,
                         sortOrder: $providerSortOrder,
                         showLogos: true,
@@ -1442,7 +1437,7 @@ private struct OverviewBreakdownSection: View {
                     )
                 case .accounts:
                     breakdownTable(
-                        tabKey: activeTab.rawValue,
+                        tab: activeTab,
                         rows: report.accounts,
                         sortOrder: $accountSortOrder,
                         showLogos: false,
@@ -1453,7 +1448,7 @@ private struct OverviewBreakdownSection: View {
                     )
                 case .apps:
                     breakdownTable(
-                        tabKey: activeTab.rawValue,
+                        tab: activeTab,
                         rows: report.apps,
                         sortOrder: $appSortOrder,
                         showLogos: true,
@@ -1520,7 +1515,7 @@ private struct OverviewBreakdownSection: View {
 
     @ViewBuilder
     private func breakdownTable(
-        tabKey: String,
+        tab: OverviewBreakdownTab,
         rows: [OverviewBreakdownRow],
         sortOrder: Binding<[KeyPathComparator<OverviewTableItem>]>,
         showLogos: Bool,
@@ -1534,7 +1529,6 @@ private struct OverviewBreakdownSection: View {
             rows: rows,
             hideEmptyColumns: hideEmptyColumns
         )
-        let columnVisibility = available.fitting(width: tableWidth)
         let items = rows
             .map { OverviewTableItem.make(from: $0, sortOrder: currentSort, locale: locale) }
             .filter { item in
@@ -1549,7 +1543,7 @@ private struct OverviewBreakdownSection: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 72, alignment: .center)
         } else {
-            let shownItems = showsAllItems ? items : Array(items.prefix(BreakdownTableMetrics.collapsedItemLimit))
+            let shownItems = showsAllItems ? items : Array(items.prefix(Self.collapsedItemLimit))
             let visibleRows: [OverviewTableItem] = {
                 var list: [OverviewTableItem] = []
                 for parent in shownItems {
@@ -1561,149 +1555,17 @@ private struct OverviewBreakdownSection: View {
                 }
                 return list
             }()
-            let rowsHeight = CGFloat(visibleRows.count) * BreakdownTableMetrics.singleLineRowHeight
-            let tableHeight = BreakdownTableMetrics.headerHeight + 2 * BreakdownTableMetrics.verticalInset + rowsHeight
-
             VStack(spacing: 6) {
-                Table(of: OverviewTableItem.self, sortOrder: sortOrder) {
-                    TableColumn(QuotaL10n.string("detail.report.table.col.name", table: "Detail", locale: locale), value: \.displayName) { row in
-                        HStack(spacing: 4) {
-                            breakdownNameCell(row: row, showLogos: showLogos, query: query)
-                            if columnVisibility != available {
-                                extraMetricsButton(row, columns: available)
-                            }
-                        }
-                        .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
-                    }
-                    .width(min: 145, ideal: tableWidth >= 540 ? 235 : 170, max: .infinity)
+                UsageBreakdownTable(
+                    rows: visibleRows, tab: tab, width: tableWidth, available: available,
+                    showLogos: showLogos, filtered: familyFilter != nil, sortOrder: sortOrder,
+                    canExpand: { supportsDisclosure(for: $0, useDisclosure: useDisclosure, query: query) },
+                    expanded: { isRowExpanded($0, query: query) },
+                    toggle: { setRowExpanded(!isRowExpanded($0, query: query), for: $0, query: query) }
+                )
+                .id(tab)
 
-                    TableColumn(QuotaL10n.string(familyFilter == nil ? "detail.report.table.col.share" : "detail.report.table.col.of_total", table: "Detail", locale: locale), value: \.shareRatio) { row in
-                        HStack(spacing: 3) {
-                            GeometryReader { proxy in
-                                let w = max(0, proxy.size.width)
-                                let clamped = min(max(row.shareRatio, 0), 1)
-                                let fillW = clamped > 0 ? max(3, w * clamped) : 0
-                                ZStack(alignment: .leading) {
-                                    Capsule(style: .continuous)
-                                        .fill(Color.primary.opacity(PanelMetrics.trackFillOpacity(reduceTransparency: reduceTransparency)))
-                                        .frame(height: 5)
-                                    if fillW > 0 {
-                                        Capsule(style: .continuous)
-                                            .fill(row.family.map(ModelFamilyStyle.color(for:)) ?? Color.accentColor)
-                                            .frame(width: min(w, fillW), height: 5)
-                                    }
-                                }
-                                .frame(maxHeight: .infinity)
-                            }
-                            .frame(width: 20, height: 10)
-
-                            Text(verbatim: MetricFormatters.formatPercent(row.shareRatio))
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .frame(width: 32, alignment: .trailing)
-                        }
-                        .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
-                    }
-                    .width(min: 58, ideal: 64, max: 80)
-
-                    TableColumn(QuotaL10n.string("detail.report.table.col.tokens", table: "Detail", locale: locale), value: \.totalTokens) { row in
-                        Text(verbatim: MetricFormatters.formatTokens(row.totalTokens))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .hoverCard(MetricFormatters.formatTokensTooltip(row.totalTokens))
-                            .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
-                    }
-                    .width(min: 68, ideal: 70, max: 80)
-
-                    TableColumn(QuotaL10n.string("detail.report.table.col.api_estimate", table: "Detail", locale: locale), value: \.sortableCost) { row in
-                        Text(verbatim: CostDisplayHelper.modelCostLabel(
-                            totalCost: row.estimatedCostUsd,
-                            actualSpend: row.actualSpendUsd,
-                            supplementedCost: row.supplementedCostUsd,
-                            locale: locale
-                        ))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
-                        .hoverCard(CostDisplayHelper.modelCostTooltip(
-                            totalCost: row.estimatedCostUsd,
-                            supplementedCost: row.supplementedCostUsd,
-                            actualSpend: row.actualSpendUsd,
-                            unpricedTokens: row.unpricedTokens,
-                            isFree: row.isFree,
-                            excludedRequests: row.excludedRequests,
-                            locale: locale
-                        ))
-                    }
-                    .width(min: 82, ideal: 86, max: 104)
-
-                    if columnVisibility.showRequests {
-                        TableColumn(QuotaL10n.string("detail.report.table.col.requests", table: "Detail", locale: locale), value: \.requests) { row in
-                            Text(verbatim: formatRequestCellValue(count: row.requests, row: row))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
-                        }
-                        .width(min: 56, ideal: 58, max: 72)
-                    }
-
-                    if columnVisibility.showMeasuredRequests {
-                        TableColumn(QuotaL10n.string("detail.report.table.col.metered", table: "Detail", locale: locale), value: \.measuredRequests) { row in
-                            Text(verbatim: formatRequestCellValue(count: row.measuredRequests, row: row))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
-                        }
-                        .width(min: 52, ideal: 56, max: 68)
-                    }
-
-                    if columnVisibility.showThroughput {
-                        TableColumn(QuotaL10n.string("detail.report.table.col.output_speed", table: "Detail", locale: locale), value: \.sortableThroughput) { row in
-                            Text(verbatim: row.throughputTokensPerSec.map { String(format: "%.1f tok/s", $0) } ?? "—")
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .hoverCard(QuotaL10n.string("detail.report.stats.includes_ttft", table: "Detail", locale: locale))
-                                .frame(height: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
-                        }
-                        .width(min: 72, ideal: 76, max: 92)
-                    }
-
-                    if columnVisibility.showCacheHitRate {
-                        TableColumn(QuotaL10n.string("detail.report.table.col.hit_rate", table: "Detail", locale: locale), value: \.cacheHitRate, comparator: NilLastOptionalDoubleComparator()) { row in
-                            Text(verbatim: MetricFormatters.formatPercent(row.cacheHitRate))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, minHeight: BreakdownTableMetrics.singleLineCellHeight, maxHeight: BreakdownTableMetrics.singleLineCellHeight, alignment: .leading)
-                                .contentShape(Rectangle())
-                                .hoverCard(Self.cacheHitRateTooltip(for: row, locale: locale))
-                        }
-                        .width(min: 54, ideal: 56, max: 70)
-                    }
-                } rows: {
-                    ForEach(shownItems) { parent in
-                        if supportsDisclosure(for: parent, useDisclosure: useDisclosure, query: query) {
-                            DisclosureTableRow(parent, isExpanded: Binding(
-                                get: { isRowExpanded(parent, query: query) },
-                                set: { isExpanded in
-                                    setRowExpanded(isExpanded, for: parent, query: query)
-                                }
-                            )) {
-                                ForEach(parent.children) { child in
-                                    TableRow(child)
-                                }
-                            }
-                        } else {
-                            TableRow(parent)
-                        }
-                    }
-                }
-                .id("\(tabKey)-\(locale.identifier)-\(columnVisibility.showRequests)-\(columnVisibility.showMeasuredRequests)-\(columnVisibility.showThroughput)-\(columnVisibility.showCacheHitRate)")
-                .frame(height: tableHeight)
-                .scrollDisabled(true)
-
-                if items.count > BreakdownTableMetrics.collapsedItemLimit {
+                if items.count > Self.collapsedItemLimit {
                     Button {
                         showsAllItems.toggle()
                     } label: {
@@ -1725,12 +1587,6 @@ private struct OverviewBreakdownSection: View {
                 }
             }
         }
-    }
-
-    private func formatRequestCellValue(count: Int, row: OverviewTableItem) -> String {
-        guard row.requestEvidence != .unavailable else { return "—" }
-        let value = MetricFormatters.formatTokensExact(Int64(count))
-        return row.requestEvidence == .partial ? "≥" + value : value
     }
 
     private func supportsDisclosure(
@@ -1766,272 +1622,5 @@ private struct OverviewBreakdownSection: View {
                 expandedModelIDs.remove(parent.id)
             }
         }
-    }
-
-    @ViewBuilder
-    private func breakdownNameCell(
-        row: OverviewTableItem,
-        showLogos: Bool,
-        query: String
-    ) -> some View {
-        HStack(spacing: 6) {
-            if row.isChild {
-                if let service = row.service { QuotaServiceMark(service, size: 13) }
-                Text(row.displayName)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            } else {
-                if showLogos, let service = row.service {
-                    QuotaServiceMark(service, size: 15)
-                } else if showLogos, let logo = SourceLogo.from(logoKey: row.logoKey) {
-                    SourceLogoView(logo: logo, size: 15)
-                } else if let family = row.family {
-                    ModelBrandMark(family, size: 15)
-                }
-
-                Text(row.displayName)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                if row.children.count > 1, tableWidth >= 545 {
-                    Text(verbatim: AppLocalization.string(
-                        QuotaL10n.resource("usage.models.source_count", defaultValue: "\(Int64(row.children.count)) sources"),
-                        locale: locale
-                    ))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
-                } else if !query.isEmpty,
-                          let matchedSingle = row.matchingChildren(query: query).first,
-                          !row.matchesSelf(query: query) {
-                    Text(verbatim: matchedSingle.displayName)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: row.displayName))
-        .hoverCard(breakdownNameTooltip(for: row))
-    }
-
-    private func extraMetricsButton(_ row: OverviewTableItem, columns: BreakdownColumnVisibility) -> some View {
-        Button {
-            inspectedID = row.id
-        } label: {
-            Image(systemName: "info.circle")
-                .foregroundStyle(.secondary)
-                .frame(width: 20, height: 20)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(QuotaL10n.resource("detail.report.metrics_for", defaultValue: "Metrics for \(row.displayName)", table: "Detail")))
-        .popover(isPresented: Binding(
-            get: { inspectedID == row.id },
-            set: { if !$0 && inspectedID == row.id { inspectedID = nil } }
-        )) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(verbatim: row.displayName).font(.headline)
-                if columns.showRequests {
-                    LabeledContent {
-                        Text(verbatim: formatRequestCellValue(count: row.requests, row: row))
-                    } label: {
-                        Text("detail.report.table.col.requests", tableName: "Detail", bundle: .module)
-                    }
-                }
-                if columns.showMeasuredRequests {
-                    LabeledContent {
-                        Text(verbatim: formatRequestCellValue(count: row.measuredRequests, row: row))
-                    } label: {
-                        Text("detail.report.table.col.metered", tableName: "Detail", bundle: .module)
-                    }
-                }
-                if columns.showCacheHitRate {
-                    LabeledContent {
-                        Text(verbatim: MetricFormatters.formatPercent(row.cacheHitRate))
-                    } label: {
-                        Text("detail.report.table.col.hit_rate", tableName: "Detail", bundle: .module)
-                    }
-                }
-                if columns.showThroughput {
-                    LabeledContent {
-                        Text(verbatim: row.throughputTokensPerSec.map { String(format: "%.1f tok/s", $0) } ?? "—")
-                    } label: {
-                        Text("detail.report.table.col.output_speed", tableName: "Detail", bundle: .module)
-                    }
-                }
-            }
-            .monospacedDigit()
-            .frame(width: 228)
-            .padding()
-        }
-    }
-
-    private func breakdownNameTooltip(for row: OverviewTableItem) -> String {
-        var lines: [String] = [row.displayName]
-        if let subtitle = row.subtitle, !subtitle.isEmpty, subtitle != row.displayName {
-            lines.append(QuotaL10n.format("detail.report.breakdown.tooltip.identifier", table: "Detail", locale: locale, subtitle))
-        }
-        if row.isAmbiguous {
-            lines.append(QuotaL10n.string("detail.report.breakdown.tooltip.ambiguous", table: "Detail", locale: locale))
-        }
-        if row.requestEvidence == .partial {
-            lines.append(QuotaL10n.format("usage.requests.known_count", locale: locale, MetricFormatters.formatTokensExact(Int64(row.requests))))
-            lines.append(QuotaL10n.format("usage.tooltip.total_tokens", locale: locale, MetricFormatters.formatTokensTooltip(row.totalTokens)))
-        } else if row.requestEvidence == .unavailable {
-            lines.append(QuotaL10n.format("detail.report.breakdown.tooltip.tokens_only", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(row.totalTokens)))
-        } else {
-            let key = row.requests == 1 ? "detail.report.breakdown.tooltip.req_tokens.one" : "detail.report.breakdown.tooltip.req_tokens.other"
-            lines.append(QuotaL10n.format(key, table: "Detail", locale: locale, MetricFormatters.formatTokensExact(Int64(row.requests)), MetricFormatters.formatTokensTooltip(row.totalTokens)))
-        }
-        if !row.isChild && !row.children.isEmpty {
-            lines.append(QuotaL10n.string("detail.report.breakdown.tooltip.sources_header", table: "Detail", locale: locale))
-            for src in row.children {
-                if src.requests == 0 && src.totalTokens > 0 {
-                    lines.append("• " + QuotaL10n.format("detail.report.breakdown.tooltip.src_tokens", table: "Detail", locale: locale, src.displayName, MetricFormatters.formatTokensTooltip(src.totalTokens)))
-                } else {
-                    let key = src.requests == 1 ? "detail.report.breakdown.tooltip.src_req_tokens.one" : "detail.report.breakdown.tooltip.src_req_tokens.other"
-                    lines.append("• " + QuotaL10n.format(key, table: "Detail", locale: locale, src.displayName, MetricFormatters.formatTokensExact(Int64(src.requests)), MetricFormatters.formatTokensTooltip(src.totalTokens)))
-                }
-            }
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    private static func cacheHitRateTooltip(for row: OverviewTableItem, locale: Locale) -> String {
-        if row.cacheObservedInputTokens == nil && row.cacheReadTokens == 0 && row.cacheWriteTokens == 0 {
-            return [
-                QuotaL10n.format("detail.report.breakdown.tooltip.cache_read", table: "Detail", locale: locale, "—"),
-                QuotaL10n.format("usage.tooltip.cache_write", locale: locale, "—"),
-                QuotaL10n.format("detail.report.breakdown.tooltip.observed_input", table: "Detail", locale: locale, "—")
-            ].joined(separator: "\n")
-        }
-        let observedText = row.cacheObservedInputTokens
-            .flatMap { $0 > 0 ? MetricFormatters.formatTokensTooltip($0) : nil }
-            ?? "—"
-        return [
-            QuotaL10n.format("detail.report.breakdown.tooltip.cache_read", table: "Detail", locale: locale, MetricFormatters.formatTokensTooltip(row.cacheReadTokens)),
-            QuotaL10n.format("usage.tooltip.cache_write", locale: locale, MetricFormatters.formatTokensTooltip(row.cacheWriteTokens)),
-            QuotaL10n.format("detail.report.breakdown.tooltip.observed_input", table: "Detail", locale: locale, observedText)
-        ].joined(separator: "\n")
-    }
-}
-
-private struct OverviewTableItem: Identifiable {
-    let id: String
-    let displayName: String
-    let subtitle: String?
-    let family: ModelFamily?
-    let service: QuotaService?
-    let logoKey: String?
-    let isAmbiguous: Bool
-    let isFree: Bool
-    let shareRatio: Double
-    let totalTokens: Int64
-    let cacheReadTokens: Int64
-    let cacheWriteTokens: Int64
-    let cacheObservedInputTokens: Int64?
-    let cacheHitRate: Double?
-    let estimatedCostUsd: Double?
-    let supplementedCostUsd: Double
-    let actualSpendUsd: Double?
-    let unpricedTokens: Int64
-    let excludedRequests: Int
-    let requests: Int
-    let requestEvidence: RequestEvidence
-    let measuredRequests: Int
-    let throughputTokensPerSec: Double?
-    let isChild: Bool
-    let children: [OverviewTableItem]
-
-    var sortableCost: Double { estimatedCostUsd ?? -1 }
-    var sortableThroughput: Double { throughputTokensPerSec ?? -1 }
-
-    func matchesSelf(query: String) -> Bool {
-        displayName.localizedCaseInsensitiveContains(query)
-            || (subtitle?.localizedCaseInsensitiveContains(query) ?? false)
-    }
-
-    func matchingChildren(query: String) -> [OverviewTableItem] {
-        children.filter { $0.displayName.localizedCaseInsensitiveContains(query) }
-    }
-
-    static func make(
-        from row: OverviewBreakdownRow,
-        sortOrder: [KeyPathComparator<OverviewTableItem>],
-        locale: Locale
-    ) -> OverviewTableItem {
-        let childItems = row.sources.map { src in
-            OverviewTableItem(
-                id: src.id,
-                displayName: QuotaL10n.sanitizeDisplay(src.localizedDisplayName(locale: locale), locale: locale),
-                subtitle: nil,
-                family: row.family,
-                service: QuotaService.resolve(src.providerKey),
-                logoKey: nil,
-                isAmbiguous: false,
-                isFree: src.isFree,
-                shareRatio: src.shareRatio,
-                totalTokens: src.totalTokens,
-                cacheReadTokens: src.cacheReadTokens,
-                cacheWriteTokens: src.cacheWriteTokens,
-                cacheObservedInputTokens: src.cacheObservedInputTokens,
-                cacheHitRate: src.cacheHitRate,
-                estimatedCostUsd: src.estimatedCostUsd,
-                supplementedCostUsd: src.supplementedCostUsd,
-                actualSpendUsd: src.actualSpendUsd,
-                unpricedTokens: src.unpricedTokens,
-                excludedRequests: src.excludedRequests,
-                requests: src.requests,
-                requestEvidence: src.requests == 0 && src.totalTokens > 0 ? .unavailable : .complete,
-                measuredRequests: src.measuredRequests,
-                throughputTokensPerSec: src.throughputTokensPerSec,
-                isChild: true,
-                children: []
-            )
-        }
-        .sorted(using: sortOrder)
-
-        return OverviewTableItem(
-            id: row.id,
-            displayName: QuotaL10n.sanitizeDisplay(row.localizedDisplayName(locale: locale), locale: locale),
-            subtitle: row.localizedSubtitle(locale: locale).map { QuotaL10n.sanitizeDisplay($0, locale: locale) },
-            family: row.family,
-            service: row.id.hasPrefix("provider:") ? QuotaService.resolve(row.key) : nil,
-            logoKey: row.logoKey,
-            isAmbiguous: row.isAmbiguous,
-            isFree: row.isFree,
-            shareRatio: row.shareRatio,
-            totalTokens: row.totalTokens,
-            cacheReadTokens: row.cacheReadTokens,
-            cacheWriteTokens: row.cacheWriteTokens,
-            cacheObservedInputTokens: row.cacheObservedInputTokens,
-            cacheHitRate: row.cacheHitRate,
-            estimatedCostUsd: row.estimatedCostUsd,
-            supplementedCostUsd: row.supplementedCostUsd,
-            actualSpendUsd: row.actualSpendUsd,
-            unpricedTokens: row.unpricedTokens,
-            excludedRequests: row.excludedRequests,
-            requests: row.requests,
-            requestEvidence: row.requestEvidence,
-            measuredRequests: row.measuredRequests,
-            throughputTokensPerSec: row.throughputTokensPerSec,
-            isChild: false,
-            children: childItems
-        )
     }
 }

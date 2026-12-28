@@ -76,14 +76,14 @@ public final class DetailDiagnosticsCoordinator {
                 return activeOpen
             }
             let appGen = detailWindowGeneration
-            let range = detailOcxRange
-            let surface = detailOcxSurface
             return Task { @MainActor [weak self, coordinator] in
                 guard let self,
                       self.isDetailWindowOpen,
                       self.detailWindowGeneration == appGen else {
                     return
                 }
+                let range = self.detailOcxRange
+                let surface = self.detailOcxSurface
                 if (range != .all || surface != .all),
                    self.detailSurfaceQueryTask == nil,
                    let coordGen = self.coordinatorDetailGeneration {
@@ -140,27 +140,34 @@ public final class DetailDiagnosticsCoordinator {
         }
         detailSessionInitTask = sessionInitTask
 
-        let range = detailOcxRange
-        let surface = detailOcxSurface
-        let overviewRange = detailOverviewRange
         let openTask = Task { @MainActor [weak self, coordinator] in
-            guard let coordGen = await sessionInitTask.value else { return }
-            await coordinator.onDetailWindowOpened()
-            guard !Task.isCancelled,
+            guard let coordGen = await sessionInitTask.value,
+                  !Task.isCancelled,
                   let self,
                   self.isDetailWindowOpen,
                   self.detailWindowGeneration == appGen else {
                 return
             }
-            if overviewRange != .all {
-                await coordinator.onUsageRangeSelected(overviewRange, surface: .all)
-            }
-            if range != .all || surface != .all {
-                await coordinator.onUsageRangeSelected(
-                    range,
-                    surface: surface,
-                    expectedDetailGeneration: coordGen
-                )
+            let overviewRange = self.detailOverviewRange
+            let range = self.detailOcxRange
+            let surface = self.detailOcxSurface
+            let needsSurface = range != .all || surface != .all
+            await withTaskGroup(of: Void.self) { group in
+                if overviewRange != .all, self.detailOverviewQueryTask == nil {
+                    group.addTask {
+                        await coordinator.onUsageRangeSelected(overviewRange, surface: .all)
+                    }
+                }
+                group.addTask(priority: overviewRange == .all && !needsSurface ? nil : .utility) {
+                    await coordinator.onDetailWindowOpened()
+                }
+                if needsSurface, self.detailSurfaceQueryTask == nil {
+                    await coordinator.onUsageRangeSelected(
+                        range,
+                        surface: surface,
+                        expectedDetailGeneration: coordGen
+                    )
+                }
             }
             guard !Task.isCancelled,
                   self.isDetailWindowOpen,

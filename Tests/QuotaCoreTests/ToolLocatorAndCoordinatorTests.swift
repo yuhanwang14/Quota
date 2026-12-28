@@ -524,6 +524,7 @@ struct ToolLocatorAndCoordinatorTests {
             preferences: UserPreferences(),
             ocxClient: mockOcx,
             agyClient: mockAgy,
+            codexReader: CodexHistoryReader(databasePath: dbPath, timeZone: .gmt),
             agyTokenReader: AgyTokenHistoryReader(directories: []),
             cacheStore: cacheStore,
             nowProvider: { clock.now }
@@ -2769,8 +2770,8 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(abs((upgradedZero.ocxUsage7d.value?.summary.estimatedCostUsd ?? 0) - (expectedRecomputed.summary.estimatedCostUsd ?? -1)) < 1e-9)
     }
 
-    @Test("F14 #8: Timezone change refreshes active non-all rolling surface, expires old TZ before arrival, and awaits in-flight cross-TZ completion")
-    func f14TimeZoneChangeRefreshesActiveSurfaceAndWaitsInFlight() async throws {
+    @Test("F14 #8: Timezone change rejects stale in-flight reports and refreshes the active surface in the new calendar")
+    func f14TimeZoneChangeRefreshesActiveSurfaceAndRejectsOldResults() async throws {
         let dir = try createTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
@@ -2842,8 +2843,7 @@ struct ToolLocatorAndCoordinatorTests {
         actor SnapshotRecorder {
             var sawStaleBroadcast = false
             func record(state: SourceFetchState<UsageReport>) {
-                if state.value?.generatedTimeZoneIdentifier == "America/Los_Angeles",
-                   state.fetchedAt == nil {
+                if state.value?.generatedTimeZoneIdentifier == "America/Los_Angeles" {
                     sawStaleBroadcast = true
                 }
             }
@@ -2874,7 +2874,7 @@ struct ToolLocatorAndCoordinatorTests {
         #expect(finalState.value?.generatedTimeZoneIdentifier == london.identifier)
         #expect(finalState.fetchedAt != nil)
         #expect(await counter.codex7dCount == 2)
-        #expect(await recorder.sawStaleBroadcast)
+        #expect(await recorder.sawStaleBroadcast == false)
     }
 
     @Test("Legacy raw path in historyFileStamps triggers one Codex reload and persists only SHA-256 digest")

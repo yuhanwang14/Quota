@@ -263,6 +263,7 @@ struct SplashUsage {
             requests: requests, measuredAttempts: measured,
             excludedRequests: min(requests, adjustedCount(account.excludedRequests, removing: \.excludedRequests, adding: 0)),
             inputTokens: account.inputTokens.map { adjusted($0, removing: \.inputTokens, adding: 0) },
+            outputTokens: account.outputTokens.map { adjusted($0, removing: \.outputTokens, adding: 0) },
             cacheReadInputTokens: account.cacheReadInputTokens.map { adjusted($0, removing: \.cacheReadInputTokens, adding: 0) },
             cacheCreationInputTokens: account.cacheCreationInputTokens.map { adjusted($0, removing: \.cacheCreationInputTokens, adding: 0) },
             totalTokens: tokens, usageCoverageRatio: requests > 0 ? Double(measured) / Double(requests) : 0,

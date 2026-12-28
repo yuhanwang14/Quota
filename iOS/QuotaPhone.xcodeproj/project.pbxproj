@@ -5,6 +5,16 @@
 	};
 	objectVersion = 77;
 	objects = {
+		B2C26AAA0000000000000010 = {isa = PBXFileReference; lastKnownFileType = text; path = ../LICENSE; sourceTree = SOURCE_ROOT; };
+		B2C26AAA0000000000000011 = {isa = PBXFileReference; lastKnownFileType = text; path = ../THIRD_PARTY_NOTICES.md; sourceTree = SOURCE_ROOT; };
+		B2C26AAA0000000000000020 = {isa = PBXBuildFile; fileRef = B2C26AAA0000000000000010; };
+		B2C26AAA0000000000000021 = {isa = PBXBuildFile; fileRef = B2C26AAA0000000000000011; };
+		B2C26AAA0000000000000022 = {isa = PBXBuildFile; fileRef = B2C26AAA0000000000000010; };
+		B2C26AAA0000000000000023 = {isa = PBXBuildFile; fileRef = B2C26AAA0000000000000011; };
+		B2C26AAA0000000000000024 = {isa = PBXBuildFile; fileRef = B2C26AAA0000000000000010; };
+		B2C26AAA0000000000000025 = {isa = PBXBuildFile; fileRef = B2C26AAA0000000000000011; };
+		B2C26AAA0000000000000026 = {isa = PBXBuildFile; fileRef = B2C26AAA0000000000000010; };
+		B2C26AAA0000000000000027 = {isa = PBXBuildFile; fileRef = B2C26AAA0000000000000011; };
 		A10000000000000000000007 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuotaMacWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000023 = {
 			isa = PBXNativeTarget;
@@ -51,6 +61,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B2C26AAA0000000000000026,
+				B2C26AAA0000000000000027,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -140,7 +152,10 @@
 		};
 		A10000000000000000000037 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A10000000000000000000038 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000045, A10000000000000000000046, ); runOnlyForDeploymentPostprocessing = 0; };
-		A10000000000000000000039 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000039 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
+				B2C26AAA0000000000000024,
+				B2C26AAA0000000000000025,
+			); runOnlyForDeploymentPostprocessing = 0; };
 		A10000000000000000000022 = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A10000000000000000000073;
@@ -259,6 +274,8 @@
 		A10000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
+				B2C26AAA0000000000000010,
+				B2C26AAA0000000000000011,
 				A10000000000000000000010,
 				A10000000000000000000011,
 				A10000000000000000000012,
@@ -376,6 +393,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B2C26AAA0000000000000020,
+				B2C26AAA0000000000000021,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -383,6 +402,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B2C26AAA0000000000000022,
+				B2C26AAA0000000000000023,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -418,7 +439,7 @@
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.10.0;
+				MARKETING_VERSION = 1.11.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
@@ -441,7 +462,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.10.0;
+				MARKETING_VERSION = 1.11.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_STRICT_CONCURRENCY = complete;

@@ -719,7 +719,7 @@ private actor InvocationRecorder {
             events.append("attach")
         case .hdiutilDetach(_, let force):
             events.append(force ? "detach-force" : "detach")
-        case .ocxAccountList, .ocxUsage, .agyUsage, .agyAccountUsage:
+        case .ocxAccountList, .ocxUsage, .ocxCalendarUsage, .agyUsage, .agyAccountUsage:
             events.append("other")
         }
     }

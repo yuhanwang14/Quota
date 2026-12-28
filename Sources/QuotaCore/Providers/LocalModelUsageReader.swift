@@ -114,8 +114,7 @@ public actor LocalModelUsageReader {
               LocalFileGuard.pathFromFD(fd) == directory.canonicalPath + "/" + Self.logName else { return nil }
         let stamp = Stamp(info)
         let end = min(stamp.modified, Date())
-        if let previous, previous.stamp == stamp, stamp.modified <= end,
-           previous.zoneOffset == timeZone.secondsFromGMT(for: stamp.modified) {
+        if let previous, previous.stamp == stamp, stamp.modified <= end, previous.matches(timeZone) {
             return previous.log(through: end)
         }
         let saved = previous ?? Checkpoint.load(from: cacheDirectory)
@@ -145,7 +144,7 @@ public actor LocalModelUsageReader {
         let unassigned = batch.reduce(prior?.unassigned ?? LocalModelMetrics()) { $0.adding($1.metrics) }
         guard days.count <= SplashLogScanner.dayLimit, windows.count <= SplashLogScanner.dayLimit else { return nil }
         let checkpoint = Checkpoint(
-            stamp: stamp, zoneOffset: timeZone.secondsFromGMT(for: stamp.modified),
+            stamp: stamp, timeZoneIdentifier: timeZone.identifier, zoneOffset: timeZone.secondsFromGMT(for: stamp.modified),
             offset: scanner.offset, skipping: scanner.skipping,
             first: prior?.first ?? scanner.first, last: scanner.last ?? prior?.last, days: days,
             unassigned: unassigned, windows: windows
@@ -190,6 +189,7 @@ public actor LocalModelUsageReader {
         static let name = "local-model-history-v1.json"
         static let limit = 2 * 1024 * 1024
         let stamp: Stamp
+        let timeZoneIdentifier: String
         let zoneOffset: Int
         let offset: Int64
         let skipping: Bool
@@ -223,13 +223,17 @@ public actor LocalModelUsageReader {
             )
         }
 
+        func matches(_ timeZone: TimeZone) -> Bool {
+            timeZoneIdentifier == timeZone.identifier && zoneOffset == timeZone.secondsFromGMT(for: stamp.modified)
+        }
+
         func reusable(fd: Int32, stamp current: Stamp, end: Date, timeZone: TimeZone) -> Bool {
             if windows == nil, days.isEmpty, unassigned.requests > 0, current.size <= LocalModelUsageReader.scanLimit {
                 return false
             }
             guard stamp.device == current.device, stamp.inode == current.inode, stamp.birth == current.birth,
                   stamp == current || (stamp.size < current.size && stamp.modified <= current.modified),
-                  zoneOffset == timeZone.secondsFromGMT(for: stamp.modified),
+                  matches(timeZone),
                   (days.keys.max() ?? "") <= TimestampNormalizer.dayString(from: end, timeZone: timeZone),
                   SplashLogScanner(offset: offset, skipping: skipping).canResume(fd: fd, priorSize: stamp.size)
             else { return false }

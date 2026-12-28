@@ -84,6 +84,12 @@ flowchart LR
 
 `CompanionModelFamily` defines chart order, the three quota instruments and the additional provider sections. The Mac assigns usage by model ID. Separate provider keys group quota accounts. `FamilyUsage` totals the full model ranking before companion limits apply. The Mac caches these totals alongside the report. `FamilyUsageDistribution` supplies the order, shares and arc boundaries for `QuotaDesign` on each device. The shared asset catalog supplies offline marks and appearance-aware chart colours. See [ADR 0031](adr/0031-model-family-usage.md) and [ADR 0038](adr/0038-family-usage-views.md).
 
+## Calendar boundaries
+
+The Mac supplies the reporting time zone. A refresh captures that zone and the range end, then derives local calendar boundaries using the Gregorian calendar. A time-zone change invalidates incompatible reports and prevents in-flight work from publishing stale dates. Codex can regroup retained timestamped events. Other local readers invalidate zone-sensitive summaries or re-read the source. A day that the source supplies without a time stays a calendar label. Phone and Watch display the Mac summary.
+
+`OcxCLIClient` reads a range from OpenCodex and builds local dates from bounded usage queries. Overlapping selections share completed days. An in-flight history scan does not have to finish before the selected period starts loading. See [ADR 0042](adr/0042-local-calendar-reports.md) for cache validity, mismatch handling and limits.
+
 ## Report cache and concurrency
 
 The overview, the source pages and the usage tab of the panel all get their reports from `OverviewReportCache`. The cache key includes each source's data version, the range, the source filter, the ocx surface, the local date, the time zone and the Codex cutoff.

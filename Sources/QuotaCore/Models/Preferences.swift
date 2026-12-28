@@ -68,6 +68,8 @@ public enum SourceError: Error, Equatable, Codable, Sendable {
         return networkUnavailableMarkers.contains { lower.contains($0) }
     }
 
+    static let codexFileFailurePrefix = "Codex rollout skipped partial files ("
+
     public var isPartialRead: Bool {
         if case .partialRead = self { return true }
         return false
@@ -94,7 +96,13 @@ public enum SourceError: Error, Equatable, Codable, Sendable {
             return CoreL10n.resource("error.source.file_missing", defaultValue: "Local file not found")
         case .databaseOpenFailed:
             return CoreL10n.resource("error.source.database_open_failed", defaultValue: "Database read failed")
-        case .partialRead(let failedDatabases, let failedDirectories, _):
+        case .partialRead(let failedDatabases, let failedDirectories, let summary):
+            if failedDatabases > 0, failedDirectories == 0, summary.hasPrefix(Self.codexFileFailurePrefix) {
+                if summary == Self.codexFileFailurePrefix + "over limit \(failedDatabases))" {
+                    return CoreL10n.resource("error.source.partial_read.session_size", defaultValue: "\(failedDatabases) session files exceeded the size limit")
+                }
+                return CoreL10n.resource("error.source.partial_read.session_files", defaultValue: "Skipped \(failedDatabases) session files")
+            }
             if failedDatabases > 0 && failedDirectories > 0 {
                 return CoreL10n.resource("error.source.partial_read.both", defaultValue: "Failed \(failedDatabases) DBs (\(failedDirectories) dirs)")
             }

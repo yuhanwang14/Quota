@@ -43,3 +43,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0039](0039-request-completeness.md) | Carry request count completeness across devices |
 | [0040](0040-usage-inspection.md) | Separate date inspection from period totals and layout selection |
 | [0041](0041-local-client-usage.md) | Reconcile local client usage with proxy history |
+| [0042](0042-local-calendar-reports.md) | Align usage with local calendar days across travel and daylight saving time |

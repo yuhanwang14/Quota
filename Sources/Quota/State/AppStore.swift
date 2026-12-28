@@ -203,9 +203,6 @@ final class AppStore {
     private var agyTokenDataVersion: UInt64
     var isLoadingOverview: Bool { overviewReportCache.isLoading }
 
-    @ObservationIgnored
-    private var needsInitialTodayOverview = true
-
     init(
         preferencesStore: PreferencesStore = PreferencesStore(),
         cacheStore: SnapshotCacheStore = SnapshotCacheStore(),
@@ -489,10 +486,11 @@ final class AppStore {
         refreshLocalModel()
         let overviewRange = detailOverviewRange
         Task { [coordinator] in
-            await coordinator.refreshHistoryLazily(force: true)
+            async let history: Void = coordinator.refreshHistoryLazily(force: true)
             if overviewRange != .all {
                 await coordinator.refreshOcxUsage(range: overviewRange, surface: .all)
             }
+            await history
         }
     }
 
@@ -1006,6 +1004,7 @@ final class AppStore {
     }
 
     func handleSystemWake() {
+        handleSystemTimeZoneDidChange()
         localController.setAsleep(false)
         clientController.setAsleep(false)
         companionSync.systemDidWake()
@@ -1022,23 +1021,31 @@ final class AppStore {
 
     func handleSystemTimeZoneDidChange() {
         NSTimeZone.resetSystemTimeZone()
-        currentTimeZoneIdentifier = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier)?.identifier
+        let newIdentifier = TimeZone(identifier: TimeZone.autoupdatingCurrent.identifier)?.identifier
             ?? TimeZone.current.identifier
+        guard newIdentifier != currentTimeZoneIdentifier else { return }
+        currentTimeZoneIdentifier = newIdentifier
+        overviewReportCache.reset()
+        panelOverviewCache.reset()
+        snapshot.prepareCalendarChange(to: currentTimeZone())
         localController.refresh(timeZone: currentTimeZone())
         refreshClientHistory()
         var activeRollingQueries: [UsageQueryKey] = []
+        if preferences.menuBarMode == .logoAndTokens {
+            activeRollingQueries.append(UsageQueryKey(range: .today, surface: .all))
+        }
         if isDetailWindowOpen {
             switch selectedDetailSidebar {
-            case .overview where detailOverviewRange != .all:
+            case .overview:
                 activeRollingQueries.append(UsageQueryKey(range: detailOverviewRange, surface: .all))
-            case .ocx where detailOcxRange != .all:
+            case .ocx:
                 activeRollingQueries.append(UsageQueryKey(range: detailOcxRange, surface: detailOcxSurface))
             default:
                 break
             }
         }
         if isPanelVisible {
-            if selectedTab == .usage, selectedUsageRange != .all {
+            if selectedTab == .usage {
                 activeRollingQueries.append(UsageQueryKey(range: selectedUsageRange, surface: .all))
             } else if selectedTab == .quota {
                 activeRollingQueries.append(UsageQueryKey(range: .today, surface: .all))
@@ -1245,6 +1252,7 @@ final class AppStore {
     }
 
     private func applySnapshot(_ incoming: CoordinatorSnapshot) {
+        if let zone = incoming.calendarTimeZoneIdentifier, zone != currentTimeZoneIdentifier { return }
         var resolved = incoming
         resolved.attachLocalUsage(
             model: localController.snapshot, history: clientController.history,
@@ -1306,12 +1314,11 @@ final class AppStore {
         if isDetailWindowOpen {
             ensureActiveDetailReportCurrent()
         }
-        if isPanelVisible {
-            let activePanelRange: UsageRange = (selectedTab == .quota) ? .today : selectedUsageRange
+        let activePanelRange: UsageRange? = isPanelVisible ? (selectedTab == .quota ? .today : selectedUsageRange) : nil
+        if let activePanelRange {
             ensurePanelOverviewCurrent(for: activePanelRange)
         }
-        if !isWaitingForInitialData && (needsInitialTodayOverview || panelOverviewCache.hasAnyCachedEntry(for: .today)) {
-            needsInitialTodayOverview = false
+        if !isWaitingForInitialData, activePanelRange != .today {
             ensurePanelOverviewCurrent(for: .today)
         }
         desktopWidgets.schedule(snapshot: resolved, preferences: preferences, timeZone: currentTimeZone())

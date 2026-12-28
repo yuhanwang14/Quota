@@ -2,6 +2,12 @@ import CoreGraphics
 import Foundation
 import QuotaShared
 
+extension Calendar {
+    func chartDay(byAdding days: Int, to date: Date) -> Date? {
+        self.date(byAdding: .day, value: days, to: date).map { startOfDay(for: $0) }
+    }
+}
+
 public struct PanelDailyBucket: Identifiable, Equatable, Sendable {
     public let id: String
     public let date: Date
@@ -335,7 +341,7 @@ public struct PanelUsageVisualData: Equatable, Sendable {
 
         let todayStart = calendar.startOfDay(for: now)
         let spanDays = (range == .sevenDays) ? 6 : 29
-        let startDate = calendar.date(byAdding: .day, value: -spanDays, to: todayStart) ?? todayStart
+        let startDate = calendar.chartDay(byAdding: -spanDays, to: todayStart) ?? todayStart
         let endDate = todayStart
 
         var buckets: [PanelDailyBucket] = []
@@ -374,7 +380,7 @@ public struct PanelUsageVisualData: Equatable, Sendable {
                 }
             }
 
-            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            guard let next = calendar.chartDay(byAdding: 1, to: cursor), next > cursor else { break }
             cursor = next
         }
 
@@ -465,8 +471,9 @@ public struct PanelUsageVisualData: Equatable, Sendable {
         while cursor <= lastWeekStart {
             if Task.isCancelled { return ([], [], []) }
             let weekYMD = TimestampNormalizer.dayString(from: cursor, timeZone: timeZone)
-            let weekEnd = calendar.date(byAdding: .day, value: 6, to: cursor) ?? cursor
-            let weekCenter = calendar.date(byAdding: .hour, value: 84, to: cursor) ?? cursor
+            guard let next = calendar.chartDay(byAdding: 7, to: cursor), next > cursor else { break }
+            let weekEnd = calendar.chartDay(byAdding: 6, to: cursor) ?? cursor
+            let weekCenter = cursor.addingTimeInterval(next.timeIntervalSince(cursor) / 2)
             let acc = weekMap[cursor] ?? WeekAccum()
 
             buckets.append(PanelWeeklyBucket(
@@ -494,7 +501,6 @@ public struct PanelUsageVisualData: Equatable, Sendable {
                 }
             }
 
-            guard let next = calendar.date(byAdding: .day, value: 7, to: cursor) else { break }
             cursor = next
         }
 
@@ -528,7 +534,7 @@ public struct PanelUsageVisualData: Equatable, Sendable {
         calendar.timeZone = timeZone
 
         let todayStart = calendar.startOfDay(for: now)
-        let twelveMonthsAgo = calendar.date(byAdding: .month, value: -12, to: todayStart) ?? todayStart
+        let twelveMonthsAgo = calendar.startOfDay(for: calendar.date(byAdding: .month, value: -12, to: todayStart) ?? todayStart)
 
         let firstPositiveDate = days
             .filter { $0.totalTokens > 0 }
@@ -563,7 +569,7 @@ public struct PanelUsageVisualData: Equatable, Sendable {
         let dayStart = calendar.startOfDay(for: date)
         let sundayBasedWeekday = calendar.component(.weekday, from: dayStart)
         let daysSinceMonday = (sundayBasedWeekday + 5) % 7
-        return calendar.date(byAdding: .day, value: -daysSinceMonday, to: dayStart) ?? dayStart
+        return calendar.chartDay(byAdding: -daysSinceMonday, to: dayStart) ?? dayStart
     }
 }
 

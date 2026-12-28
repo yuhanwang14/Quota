@@ -60,6 +60,7 @@ public struct SourceRetryInfo: Equatable, Sendable {
 }
 
 public struct CoordinatorSnapshot: Equatable, Sendable {
+    public internal(set) var calendarTimeZoneIdentifier: String?
     public var localModel: LocalModelSnapshot?
     public var clientHistory: ClientUsageHistory?
     public var clientsUpdatedAt: Date?
@@ -141,6 +142,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         codexTimeZone: TimeZone? = nil
     ) -> CoordinatorSnapshot {
         var snapshot = CoordinatorSnapshot()
+        snapshot.calendarTimeZoneIdentifier = currentTimeZone.identifier
         snapshot.ocxAccounts.staleAfterSeconds = accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
         snapshot.agyAccounts.staleAfterSeconds = accountStaleAfter(for: preferences.agyPollIntervalSeconds)
 
@@ -154,7 +156,11 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
         snapshot.ocxUsage7d = clearingRefreshing(cached.ocxUsage7d)
         snapshot.ocxUsage30d = clearingRefreshing(cached.ocxUsage30d)
         snapshot.ocxUsageAll = clearingRefreshing(cached.ocxUsageAll)
-        snapshot.codexHistory = clearingRefreshing(cached.codexHistory)
+        snapshot.removeIncompatibleUsage(in: currentTimeZone)
+        if cached.codexHistory.value?.timeZoneIdentifier == (codexTimeZone ?? currentTimeZone).identifier
+            || cached.codexHistory.value == nil {
+            snapshot.codexHistory = clearingRefreshing(cached.codexHistory)
+        }
         let ocxDisabled = preferences.disabledSources.contains(.ocx)
         snapshot.lastKnownCodexCutoff = ocxDisabled ? nil : cached.codexRolloutCutoffDate
         let resolvedCodexTimeZone = codexTimeZone ?? currentTimeZone
@@ -192,9 +198,55 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
            isAgyTokenCacheCompatible(cached, timeZone: currentTimeZone) {
             snapshot.agyTokenHistory = clearingRefreshing(cached.agyTokenHistory)
         }
-        snapshot.cursorHistory = clearingRefreshing(cached.cursorHistory)
+        if cached.cursorHistory.value?.timeZoneIdentifier == currentTimeZone.identifier
+            || cached.cursorHistory.value == nil {
+            snapshot.cursorHistory = clearingRefreshing(cached.cursorHistory)
+        }
         snapshot.applyingDisabledSources(preferences.disabledSources)
         return snapshot
+    }
+
+    mutating func removeIncompatibleUsage(in timeZone: TimeZone) {
+        func rollingMismatch(_ report: UsageReport) -> Bool {
+            guard report.range != .all, report.since != nil else { return false }
+            return OcxCalendarWindow.needsCorrection(report, timeZone: timeZone)
+        }
+        let invalidatesHistory = [ocxUsageToday, ocxUsage7d, ocxUsage30d].contains { state in
+            state.value.map(rollingMismatch) ?? false
+        }
+        func isIncompatible(_ state: SourceFetchState<UsageReport>) -> Bool {
+            guard let report = state.value else { return false }
+            if let zone = report.generatedTimeZoneIdentifier, zone != timeZone.identifier { return true }
+            if report.range == .all { return invalidatesHistory && report.until != report.generatedAt }
+            return rollingMismatch(report)
+        }
+        func reset(_ state: inout SourceFetchState<UsageReport>) {
+            if isIncompatible(state) {
+                state = SourceFetchState(staleAfterSeconds: state.staleAfterSeconds)
+            }
+            state.isRefreshing = false
+        }
+        reset(&ocxUsageToday)
+        reset(&ocxUsage7d)
+        reset(&ocxUsage30d)
+        reset(&ocxUsageAll)
+        ocxUsageBySurface = ocxUsageBySurface.filter { !isIncompatible($0.value) }.mapValues {
+            var state = $0
+            state.isRefreshing = false
+            return state
+        }
+    }
+
+    public mutating func prepareCalendarChange(to timeZone: TimeZone) {
+        calendarTimeZoneIdentifier = timeZone.identifier
+        removeIncompatibleUsage(in: timeZone)
+        agyTokenHistory = SourceFetchState(staleAfterSeconds: agyTokenHistory.staleAfterSeconds)
+        codexHistory = SourceFetchState(staleAfterSeconds: codexHistory.staleAfterSeconds)
+        codexTokenHistory = SourceFetchState(staleAfterSeconds: codexTokenHistory.staleAfterSeconds)
+        cursorHistory = SourceFetchState(staleAfterSeconds: cursorHistory.staleAfterSeconds)
+        localModel = nil
+        clientHistory = nil
+        clientsUpdatedAt = nil
     }
 
     public mutating func applyingDisabledSources(_ disabledSources: Set<DataSourceKind>) {
@@ -596,7 +648,7 @@ public actor RefreshCoordinator {
         self.codexRolloutReader = codexRolloutReader ?? CodexRolloutReader(
             databasePath: codexReader.configuredDatabasePath,
             homeDirectory: codexReader.configuredHomeDirectory,
-            timeZone: codexReader.effectiveTimeZone,
+            timeZone: codexReader.fixedTimeZone,
             toolLocator: toolLocator
         )
         self.claudeReader = claudeReader
@@ -609,6 +661,7 @@ public actor RefreshCoordinator {
         self.usesCLIOcxClient = true
         self.usesCLIAgyClient = true
         self.needsRunnerPathSync = false
+        self.snapshot.calendarTimeZoneIdentifier = agyTokenReader.effectiveTimeZone.identifier
         self.snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
         self.snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.agyPollIntervalSeconds)
         if let initialCache {
@@ -666,7 +719,7 @@ public actor RefreshCoordinator {
         self.codexRolloutReader = codexRolloutReader ?? CodexRolloutReader(
             databasePath: codexReader.configuredDatabasePath,
             homeDirectory: codexReader.configuredHomeDirectory,
-            timeZone: codexReader.effectiveTimeZone,
+            timeZone: codexReader.fixedTimeZone,
             toolLocator: commandRunner.locator
         )
         self.claudeReader = claudeReader
@@ -679,6 +732,7 @@ public actor RefreshCoordinator {
         self.usesCLIOcxClient = (ocxClient is OcxCLIClient)
         self.usesCLIAgyClient = (agyClient is AgyCLIClient)
         self.needsRunnerPathSync = (preferences.customOcxPath != nil || preferences.customAgyPath != nil)
+        self.snapshot.calendarTimeZoneIdentifier = agyTokenReader.effectiveTimeZone.identifier
         self.snapshot.ocxAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.ocxPollIntervalSeconds)
         self.snapshot.agyAccounts.staleAfterSeconds = CoordinatorSnapshot.accountStaleAfter(for: preferences.agyPollIntervalSeconds)
         if let initialCache {
@@ -772,6 +826,7 @@ public actor RefreshCoordinator {
     public func updatePreferences(_ newPreferences: UserPreferences) async {
         preferencesUpdateEpoch &+= 1
         let capturedEpoch = preferencesUpdateEpoch
+        let ocxPathChanged = self.preferences.customOcxPath != newPreferences.customOcxPath
         let previousDisabled = self.preferences.disabledSources
         self.preferences = newPreferences
         let newlyDisabled = newPreferences.disabledSources.subtracting(previousDisabled)
@@ -811,6 +866,9 @@ public actor RefreshCoordinator {
         broadcast()
         persistSnapshot()
 
+        if (newlyDisabled.contains(.ocx) || ocxPathChanged), let cli = ocxClient as? OcxCLIClient {
+            await cli.clearCalendarCache()
+        }
         if let pathSyncTask {
             await pathSyncTask.value
         }
@@ -864,126 +922,83 @@ public actor RefreshCoordinator {
 
     public func handleTimeZoneDidChange(activeRollingOcxQueries: [UsageQueryKey] = []) async {
         NSTimeZone.resetSystemTimeZone()
-        if let existing = inFlightTasks[.agyTokenHistory] {
-            await existing.value
-        }
-        if let existingCodex = inFlightTasks[.codexHistory] {
-            await existingCodex.value
-        }
-        if let existingCodexTokens = inFlightTasks[.codexTokenHistory] {
-            await existingCodexTokens.value
-        }
-        let rollingOcxInFlight = inFlightTasks.compactMap { key, task -> Task<Void, Never>? in
-            if case .ocxUsage(let range, _) = key, range != .all {
-                return task
+        let zone = agyTokenReader.effectiveTimeZone
+        let moving = snapshot.calendarTimeZoneIdentifier != zone.identifier
+        let running = Set(inFlightTasks.keys)
+        var queries = Set(activeRollingOcxQueries)
+        for range in UsageRange.allCases {
+            let state = snapshot.usageState(for: range, surface: .all)
+            if state.value != nil || state.isRefreshing {
+                queries.insert(UsageQueryKey(range: range, surface: .all))
             }
-            return nil
         }
-        for task in rollingOcxInFlight {
-            await task.value
-        }
+        queries.formUnion(snapshot.ocxUsageBySurface.keys)
+        let hadAgy = !agyTokenFileCache.isEmpty || snapshot.agyTokenHistory.value != nil || running.contains(.agyTokenHistory)
+        let hadLegacy = snapshot.codexHistory.value != nil || running.contains(.codexHistory)
+        let hadCursor = snapshot.cursorHistory.value != nil || running.contains(.cursorHistory)
+        let previous = snapshot.codexTokenHistory
+        let hadRollouts = !codexRolloutFileCache.isEmpty || previous.value != nil || running.contains(.codexTokenHistory)
 
-        let newTZ = agyTokenReader.effectiveTimeZone.identifier
-        let hadAgyData = !agyTokenFileCache.isEmpty || snapshot.agyTokenHistory.value != nil
-        if agyTokenTimeZoneIdentifier != newTZ {
-            agyTokenFileCache = agyTokenFileCache.filter {
-                $0.value.timeZoneIdentifier == newTZ
-                    && $0.value.readerVersion == AgyTokenHistoryReader.currentReaderVersion
-                    && $0.value.priceCatalogVersion == ModelPriceCatalog.version
+        if moving {
+            for key in running {
+                switch key {
+                case .ocxUsage(let range, let surface):
+                    queries.insert(UsageQueryKey(range: range, surface: surface))
+                case .agyTokenHistory, .codexHistory, .codexTokenHistory, .cursorHistory:
+                    break
+                default:
+                    continue
+                }
+                cancelRead(key)
             }
+            codexLegacyRescanTask?.cancel()
+            codexLegacyRescanTask = nil
+            codexRolloutRescanTask?.cancel()
+            codexRolloutRescanTask = nil
+            snapshot.prepareCalendarChange(to: zone)
+            agyTokenFileCache.removeAll()
             agyTokenTimeZoneIdentifier = nil
-            if hadAgyData {
-                snapshot.agyTokenHistory = SourceFetchState(staleAfterSeconds: snapshot.agyTokenHistory.staleAfterSeconds)
+            let codexZone = codexRolloutReader.effectiveTimeZone
+            codexRolloutTimeZoneIdentifier = codexZone.identifier
+            if let summary = previous.value, summary.events != nil {
+                snapshot.codexTokenHistory = previous
+                snapshot.codexTokenHistory.isRefreshing = false
+                snapshot.codexTokenHistory.value = summary.reaggregating(
+                    cutoffDate: resolveRolloutCutoffDate(), timeZone: codexZone
+                )
             }
+            broadcast()
+            persistSnapshot()
         }
 
-        let newCodexTZ = codexRolloutReader.effectiveTimeZone.identifier
-        let hadCodexRolloutData = !codexRolloutFileCache.isEmpty || snapshot.codexTokenHistory.value != nil
-        codexRolloutTimeZoneIdentifier = newCodexTZ
-        codexLegacyRescanTask?.cancel()
-        codexLegacyRescanTask = nil
-        codexRolloutRescanTask?.cancel()
-        codexRolloutRescanTask = nil
-
-        if let existingRollouts = snapshot.codexTokenHistory.value, existingRollouts.events != nil {
-            let rolloutCutoff = resolveRolloutCutoffDate()
-            snapshot.codexTokenHistory.value = existingRollouts.reaggregating(
-                cutoffDate: rolloutCutoff,
-                timeZone: codexRolloutReader.effectiveTimeZone
-            )
-        }
-
-        func timeZonesMatch(_ reportTZ: String?, _ targetID: String) -> Bool {
-            guard let reportTZ else { return false }
-            if reportTZ == targetID { return true }
-            return TimeZone(identifier: reportTZ)?.identifier == targetID
-        }
-        func expireStaleRollingState(_ state: inout SourceFetchState<UsageReport>) {
-            guard let report = state.value else { return }
-            if !timeZonesMatch(report.generatedTimeZoneIdentifier, newTZ) {
-                state.fetchedAt = nil
+        let refreshRollouts = hadRollouts && (previous.value?.events == nil || previous.lastError != nil
+            || running.contains(.codexTokenHistory) || previous.value?.scanUpperBound != resolveRolloutCutoffDate())
+        await withTaskGroup(of: Void.self) { group in
+            if moving, hadAgy, !preferences.disabledSources.contains(.agy) {
+                group.addTask { await self.refreshAgyTokenHistory(force: true) }
             }
-        }
-        expireStaleRollingState(&snapshot.ocxUsageToday)
-        expireStaleRollingState(&snapshot.ocxUsage7d)
-        expireStaleRollingState(&snapshot.ocxUsage30d)
-        var expiredRollingSurfaceKeys: Set<UsageQueryKey> = []
-        for queryKey in Array(snapshot.ocxUsageBySurface.keys) where queryKey.range != .all {
-            if var state = snapshot.ocxUsageBySurface[queryKey] {
-                expireStaleRollingState(&state)
-                snapshot.ocxUsageBySurface[queryKey] = state
-                if state.value != nil {
-                    expiredRollingSurfaceKeys.insert(queryKey)
+            if moving, hadCursor, !preferences.disabledSources.contains(.cursor) {
+                group.addTask { await self.refreshCursorHistory(force: true) }
+            }
+            if moving, !preferences.disabledSources.contains(.codex) {
+                if hadLegacy, expectedCodexLegacyCutoffDate() != nil {
+                    group.addTask { await self.refreshCodexLegacyHistory(force: true) }
+                }
+                if refreshRollouts {
+                    group.addTask { await self.refreshCodexRolloutHistory(force: true) }
                 }
             }
-        }
-
-        broadcast()
-
-        if !preferences.disabledSources.contains(.agy), hadAgyData {
-            await refreshAgyTokenHistory(force: true)
-        }
-        if !preferences.disabledSources.contains(.codex),
-           snapshot.codexHistory.value != nil,
-           currentExpectedCodexCutoffDate() != nil {
-            await refreshCodexLegacyHistory(force: true)
-        }
-        if !preferences.disabledSources.contains(.codex),
-           hadCodexRolloutData,
-           snapshot.codexTokenHistory.value?.events == nil {
-            await refreshCodexRolloutHistory(force: true)
-        }
-
-        if preferences.disabledSources.contains(.ocx) {
-            return
-        }
-
-        var queriesToRefresh: Set<UsageQueryKey> = expiredRollingSurfaceKeys
-        for range in [UsageRange.today, .sevenDays, .thirtyDays] {
-            if snapshot.usageState(for: range, surface: .all).value != nil {
-                queriesToRefresh.insert(UsageQueryKey(range: range, surface: .all))
-            }
-        }
-        for active in activeRollingOcxQueries where active.range != .all {
-            queriesToRefresh.insert(active)
-        }
-
-        let now = nowProvider()
-        await withTaskGroup(of: Void.self) { group in
-            for query in queriesToRefresh {
-                let state = snapshot.usageState(for: query.range, surface: query.surface)
-                let key = RefreshSourceKey.ocxUsage(query.range, query.surface)
-                let isActiveSelection = activeRollingOcxQueries.contains(query)
-                let needsTimezoneRefetch = state.value.map { !timeZonesMatch($0.generatedTimeZoneIdentifier, newTZ) } ?? isActiveSelection
-                if !isBackedOff(key: key, now: now),
-                   (needsTimezoneRefetch || isDue(key: key, state: state, interval: 60, now: now)) {
-                    group.addTask { await self.refreshOcxUsage(range: query.range, surface: query.surface) }
+            guard !preferences.disabledSources.contains(.ocx) else { return }
+            for query in queries {
+                if moving { retryRecords[.ocxUsage(query.range, query.surface)] = nil }
+                group.addTask {
+                    await self.refreshOcxUsage(range: query.range, surface: query.surface, force: moving)
                 }
             }
         }
     }
 
-    public func loadCachedSnapshot() {
+    public func loadCachedSnapshot() async {
         guard let cached = cacheStore.load() else { return }
         let previousCodexSummary = cached.codexTokenHistory.value
         let previousCodexTimeZoneIdentifier = cached.codexRolloutTimeZoneIdentifier
@@ -1016,6 +1031,9 @@ public actor RefreshCoordinator {
                 || snapshot.codexTokenHistory.value != previousCodexSummary)
         if codexChanged || !preferences.disabledSources.isEmpty {
             persistSnapshot()
+        }
+        if let cli = ocxClient as? OcxCLIClient, let all = snapshot.ocxUsageAll.value {
+            await cli.restoreCalendarCache(from: all)
         }
     }
 
@@ -1910,11 +1928,10 @@ public actor RefreshCoordinator {
 
     public func refreshHistoryLazily(force: Bool) async {
         await probeAllSourceAvailability()
-        await refreshOcxUsage(range: .all, force: force)
-
         await withTaskGroup(of: Void.self) { group in
-            if !preferences.disabledSources.contains(.codex) {
-                group.addTask { await self.refreshCodexSources(force: force) }
+            group.addTask {
+                await self.refreshOcxUsage(range: .all, force: force)
+                await self.refreshCodexSources(force: force)
             }
             if !preferences.disabledSources.contains(.claude) {
                 group.addTask { await self.refreshClaudeHistory(force: force) }
@@ -2269,7 +2286,7 @@ public actor RefreshCoordinator {
                     snapshot.codexTokenHistory.lastError = .partialRead(
                         failedDatabases: otherFailedCount + scanResult.summary.missingZstdFileCount,
                         failedDirectories: 0,
-                        summary: "Codex rollout skipped partial files (\(reasons.joined(separator: ", ")))"
+                        summary: SourceError.codexFileFailurePrefix + "\(reasons.joined(separator: ", ")))"
                     )
                 }
                 lastHistoryStamps.removeValue(forKey: .codexTokenHistory)
@@ -2557,7 +2574,7 @@ public actor RefreshCoordinator {
         broadcast()
         let started = DispatchTime.now().uptimeNanoseconds
         do {
-            let summary = try cursorReader.readSummary()
+            let summary = try cursorReader.readSummary(timeZone: agyTokenReader.effectiveTimeZone)
             guard isTaskActive(key: .cursorHistory, token: token) else { return }
             let durationMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
             snapshot.cursorHistory.value = summary
@@ -3812,16 +3829,20 @@ public actor RefreshCoordinator {
         }
     }
 
+    private func cancelRead(_ key: RefreshSourceKey) {
+        inFlightTasks.removeValue(forKey: key)?.cancel()
+        inFlightTaskTokens.removeValue(forKey: key)
+        inFlightSourceGenerations.removeValue(forKey: key)
+        inFlightDetailGenerations.removeValue(forKey: key)
+        activeUsageRefreshOwners.removeValue(forKey: key)
+        retryRecords.removeValue(forKey: key)
+        lastHistoryStamps.removeValue(forKey: key)
+    }
+
     private func cancelAndClearDisabledSource(_ source: DataSourceKind) {
         let keysToCancel = Array(inFlightTasks.keys).filter { $0.sourceKind == source }
         for key in keysToCancel {
-            inFlightTasks.removeValue(forKey: key)?.cancel()
-            inFlightTaskTokens.removeValue(forKey: key)
-            inFlightSourceGenerations.removeValue(forKey: key)
-            inFlightDetailGenerations.removeValue(forKey: key)
-            activeUsageRefreshOwners.removeValue(forKey: key)
-            retryRecords.removeValue(forKey: key)
-            lastHistoryStamps.removeValue(forKey: key)
+            cancelRead(key)
         }
         for key in Array(retryRecords.keys) where key.sourceKind == source {
             retryRecords.removeValue(forKey: key)

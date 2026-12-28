@@ -90,7 +90,8 @@ struct DetailOverviewView: View {
             )
         }
 
-        if sourceFilter.includesCodex, store.isSourceVisible(.codex), let codexErr = codexState.lastError, codexErr != .fileMissing {
+        if store.isSourceVisible(.codex), let codexErr = codexState.lastError,
+           store.snapshot.codexErrorAffects(range, filter: sourceFilter, timeZone: store.currentTimeZone()) {
             let bannerMsg: String = {
                 if case .binaryNotFound(let tool) = codexErr, tool == "zstd" {
                     return QuotaL10n.string(

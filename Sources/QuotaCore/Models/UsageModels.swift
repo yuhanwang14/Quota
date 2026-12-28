@@ -62,6 +62,23 @@ public enum UsageRange: String, CaseIterable, Codable, Sendable {
     case thirtyDays = "30d"
     case all = "all"
 
+    var dayCount: Int? {
+        switch self {
+        case .today: 1
+        case .sevenDays: 7
+        case .thirtyDays: 30
+        case .all: nil
+        }
+    }
+
+    func start(endingAt date: Date, timeZone: TimeZone) -> Date? {
+        guard let dayCount else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        guard let day = calendar.date(byAdding: .day, value: 1 - dayCount, to: date) else { return nil }
+        return calendar.startOfDay(for: day)
+    }
+
     public var localizedTitle: LocalizedStringResource {
         switch self {
         case .today: return CoreL10n.resource("usage.range.today", defaultValue: "Today")
@@ -88,6 +105,19 @@ public enum UsageSurface: String, CaseIterable, Codable, Sendable {
 }
 
 enum TokenCacheMath {
+    static func inputIncludingCache(
+        input: Int64, output: Int64, total: Int64,
+        cacheRead: Int64, cacheWrite: Int64, excludedCacheWrite: Int64 = 0
+    ) -> Int64 {
+        let input = max(0, input)
+        let base = SaturatingMath.add(input, max(0, output))
+        let writes = SaturatingMath.clampedSub(cacheWrite, excludedCacheWrite)
+        let cache = SaturatingMath.add(max(0, cacheRead), writes)
+        guard cache > 0, total > base,
+              SaturatingMath.clampedSub(total, base) >= SaturatingMath.clampedSub(cache, 1) else { return input }
+        return SaturatingMath.add(input, cache)
+    }
+
     static func hasCacheObservation(
         inputTokens: Int64,
         outputTokens: Int64,
@@ -600,6 +630,7 @@ public struct UsageModelRow: Identifiable, Equatable, Codable, Sendable {
     public let resolvedModel: String?
     public let requests: Int
     public let measuredRequests: Int
+    var tableFields: UsageTableFields
     public let excludedRequests: Int
     public let inputTokens: Int64
     public let outputTokens: Int64
@@ -628,7 +659,8 @@ public struct UsageModelRow: Identifiable, Equatable, Codable, Sendable {
         model: String,
         resolvedModel: String? = nil,
         requests: Int,
-        measuredRequests: Int = 0,
+        measuredRequests: Int? = nil,
+        tableFields: UsageTableFields? = nil,
         excludedRequests: Int = 0,
         inputTokens: Int64,
         outputTokens: Int64,
@@ -656,7 +688,12 @@ public struct UsageModelRow: Identifiable, Equatable, Codable, Sendable {
         self.model = TextSanitizer.sanitizeField(model)
         self.resolvedModel = resolvedModel.map { TextSanitizer.sanitizeField($0) }
         self.requests = requests
-        self.measuredRequests = measuredRequests
+        self.measuredRequests = measuredRequests ?? 0
+        self.tableFields = tableFields ?? .derived(
+            provider: provider, requests: requests, metered: measuredRequests, total: totalTokens,
+            input: inputTokens, output: outputTokens, read: cacheReadInputTokens, write: cacheCreationInputTokens,
+            observed: cacheObservedInputTokens
+        )
         self.excludedRequests = excludedRequests
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
@@ -688,6 +725,7 @@ public struct UsageModelRow: Identifiable, Equatable, Codable, Sendable {
         case resolvedModel
         case requests
         case measuredRequests
+        case tableFields
         case excludedRequests
         case inputTokens
         case outputTokens
@@ -744,6 +782,11 @@ public struct UsageModelRow: Identifiable, Equatable, Codable, Sendable {
         self.unpricedTokens = try c.decodeIfPresent(Int64.self, forKey: .unpricedTokens) ?? 0
         self.shareRatio = try c.decodeIfPresent(Double.self, forKey: .shareRatio)
         self.isUnclassified = try c.decode(Bool.self, forKey: .isUnclassified)
+        self.tableFields = try c.decodeIfPresent(UsageTableFields.self, forKey: .tableFields)
+            ?? .legacy(
+                requests: requests, metered: measuredRequests, total: totalTokens,
+                input: inputTokens, output: outputTokens, read: cacheReadInputTokens, write: cacheCreationInputTokens
+            )
     }
 
     public var effectiveThroughputTiming: (output: Double, durationSeconds: Double)? {
@@ -789,6 +832,7 @@ public struct UsageModelRow: Identifiable, Equatable, Codable, Sendable {
             resolvedModel: resolvedModel,
             requests: requests,
             measuredRequests: measuredRequests,
+            tableFields: tableFields,
             excludedRequests: excludedRequests,
             inputTokens: inputTokens,
             outputTokens: outputTokens,
@@ -820,6 +864,7 @@ public struct UsageProviderRow: Identifiable, Equatable, Codable, Sendable {
     public let provider: ProviderID
     public let requests: Int
     public let measuredRequests: Int
+    let tableFields: UsageTableFields
     public let excludedRequests: Int
     public let inputTokens: Int64
     public let outputTokens: Int64
@@ -845,11 +890,12 @@ public struct UsageProviderRow: Identifiable, Equatable, Codable, Sendable {
         provider: ProviderID,
         requests: Int,
         measuredRequests: Int,
+        tableFields: UsageTableFields? = nil,
         excludedRequests: Int = 0,
-        inputTokens: Int64 = 0,
-        outputTokens: Int64 = 0,
-        cacheReadInputTokens: Int64 = 0,
-        cacheCreationInputTokens: Int64 = 0,
+        inputTokens: Int64? = nil,
+        outputTokens: Int64? = nil,
+        cacheReadInputTokens: Int64? = nil,
+        cacheCreationInputTokens: Int64? = nil,
         excludedCacheCreationTokens: Int64 = 0,
         cacheObservedInputTokens: Int64? = nil,
         totalTokens: Int64,
@@ -869,16 +915,22 @@ public struct UsageProviderRow: Identifiable, Equatable, Codable, Sendable {
         self.provider = provider
         self.requests = requests
         self.measuredRequests = measuredRequests
+        self.tableFields = tableFields ?? .derived(
+            provider: provider, requests: requests, metered: measuredRequests, total: totalTokens,
+            input: inputTokens, output: outputTokens, read: cacheReadInputTokens, write: cacheCreationInputTokens,
+            observed: cacheObservedInputTokens
+        )
         self.excludedRequests = excludedRequests
-        self.inputTokens = inputTokens
-        self.outputTokens = outputTokens
-        self.cacheReadInputTokens = cacheReadInputTokens
-        self.cacheCreationInputTokens = cacheCreationInputTokens
+        self.inputTokens = inputTokens ?? 0
+        self.outputTokens = outputTokens ?? 0
+        self.cacheReadInputTokens = cacheReadInputTokens ?? 0
+        self.cacheCreationInputTokens = cacheCreationInputTokens ?? 0
         self.excludedCacheCreationTokens = excludedCacheCreationTokens
         self.cacheObservedInputTokens = cacheObservedInputTokens
         self.totalTokens = totalTokens
         self.hasReportedTotalTokens = hasReportedTotalTokens
-            ?? (totalTokens > 0 || (inputTokens == 0 && outputTokens == 0 && cacheReadInputTokens == 0 && cacheCreationInputTokens == 0))
+            ?? (totalTokens > 0 || (self.inputTokens == 0 && self.outputTokens == 0
+                && self.cacheReadInputTokens == 0 && self.cacheCreationInputTokens == 0))
         self.rawCacheHitRate = cacheHitRate
         self.throughputTokensPerSec = throughputTokensPerSec
         self.timedOutputTokens = timedOutputTokens
@@ -896,6 +948,7 @@ public struct UsageProviderRow: Identifiable, Equatable, Codable, Sendable {
         case provider
         case requests
         case measuredRequests
+        case tableFields
         case excludedRequests
         case inputTokens
         case outputTokens
@@ -946,6 +999,11 @@ public struct UsageProviderRow: Identifiable, Equatable, Codable, Sendable {
         self.actualSpendUsd = try c.decodeIfPresent(Double.self, forKey: .actualSpendUsd)
         self.hasInvalidCost = try c.decodeIfPresent(Bool.self, forKey: .hasInvalidCost) ?? false
         self.unpricedTokens = try c.decodeIfPresent(Int64.self, forKey: .unpricedTokens) ?? 0
+        self.tableFields = try c.decodeIfPresent(UsageTableFields.self, forKey: .tableFields)
+            ?? .legacy(
+                requests: requests, metered: measuredRequests, total: totalTokens,
+                input: inputTokens, output: outputTokens, read: cacheReadInputTokens, write: cacheCreationInputTokens
+            )
     }
 
     public var effectiveThroughputTiming: (output: Double, durationSeconds: Double)? {
@@ -971,6 +1029,7 @@ public struct UsageProviderRow: Identifiable, Equatable, Codable, Sendable {
             provider: ProviderID(rawValue: provider.rawValue),
             requests: requests,
             measuredRequests: measuredRequests,
+            tableFields: tableFields,
             excludedRequests: excludedRequests,
             inputTokens: inputTokens,
             outputTokens: outputTokens,
@@ -1000,6 +1059,7 @@ public struct UsageAppRow: Identifiable, Equatable, Codable, Sendable {
     public let client: String
     public let requests: Int
     public let measuredRequests: Int
+    let tableFields: UsageTableFields
     public let excludedRequests: Int
     public let totalTokens: Int64
     public let shareRatio: Double
@@ -1013,7 +1073,8 @@ public struct UsageAppRow: Identifiable, Equatable, Codable, Sendable {
         id: String? = nil,
         client: String,
         requests: Int,
-        measuredRequests: Int = 0,
+        measuredRequests: Int? = nil,
+        tableFields: UsageTableFields? = nil,
         excludedRequests: Int = 0,
         totalTokens: Int64,
         shareRatio: Double,
@@ -1027,7 +1088,11 @@ public struct UsageAppRow: Identifiable, Equatable, Codable, Sendable {
             ?? UsageRowID.baseID(from: client)
         self.client = TextSanitizer.sanitizeField(client)
         self.requests = requests
-        self.measuredRequests = measuredRequests
+        self.measuredRequests = measuredRequests ?? 0
+        let tokenOnly = id == "local-\(DataSourceKind.vscode.rawValue)"
+        self.tableFields = tableFields ?? UsageTableFields(
+            requests: tokenOnly ? nil : requests, metered: tokenOnly ? nil : measuredRequests, total: totalTokens
+        )
         self.excludedRequests = excludedRequests
         self.totalTokens = totalTokens
         self.shareRatio = shareRatio
@@ -1044,6 +1109,7 @@ public struct UsageAppRow: Identifiable, Equatable, Codable, Sendable {
             client: client,
             requests: requests,
             measuredRequests: measuredRequests,
+            tableFields: tableFields,
             excludedRequests: excludedRequests,
             totalTokens: totalTokens,
             shareRatio: shareRatio,
@@ -1060,6 +1126,7 @@ public struct UsageAppRow: Identifiable, Equatable, Codable, Sendable {
         case client
         case requests
         case measuredRequests
+        case tableFields
         case excludedRequests
         case totalTokens
         case shareRatio
@@ -1092,6 +1159,10 @@ public struct UsageAppRow: Identifiable, Equatable, Codable, Sendable {
         self.hasInvalidCost = try c.decodeIfPresent(Bool.self, forKey: .hasInvalidCost) ?? false
         self.unpricedTokens = try c.decodeIfPresent(Int64.self, forKey: .unpricedTokens) ?? 0
         self.throughputTokensPerSec = try c.decodeIfPresent(Double.self, forKey: .throughputTokensPerSec)
+        self.tableFields = try c.decodeIfPresent(UsageTableFields.self, forKey: .tableFields)
+            ?? .legacy(
+                requests: requests, metered: measuredRequests, total: totalTokens
+            )
     }
 }
 
@@ -1101,8 +1172,10 @@ public struct UsageAccountRow: Identifiable, Equatable, Codable, Sendable {
     public let isAmbiguous: Bool
     public let requests: Int
     public let measuredAttempts: Int
+    let tableFields: UsageTableFields
     public let excludedRequests: Int
     public let inputTokens: Int64?
+    public let outputTokens: Int64?
     public let cacheReadInputTokens: Int64?
     public let cacheCreationInputTokens: Int64?
     public let totalTokens: Int64
@@ -1119,8 +1192,10 @@ public struct UsageAccountRow: Identifiable, Equatable, Codable, Sendable {
         isAmbiguous: Bool,
         requests: Int,
         measuredAttempts: Int,
+        tableFields: UsageTableFields? = nil,
         excludedRequests: Int = 0,
         inputTokens: Int64? = nil,
+        outputTokens: Int64? = nil,
         cacheReadInputTokens: Int64? = nil,
         cacheCreationInputTokens: Int64? = nil,
         totalTokens: Int64,
@@ -1137,8 +1212,13 @@ public struct UsageAccountRow: Identifiable, Equatable, Codable, Sendable {
         self.isAmbiguous = isAmbiguous
         self.requests = requests
         self.measuredAttempts = measuredAttempts
+        self.tableFields = tableFields ?? UsageTableFields(
+            requests: requests, metered: measuredAttempts, total: totalTokens,
+            input: inputTokens, output: outputTokens, read: cacheReadInputTokens, write: cacheCreationInputTokens
+        )
         self.excludedRequests = excludedRequests
         self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
         self.cacheReadInputTokens = cacheReadInputTokens
         self.cacheCreationInputTokens = cacheCreationInputTokens
         self.totalTokens = totalTokens
@@ -1157,8 +1237,10 @@ public struct UsageAccountRow: Identifiable, Equatable, Codable, Sendable {
             isAmbiguous: isAmbiguous,
             requests: requests,
             measuredAttempts: measuredAttempts,
+            tableFields: tableFields,
             excludedRequests: excludedRequests,
             inputTokens: inputTokens,
+            outputTokens: outputTokens,
             cacheReadInputTokens: cacheReadInputTokens,
             cacheCreationInputTokens: cacheCreationInputTokens,
             totalTokens: totalTokens,
@@ -1177,8 +1259,10 @@ public struct UsageAccountRow: Identifiable, Equatable, Codable, Sendable {
         case isAmbiguous
         case requests
         case measuredAttempts
+        case tableFields
         case excludedRequests
         case inputTokens
+        case outputTokens
         case cacheReadInputTokens
         case cacheCreationInputTokens
         case totalTokens
@@ -1207,6 +1291,7 @@ public struct UsageAccountRow: Identifiable, Equatable, Codable, Sendable {
         self.measuredAttempts = try c.decode(Int.self, forKey: .measuredAttempts)
         self.excludedRequests = try c.decodeIfPresent(Int.self, forKey: .excludedRequests) ?? 0
         self.inputTokens = try c.decodeIfPresent(Int64.self, forKey: .inputTokens)
+        self.outputTokens = try c.decodeIfPresent(Int64.self, forKey: .outputTokens)
         self.cacheReadInputTokens = try c.decodeIfPresent(Int64.self, forKey: .cacheReadInputTokens)
         self.cacheCreationInputTokens = try c.decodeIfPresent(Int64.self, forKey: .cacheCreationInputTokens)
         self.totalTokens = try c.decode(Int64.self, forKey: .totalTokens)
@@ -1216,6 +1301,12 @@ public struct UsageAccountRow: Identifiable, Equatable, Codable, Sendable {
         self.hasInvalidCost = try c.decodeIfPresent(Bool.self, forKey: .hasInvalidCost) ?? false
         self.unpricedTokens = try c.decodeIfPresent(Int64.self, forKey: .unpricedTokens) ?? 0
         self.throughputTokensPerSec = try c.decodeIfPresent(Double.self, forKey: .throughputTokensPerSec)
+        self.tableFields = try c.decodeIfPresent(UsageTableFields.self, forKey: .tableFields)
+            ?? UsageTableFields(
+                requests: requests > 0 ? requests : nil, metered: measuredAttempts > 0 ? measuredAttempts : nil,
+                total: totalTokens > 0 ? totalTokens : nil,
+                input: inputTokens, output: outputTokens, read: cacheReadInputTokens, write: cacheCreationInputTokens
+            )
     }
 }
 
@@ -1349,24 +1440,34 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
         )
     }
 
+    func withCalendarDays(_ days: [UsageDayPoint], flags: UsageTruncationFlags? = nil, start: Date? = nil) -> UsageReport {
+        copying(
+            generatedAt: generatedAt, localDay: generatedLocalDay,
+            timeZoneIdentifier: generatedTimeZoneIdentifier, calendarDays: days, flags: flags, calendarStart: start
+        )
+    }
+
     private func copying(
         generatedAt: Date,
         localDay: String?,
-        timeZoneIdentifier: String?
+        timeZoneIdentifier: String?,
+        calendarDays: [UsageDayPoint]? = nil,
+        flags: UsageTruncationFlags? = nil,
+        calendarStart: Date? = nil
     ) -> UsageReport {
         UsageReport(
             range: range,
             surface: surface,
-            since: since,
-            until: until,
+            since: calendarStart ?? since,
+            until: calendarStart == nil ? until : generatedAt,
             generatedAt: generatedAt,
             generatedLocalDay: localDay,
             generatedTimeZoneIdentifier: timeZoneIdentifier,
             snapshotWindowStart: snapshotWindowStart,
             snapshotWindowEnd: snapshotWindowEnd,
             summary: summary,
-            truncation: truncation,
-            days: days,
+            truncation: flags ?? truncation,
+            days: calendarDays ?? days,
             models: models,
             providers: providers,
             apps: apps,
@@ -1400,6 +1501,7 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
                 client: app.client,
                 requests: app.requests,
                 measuredRequests: app.measuredRequests,
+                tableFields: app.tableFields,
                 excludedRequests: app.excludedRequests,
                 totalTokens: app.totalTokens,
                 shareRatio: app.shareRatio,
@@ -1417,8 +1519,10 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
                 isAmbiguous: account.isAmbiguous,
                 requests: account.requests,
                 measuredAttempts: account.measuredAttempts,
+                tableFields: account.tableFields,
                 excludedRequests: account.excludedRequests,
                 inputTokens: account.inputTokens,
+                outputTokens: account.outputTokens,
                 cacheReadInputTokens: account.cacheReadInputTokens,
                 cacheCreationInputTokens: account.cacheCreationInputTokens,
                 totalTokens: account.totalTokens,
@@ -1560,6 +1664,7 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
                 resolvedModel: row.resolvedModel,
                 requests: row.requests,
                 measuredRequests: row.measuredRequests,
+                tableFields: row.tableFields,
                 excludedRequests: row.excludedRequests,
                 inputTokens: row.inputTokens,
                 outputTokens: row.outputTokens,
@@ -1660,6 +1765,7 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
                 provider: prov.provider,
                 requests: prov.requests,
                 measuredRequests: prov.measuredRequests,
+                tableFields: prov.tableFields,
                 excludedRequests: prov.excludedRequests,
                 inputTokens: prov.inputTokens,
                 outputTokens: prov.outputTokens,
@@ -1694,6 +1800,7 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
                 client: app.client,
                 requests: app.requests,
                 measuredRequests: app.measuredRequests,
+                tableFields: app.tableFields,
                 excludedRequests: app.excludedRequests,
                 totalTokens: app.totalTokens,
                 shareRatio: app.shareRatio,
@@ -1718,8 +1825,10 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
                 isAmbiguous: account.isAmbiguous,
                 requests: account.requests,
                 measuredAttempts: account.measuredAttempts,
+                tableFields: account.tableFields,
                 excludedRequests: account.excludedRequests,
                 inputTokens: account.inputTokens,
+                outputTokens: account.outputTokens,
                 cacheReadInputTokens: account.cacheReadInputTokens,
                 cacheCreationInputTokens: account.cacheCreationInputTokens,
                 totalTokens: account.totalTokens,

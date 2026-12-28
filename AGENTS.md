@@ -15,6 +15,7 @@ Run builds and tests one at a time. On a shared machine, you can serialise these
 | Read-only red line audit | `./scripts/audit-readonly.sh` |
 | Comment ratchet check | `python3 scripts/lint-comments.py` |
 | String localization check | `python3 scripts/lint-strings.py` |
+| README release, source and image consistency | `python3 scripts/check-readmes.py` |
 | Companion field inventory | `python3 scripts/check-companion-fields.py` |
 | Marketing version and IPA checks | `python3 scripts/check-ios-sdk.py --self-test` |
 | Snapshot of real data on this machine (optional, local only) | `.build/debug/Quota --dump-snapshot` |
@@ -31,6 +32,7 @@ Violating any of these rules is a severe defect. `scripts/audit-readonly.sh` che
 - Subprocesses are limited to the calls below. Their arguments are hard-coded as an allow-list.
   - `ocx account list --quota --json`, with `--refresh` appended when the user explicitly requests a deep refresh
   - `ocx usage --range <today|7d|30d|all> [--surface <all|codex|claude|grok>] --json`
+  - `ocx usage --range <today|7d|30d|all> --surface <all|codex|claude|grok> --since <Int64> --until <Int64> --json` for a fresh range or a single local day. Quota computes both inclusive bounds in epoch milliseconds, using zero as the lower bound for all history, and requires the reply to acknowledge them. No user-supplied arguments.
   - `agy usage --json`
   - `agy usage --json` for each extra agy account found by `AgyAccountDiscovery`, with `HOME=<account home>` and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` added to the usual subprocess environment. The account home is `~/.agy-accounts/accounts/<name>/home`.
   - `/bin/zsh -lic 'command -v ocx; command -v agy'` during path discovery

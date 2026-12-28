@@ -6,6 +6,8 @@ public struct ModelUsageSource: Equatable, Codable, Sendable {
     public let requests: Int
     public let measuredRequests: Int
     public let excludedRequests: Int
+    let tableFields: UsageTableFields
+    public let tokenSplit: UsageTokenSplit?
     public let outputTokens: Int64
     public let totalTokens: Int64
     public let cacheReadInputTokens: Int64
@@ -26,6 +28,8 @@ public struct ModelUsageSource: Equatable, Codable, Sendable {
         requests: Int,
         measuredRequests: Int = 0,
         excludedRequests: Int = 0,
+        tableFields: UsageTableFields? = nil,
+        tokenSplit: UsageTokenSplit? = nil,
         outputTokens: Int64 = 0,
         totalTokens: Int64,
         cacheReadInputTokens: Int64 = 0,
@@ -45,6 +49,11 @@ public struct ModelUsageSource: Equatable, Codable, Sendable {
         self.requests = requests
         self.measuredRequests = measuredRequests
         self.excludedRequests = excludedRequests
+        self.tableFields = tableFields ?? .legacy(
+            requests: requests, metered: measuredRequests, total: totalTokens,
+            read: cacheReadInputTokens, write: cacheCreationInputTokens
+        )
+        self.tokenSplit = tokenSplit
         self.outputTokens = outputTokens
         self.totalTokens = totalTokens
         self.cacheReadInputTokens = cacheReadInputTokens
@@ -66,6 +75,8 @@ public struct ModelUsageSource: Equatable, Codable, Sendable {
         case requests
         case measuredRequests
         case excludedRequests
+        case tableFields
+        case tokenSplit
         case outputTokens
         case totalTokens
         case cacheReadInputTokens
@@ -88,6 +99,7 @@ public struct ModelUsageSource: Equatable, Codable, Sendable {
         self.requests = try c.decode(Int.self, forKey: .requests)
         self.measuredRequests = try c.decodeIfPresent(Int.self, forKey: .measuredRequests) ?? 0
         self.excludedRequests = try c.decodeIfPresent(Int.self, forKey: .excludedRequests) ?? 0
+        self.tokenSplit = try c.decodeIfPresent(UsageTokenSplit.self, forKey: .tokenSplit)
         self.outputTokens = try c.decodeIfPresent(Int64.self, forKey: .outputTokens) ?? 0
         self.totalTokens = try c.decode(Int64.self, forKey: .totalTokens)
         self.cacheReadInputTokens = try c.decodeIfPresent(Int64.self, forKey: .cacheReadInputTokens) ?? 0
@@ -101,6 +113,11 @@ public struct ModelUsageSource: Equatable, Codable, Sendable {
         self.throughputTokensPerSec = try c.decodeIfPresent(Double.self, forKey: .throughputTokensPerSec)
         self.timedOutputTokens = try c.decodeIfPresent(Int64.self, forKey: .timedOutputTokens) ?? 0
         self.timedDurationMs = try c.decodeIfPresent(Int64.self, forKey: .timedDurationMs) ?? 0
+        self.tableFields = try c.decodeIfPresent(UsageTableFields.self, forKey: .tableFields)
+            ?? .legacy(
+                requests: requests, metered: measuredRequests, total: totalTokens,
+                read: cacheReadInputTokens, write: cacheCreationInputTokens
+            )
     }
 
     public var cacheReadTokens: Int64 { max(0, cacheReadInputTokens) }
@@ -372,11 +389,18 @@ public enum UsageMerger {
                         requests: $0.requests,
                         measuredRequests: $0.measuredRequests,
                         excludedRequests: $0.excludedRequests,
+                        tableFields: $0.tableFields,
+                        tokenSplit: $0.hasTokenBreakdown && $0.tableFields.contains(.split) ? UsageTokenSplit(
+                            input: $0.inputTokens, output: $0.outputTokens, total: $0.totalTokens,
+                            cacheRead: $0.cacheReadInputTokens, cacheWrite: $0.cacheCreationInputTokens,
+                            excludedCacheWrite: $0.excludedCacheCreationTokens
+                        ) : nil,
                         outputTokens: $0.outputTokens,
                         totalTokens: $0.totalTokens,
                         cacheReadInputTokens: $0.cacheReadInputTokens,
                         cacheCreationInputTokens: $0.cacheCreationInputTokens,
-                        cacheObservedInputTokens: ($0.cacheObservedInputTokens ?? 0) > 0 ? $0.cacheObservedInputTokens : nil,
+                        cacheObservedInputTokens: $0.tableFields.contains(.cacheRead) && ($0.cacheObservedInputTokens ?? 0) > 0
+                            ? $0.cacheObservedInputTokens : nil,
                         nonCachedTotalTokens: $0.nonCachedTotalTokens,
                         estimatedCostUsd: $0.estimatedCostUsd,
                         supplementedCostUsd: $0.supplementedCostUsd,
@@ -392,7 +416,7 @@ public enum UsageMerger {
             let totalCacheRead = group.reduce(Int64(0)) { SaturatingMath.add($0, max(0, $1.cacheReadInputTokens)) }
             let totalCacheWrite = group.reduce(Int64(0)) { SaturatingMath.add($0, max(0, $1.cacheCreationInputTokens)) }
             let cacheSummary = mergeCacheMetrics(
-                group.map { ($0.cacheReadInputTokens, $0.cacheObservedInputTokens) },
+                group.map { ($0.cacheReadInputTokens, $0.tableFields.contains(.cacheRead) ? $0.cacheObservedInputTokens : nil) },
                 fallbackCacheRead: totalCacheRead
             )
             return MergedModelUsage(
@@ -442,7 +466,7 @@ public enum UsageMerger {
             let totalCacheRead = group.reduce(Int64(0)) { SaturatingMath.add($0, max(0, $1.cacheReadInputTokens)) }
             let totalCacheWrite = group.reduce(Int64(0)) { SaturatingMath.add($0, max(0, $1.cacheCreationInputTokens)) }
             let cacheSummary = mergeCacheMetrics(
-                group.map { ($0.cacheReadInputTokens, $0.cacheObservedInputTokens) },
+                group.map { ($0.cacheReadInputTokens, $0.tableFields.contains(.cacheRead) ? $0.cacheObservedInputTokens : nil) },
                 fallbackCacheRead: totalCacheRead
             )
             return MergedProviderUsage(
@@ -620,6 +644,7 @@ public enum UsageMerger {
             resolvedModel: nil,
             requests: 0,
             measuredRequests: 0,
+            tableFields: [.tokens, .split, .cacheRead, .cacheWrite],
             excludedRequests: 0,
             inputTokens: observedInput,
             outputTokens: max(0, row.outputTokens),
@@ -1011,7 +1036,7 @@ public enum UsageMerger {
     }
 
     private static func withResidualOtherDays(_ ocx: UsageReport) -> UsageReport {
-        let normalizedDays = OcxRouteResolution.resolving(ocx.days, in: ocx).map(normalizeDayWithResidual)
+        let normalizedDays = ocx.resolvingTableModels(in: ocx.days).map(normalizeDayWithResidual)
         return UsageReport(
             range: ocx.range,
             surface: ocx.surface,
@@ -1025,7 +1050,7 @@ public enum UsageMerger {
             summary: ocx.summary,
             truncation: ocx.truncation,
             days: normalizedDays,
-            models: OcxRouteResolution.ranking(in: ocx),
+            models: ocx.rankedTableModels,
             providers: ocx.providers,
             apps: ocx.apps,
             accounts: ocx.accounts,
@@ -1098,6 +1123,7 @@ public enum UsageMerger {
                 resolvedModel: nil,
                 requests: hasResidualUsage ? residualRequests : 0,
                 measuredRequests: residualMeasured,
+                tableFields: residualMeasured > 0 ? [.requests, .metered, .tokens] : [.requests, .tokens],
                 inputTokens: 0,
                 outputTokens: 0,
                 cacheReadInputTokens: 0,
@@ -1183,7 +1209,7 @@ public enum UsageMerger {
     static func rebuildOcxReport(
         from ocx: UsageReport, matchingDays: [UsageDayPoint], incomplete: Bool = false
     ) -> UsageReport {
-        let reconciledDays = OcxRouteResolution.resolving(matchingDays, in: ocx).map(reconcileDayForRebuild)
+        let reconciledDays = ocx.resolvingTableModels(in: matchingDays).map(reconcileDayForRebuild)
         var requests = 0
         var measuredRequests = 0
         var reportedRequests = 0
@@ -1205,6 +1231,7 @@ public enum UsageMerger {
             let key: ModelKey
             var requests: Int = 0
             var measuredRequests: Int = 0
+            var tableFields = UsageTableFields.all
             var excludedRequests: Int = 0
             var inputTokens: Int64 = 0
             var outputTokens: Int64 = 0
@@ -1225,6 +1252,7 @@ public enum UsageMerger {
             let provider: ProviderID
             var requests: Int = 0
             var measuredRequests: Int = 0
+            var tableFields = UsageTableFields.all
             var excludedRequests: Int = 0
             var inputTokens: Int64 = 0
             var outputTokens: Int64 = 0
@@ -1271,15 +1299,10 @@ public enum UsageMerger {
                 let rowIn = max(Int64(0), row.inputTokens)
                 let rowOut = max(Int64(0), row.outputTokens)
                 let rowTotal = max(Int64(0), row.totalTokens)
-                let rowBaseSum = SaturatingMath.add(rowIn, rowOut)
-                let effectiveRowCacheCreation = SaturatingMath.clampedSub(row.cacheCreationInputTokens, row.excludedCacheCreationTokens)
-                let rowCacheSum = SaturatingMath.add(max(0, row.cacheReadInputTokens), effectiveRowCacheCreation)
-                let normalizedRowInput: Int64
-                if rowCacheSum > 0, rowTotal > rowBaseSum, SaturatingMath.clampedSub(rowTotal, rowBaseSum) >= SaturatingMath.clampedSub(rowCacheSum, 1) {
-                    normalizedRowInput = SaturatingMath.add(rowIn, rowCacheSum)
-                } else {
-                    normalizedRowInput = rowIn
-                }
+                let normalizedRowInput = TokenCacheMath.inputIncludingCache(
+                    input: rowIn, output: rowOut, total: rowTotal, cacheRead: row.cacheReadInputTokens,
+                    cacheWrite: row.cacheCreationInputTokens, excludedCacheWrite: row.excludedCacheCreationTokens
+                )
 
                 allInput = SaturatingMath.add(allInput, normalizedRowInput)
                 allOutput = SaturatingMath.add(allOutput, rowOut)
@@ -1306,6 +1329,7 @@ public enum UsageMerger {
                 var mAcc = modelMap[mKey] ?? ModelAccum(key: mKey, isUnclassified: row.isUnclassified)
                 mAcc.requests = SaturatingMath.addInt(mAcc.requests, max(0, row.requests))
                 mAcc.measuredRequests = SaturatingMath.addInt(mAcc.measuredRequests, max(0, row.measuredRequests))
+                mAcc.tableFields.formIntersection(row.tableFields)
                 mAcc.excludedRequests = SaturatingMath.addInt(mAcc.excludedRequests, max(0, row.excludedRequests))
                 mAcc.inputTokens = SaturatingMath.add(mAcc.inputTokens, normalizedRowInput)
                 mAcc.outputTokens = SaturatingMath.add(mAcc.outputTokens, rowOut)
@@ -1342,6 +1366,7 @@ public enum UsageMerger {
                 var pAcc = providerMap[row.provider] ?? ProviderAccum(provider: row.provider)
                 pAcc.requests = SaturatingMath.addInt(pAcc.requests, max(0, row.requests))
                 pAcc.measuredRequests = SaturatingMath.addInt(pAcc.measuredRequests, max(0, row.measuredRequests))
+                pAcc.tableFields.formIntersection(row.tableFields)
                 pAcc.excludedRequests = SaturatingMath.addInt(pAcc.excludedRequests, max(0, row.excludedRequests))
                 pAcc.inputTokens = SaturatingMath.add(pAcc.inputTokens, normalizedRowInput)
                 pAcc.outputTokens = SaturatingMath.add(pAcc.outputTokens, rowOut)
@@ -1382,6 +1407,7 @@ public enum UsageMerger {
                 resolvedModel: m.key.resolvedModel,
                 requests: m.requests,
                 measuredRequests: m.measuredRequests,
+                tableFields: m.tableFields,
                 excludedRequests: m.excludedRequests,
                 inputTokens: m.inputTokens,
                 outputTokens: m.outputTokens,
@@ -1415,6 +1441,7 @@ public enum UsageMerger {
                 provider: p.provider,
                 requests: p.requests,
                 measuredRequests: p.measuredRequests,
+                tableFields: p.tableFields,
                 excludedRequests: p.excludedRequests,
                 inputTokens: p.inputTokens,
                 outputTokens: p.outputTokens,
@@ -1512,13 +1539,7 @@ public enum UsageMerger {
     }
 
     static func allowedDayStrings(for range: UsageRange, now: Date, timeZone: TimeZone) -> Set<String> {
-        let dayCount: Int
-        switch range {
-        case .today: dayCount = 1
-        case .sevenDays: dayCount = 7
-        case .thirtyDays: dayCount = 30
-        case .all: return []
-        }
+        guard let dayCount = range.dayCount else { return [] }
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -1670,6 +1691,32 @@ public enum UsageMerger {
 }
 
 extension UsageReport {
+    var rankedTableModels: [UsageModelRow] {
+        guard models.contains(where: { $0.resolvedModel != nil }) else { return models }
+        var ranked = OcxRouteResolution.ranking(in: self)
+        let indices = Dictionary(grouping: ranked.indices) { OcxRoute(ranked[$0]) }
+        for original in models where original.resolvedModel != nil {
+            guard let matches = indices[OcxRoute(original)], matches.count == 1,
+                  let index = matches.first, ranked[index].resolvedModel == nil else { continue }
+            ranked[index].tableFields = original.tableFields
+        }
+        return ranked
+    }
+
+    fileprivate func resolvingTableModels(in days: [UsageDayPoint]) -> [UsageDayPoint] {
+        guard models.contains(where: { $0.resolvedModel != nil }) else { return days }
+        let resolved = OcxRouteResolution.resolving(days, in: self)
+        return zip(days, resolved).map { original, day in
+            var rows = day.models
+            var changed = false
+            for index in rows.indices where rows[index].resolvedModel != original.models[index].resolvedModel {
+                rows[index].tableFields = original.models[index].tableFields
+                changed = true
+            }
+            return changed ? day.replacingModels(rows) : day
+        }
+    }
+
     public var mergedModels: [MergedModelUsage] { UsageMerger.mergeModels(models) }
     public var mergedProviders: [MergedProviderUsage] { UsageMerger.mergeProviders(providers) }
 }
