@@ -17,7 +17,7 @@ struct UsageBreakdownTable: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var hovered: String?
+    @State private var hoverAnchor = HoverCardAnchorBox()
 
     private var metrics: UsageTableMetrics { UsageTableMetrics(locale: locale) }
     private var compact: Bool { width < 900 }
@@ -57,42 +57,41 @@ struct UsageBreakdownTable: View {
                 }
             }
             .overlay(alignment: .bottom) { separator.frame(height: 1) }
-            ForEach(rows) { row in
-                HStack(spacing: 0) {
-                    ForEach(layout.columns, id: \.self) { column in
-                        let size = layout.width(for: column)
-                        cell(row, column: column)
-                            .padding(.horizontal, inset)
-                            .frame(width: size, height: rowHeight, alignment: column == .name ? .leading : .trailing)
-                            .overlay(alignment: .trailing) {
-                                if column == .name { separator.frame(width: 1) }
-                            }
-                    }
-                    if layout.moreWidth > 0 {
-                        UsageMetricsButton(name: row.fullName) {
-                            metricDetails(row, columns: layout.overflow)
-                        }
-                        .frame(width: layout.moreWidth, height: rowHeight)
-                    }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(verbatim: row.sortName))
-                .background {
-                    if hovered == row.id {
-                        Color.primary.opacity(0.045)
-                    } else if row.isChild {
-                        Color.primary.opacity(0.024)
-                    }
-                }
-                .overlay(alignment: .bottom) { separator.frame(height: 0.75) }
-                .onHover { inside in
-                    if inside { hovered = row.id } else if hovered == row.id { hovered = nil }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { row in
+                    cells(for: row, layout: layout)
+                        .frame(height: rowHeight)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(Text(verbatim: row.sortName))
+                        .modifier(UsageRowHighlight(isChild: row.isChild))
+                        .overlay(alignment: .bottom) { separator.frame(height: 0.75) }
                 }
             }
+            .frame(height: rowHeight * CGFloat(rows.count), alignment: .top)
         }
+        .hoverCardAnchor(hoverAnchor)
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onDisappear { hovered = nil }
+    }
+
+    private func cells(for row: OverviewTableItem, layout: UsageTableLayout) -> some View {
+        HStack(spacing: 0) {
+            ForEach(layout.columns, id: \.self) { column in
+                let size = layout.width(for: column)
+                cell(row, column: column, anchor: hoverAnchor)
+                    .padding(.horizontal, inset)
+                    .frame(width: size, height: rowHeight, alignment: column == .name ? .leading : .trailing)
+                    .overlay(alignment: .trailing) {
+                        if column == .name { separator.frame(width: 1) }
+                    }
+            }
+            if layout.moreWidth > 0 {
+                UsageMetricsButton(name: row.fullName) {
+                    metricDetails(row, columns: layout.overflow)
+                }
+                .frame(width: layout.moreWidth, height: rowHeight)
+            }
+        }
     }
 
     private func metricDetails(_ row: OverviewTableItem, columns: [UsageTableColumn]) -> some View {
@@ -274,7 +273,7 @@ struct UsageBreakdownTable: View {
         .fixedSize()
         .accessibilityLabel(Text(verbatim: label))
         .accessibilityValue(Text(verbatim: value))
-        .hoverCard(value.isEmpty ? label : value)
+        .hoverCard(value.isEmpty ? label : value, anchor: hoverAnchor)
     }
 
     private func sortIndicator(descending: Bool) -> some View {
@@ -284,10 +283,10 @@ struct UsageBreakdownTable: View {
     }
 
     @ViewBuilder
-    private func cell(_ row: OverviewTableItem, column: UsageTableColumn) -> some View {
+    private func cell(_ row: OverviewTableItem, column: UsageTableColumn, anchor: HoverCardAnchorBox? = nil) -> some View {
         if column == .name {
             if canExpand(row) {
-                Button { toggle(row) } label: { nameCell(row) }
+                Button { toggle(row) } label: { nameCell(row, anchor: anchor) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(verbatim: row.fullName))
                     .accessibilityValue(Text(verbatim: localized(
@@ -297,15 +296,15 @@ struct UsageBreakdownTable: View {
                         expanded(row) ? "detail.usage.collapse" : "detail.usage.expand"
                     )))
             } else {
-                nameCell(row)
+                nameCell(row, anchor: anchor)
             }
         } else {
-            metricCell(row, column: column)
+            metricCell(row, column: column, anchor: anchor)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
-    private func nameCell(_ row: OverviewTableItem) -> some View {
+    private func nameCell(_ row: OverviewTableItem, anchor: HoverCardAnchorBox?) -> some View {
         HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: row.sortName)
@@ -346,7 +345,7 @@ struct UsageBreakdownTable: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: row.fullName))
-        .hoverCard(breakdownNameTooltip(for: row))
+        .hoverCard(breakdownNameTooltip(for: row), anchor: anchor)
     }
 
     @ViewBuilder
@@ -373,7 +372,7 @@ struct UsageBreakdownTable: View {
     }
 
     @ViewBuilder
-    private func metricCell(_ row: OverviewTableItem, column: UsageTableColumn) -> some View {
+    private func metricCell(_ row: OverviewTableItem, column: UsageTableColumn, anchor: HoverCardAnchorBox?) -> some View {
         let reading = reading(row, column: column)
         let value = reading.value == "—" ? localized("detail.usage.unavailable") : reading.value
         let spoken = reading.spoken ?? [value, reading.caption].compactMap { $0 }.joined(separator: ", ")
@@ -394,7 +393,7 @@ struct UsageBreakdownTable: View {
         .accessibilityLabel(Text(verbatim: metricLabel(row, column: column)))
         .accessibilityValue(Text(verbatim: spoken))
         if let tooltip = reading.tooltip {
-            content.hoverCard(tooltip)
+            content.hoverCard(tooltip, anchor: anchor)
         } else {
             content
         }
@@ -571,6 +570,23 @@ struct UsageBreakdownTable: View {
             ))
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+private struct UsageRowHighlight: ViewModifier {
+    let isChild: Bool
+    @State private var hovered = false
+
+    private var opacity: Double {
+        if hovered { return 0.045 }
+        return isChild ? 0.024 : 0
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background(Color.primary.opacity(opacity))
+            .onHover { inside in hovered = inside }
+            .onDisappear { hovered = false }
     }
 }
 

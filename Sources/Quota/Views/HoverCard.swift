@@ -245,14 +245,15 @@ private struct HoverCardOverlay: View {
     }
 }
 
-private final class HoverCardAnchorView: NSView {
+final class HoverCardAnchorView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
     }
 }
 
-private final class HoverCardAnchorBox {
-    weak var view: NSView?
+@MainActor
+final class HoverCardAnchorBox {
+    weak var view: HoverCardAnchorView?
 }
 
 private struct HoverCardAnchor: NSViewRepresentable {
@@ -270,6 +271,7 @@ private struct HoverCardAnchor: NSViewRepresentable {
 }
 
 private struct HoverCardModifier: ViewModifier {
+    let sharedAnchor: HoverCardAnchorBox?
     let contentKey: String
     let card: @MainActor () -> AnyView?
 
@@ -283,9 +285,11 @@ private struct HoverCardModifier: ViewModifier {
             card().map { AnyView($0.environment(\.locale, locale)) }
         }
         content
-            .background(HoverCardAnchor(box: anchorBox))
+            .background {
+                if sharedAnchor == nil { HoverCardAnchor(box: anchorBox) }
+            }
             .onHover { isHovering in
-                if isHovering, let anchorView = anchorBox.view {
+                if isHovering, let anchorView = (sharedAnchor ?? anchorBox).view {
                     HoverCardPresenter.shared.hoverBegan(ownerID: ownerID, anchor: anchorView, content: localizedCard)
                 } else {
                     HoverCardPresenter.shared.hoverEnded(ownerID: ownerID)
@@ -305,15 +309,19 @@ extension EnvironmentValues {
 }
 
 extension View {
-    func hoverCard(_ text: String) -> some View {
-        modifier(HoverCardModifier(contentKey: text) {
+    func hoverCardAnchor(_ box: HoverCardAnchorBox) -> some View {
+        background(HoverCardAnchor(box: box).frame(width: 1, height: 1))
+    }
+
+    func hoverCard(_ text: String, anchor: HoverCardAnchorBox? = nil) -> some View {
+        modifier(HoverCardModifier(sharedAnchor: anchor, contentKey: text) {
             text.isEmpty ? nil : AnyView(TooltipCardView(text: text))
         })
         .accessibilityHint(Text(verbatim: text))
     }
 
     func hoverCard<Card: View>(id: String, @ViewBuilder card: @escaping @MainActor () -> Card) -> some View {
-        modifier(HoverCardModifier(contentKey: id) {
+        modifier(HoverCardModifier(sharedAnchor: nil, contentKey: id) {
             AnyView(card())
         })
     }

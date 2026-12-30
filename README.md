@@ -27,7 +27,7 @@
 
 <p align="center"><sub>Quota on macOS · All screenshots use sample data.</sub></p>
 
-**[New in 1.11.0](CHANGELOG.md)** · Compare models in a seven-column report. Day boundaries follow your Mac when you travel, and a partial history scan no longer hides the current report.
+**[New in 1.11.1](CHANGELOG.md)** · Long usage tables on the Mac expand faster and scroll more smoothly, even with the pointer resting over a column.
 
 ## Install
 
