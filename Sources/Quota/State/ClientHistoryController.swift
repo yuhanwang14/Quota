@@ -16,7 +16,7 @@ final class ClientHistoryController {
 
     convenience init() {
         let reader = ClientUsageReader()
-        self.init { await reader.read(timeZone: $0, disabled: $1) }
+        self.init { await reader.readPriced(timeZone: $0, disabled: $1, using: .shared) }
     }
 
     init(read: @escaping Read) {

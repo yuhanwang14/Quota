@@ -31,6 +31,7 @@ def price(
     inclusive=False,
     lc=(None, None, None, None),
     provider_scope=None,
+    currency="USD",
 ):
     return {
         "modelID": model,
@@ -50,13 +51,18 @@ def price(
         "effectiveTo": effective_to,
         "sourceURL": source,
         "confidence": confidence,
+        "currency": currency,
     }
 
 
 def from_sol(entry, **dates):
     details = entry.get("rateDetails") or {}
-    write = entry.get("cacheWrite5mPerMTok") or details.get("cacheWrite30mPerMTok")
-    long_write = details.get("longContextCacheWrite5mPerMTok") or details.get("longContextCacheWrite30mPerMTok")
+    write = entry.get("cacheWrite5mPerMTok")
+    if write is None:
+        write = details.get("cacheWrite30mPerMTok")
+    long_write = details.get("longContextCacheWrite5mPerMTok")
+    if long_write is None:
+        long_write = details.get("longContextCacheWrite30mPerMTok")
     return price(
         entry["model"],
         entry.get("displayName"),
@@ -66,6 +72,7 @@ def from_sol(entry, **dates):
         entry["outputPerMTok"],
         entry.get("sourceURL"),
         entry.get("confidence"),
+        currency=entry["currency"],
         threshold=entry.get("longContextThresholdTokens"),
         inclusive=details.get("longContextOperator") == ">=",
         lc=(
@@ -82,15 +89,45 @@ dated_starts = {
     "gemini-4-carbon": "2026-12-01",
     "gemini-4-argon": "2026-12-01",
     "gpt-5.6-sol": "2026-12-01",
-    "claude-opus-5-6": sol_entries["claude-opus-5-6"]["effectiveDate"],
-    "claude-sonnet-5-6": sol_entries["claude-sonnet-5-6"]["effectiveDate"],
 }
+for model in (
+    "claude-opus-5-6", "claude-sonnet-5-6", "gemini-helium", "glm-5.3-flash", "glm-5.3-flashx", "grok-4.6",
+    "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3.2-flash", "mimo-v2.6-flash", "mimo-v2.6-pro",
+    "mimo-v2.6-pro-ultraspeed", "minimax-m3.1-flash", "minimax-m4", "minimax-m4-highspeed",
+    "qwen4-max", "qwen4-35b-a3b", "step-3.7-flash", "step-5-preview", "step-5",
+    "hy4-flash", "ling-3.3-flash", "ling-3.2-flash", "ling-3.2-air",
+):
+    dated_starts[model] = sol_entries[model]["effectiveDate"]
 dated_ends = {"gemini-3.8-flash": "2026-12-31"}
+gemini_paid_writes = {"gemini-4-hydrogen", "gemini-helium", "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon"}
 entries = []
 for model, entry in sol_entries.items():
-    if entry.get("currency") != "USD" or entry.get("inputPerMTok") is None or entry.get("outputPerMTok") is None:
+    if entry.get("inputPerMTok") is None or entry.get("outputPerMTok") is None:
         continue
-    entries.append(from_sol(entry, effective_from=dated_starts.get(model), effective_to=dated_ends.get(model)))
+    if entry.get("currency") not in {"USD", "CNY"}:
+        raise ValueError(f"Missing or unsupported list currency for {model}")
+    row = from_sol(entry, effective_from=dated_starts.get(model), effective_to=dated_ends.get(model))
+    if model in gemini_paid_writes:
+        entries.append(dict(row, effectiveTo="2027-01-11"))
+        row = dict(
+            row,
+            effectiveFrom="2027-01-12",
+            cacheWritePerMTok=row["inputPerMTok"] * 1.25,
+            sourceURL="https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes",
+        )
+    entries.append(row)
+
+flash = sol_entries["deepseek-v4-flash"]
+for model, display, start in [
+    ("deepseek-flash", "DeepSeek Flash", flash["effectiveDate"]),
+    ("deepseek-v4-flash-vision-exp", "DeepSeek V4 Flash Vision Exp", flash["effectiveDate"]),
+    ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash", flash["effectiveDate"]),
+    ("deepseek-v4.1-flash-1017", "DeepSeek V4.1 Flash 1017", "2026-10-17"),
+    ("deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash 1214", "2026-12-14"),
+]:
+    entries.append(dict(from_sol(flash, effective_from=start), modelID=model, displayName=display))
+pro = sol_entries["deepseek-v4-pro"]
+entries.append(dict(from_sol(pro, effective_from=pro["effectiveDate"]), modelID="deepseek-v4-pro-0813", displayName="DeepSeek V4 Pro 0813"))
 
 google_pricing = "https://aistudio.google.com/docs/pricing"
 for model, display in [("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-argon", "Gemini 4 Argon")]:
@@ -104,7 +141,7 @@ entries.append(
         None,
         7.5,
         google_pricing,
-        "official-ambiguous",
+        "official",
         effective_from="2027-01-01",
     )
 )
@@ -191,20 +228,21 @@ fields = [
 ]
 lines = [
     "extension ModelPriceCatalog {",
-    '    public static let version = "2026-12-24.1"',
+    '    public static let version = "2027-01-02.3"',
     "",
     "    public static let entries: [ModelPrice] = [",
 ]
 for entry in sorted(entries, key=lambda e: (e["modelID"], e["effectiveFrom"] or "")):
     lines.append("        ModelPrice(")
-    for index, field in enumerate(fields):
+    row_fields = fields if entry["currency"] == "USD" else [*fields, "currency"]
+    for index, field in enumerate(row_fields):
         if field == "longContextThresholdTokens":
             value = swift_int(entry[field])
         elif field == "longContextInclusive":
             value = "true" if entry[field] else "false"
         else:
             value = swift_value(entry[field])
-        comma = "," if index < len(fields) - 1 else ""
+        comma = "," if index < len(row_fields) - 1 else ""
         lines.append(f"            {field}: {value}{comma}")
     lines.append("        ),")
 lines += ["    ]", "}", ""]

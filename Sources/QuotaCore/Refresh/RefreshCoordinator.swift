@@ -641,7 +641,7 @@ public actor RefreshCoordinator {
         )
         self.toolLocator = toolLocator
         self.commandRunner = runner
-        self.ocxClient = OcxCLIClient(runner: runner)
+        self.ocxClient = OcxCLIClient(runner: runner, exchangeRates: .shared)
         self.agyClient = AgyCLIClient(runner: runner)
         self.agyAccountDiscovery = agyAccountDiscovery
         self.codexReader = codexReader

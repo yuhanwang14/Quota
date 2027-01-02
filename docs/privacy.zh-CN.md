@@ -12,6 +12,7 @@ Quota 没有服务器，也没有统计分析。开发者收不到你的任何�
 - Claude Code、Claude Desktop、Pi 和 VS Code 的用量记录可能和对话保存在同一文件中。Quota 只解析计量和来源信息，用于去重的标识仅临时保存在内存中。Quota 不保留提示词、回复、代码或工具参数。查询 OpenCode 和 CC Switch 数据库时只提取计量所需的字段。你可以在设置中关闭任一来源。
 - 启用 Claude Code 后，Quota 还会读取本机 Claude Code 历史和可选的 claude-mem 数据库中的时间戳，统计活跃天数。日期只保留在 Mac 内存中，不参与同步。Quota 不解析这两个来源中的提示词。
 - 邮箱、API key 和本地路径在显示或缓存之前就会被脱敏或去掉。
+- 只有需要按外币标价补算模型费用时，Quota 才会按需下载[欧洲央行每日参考汇率](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)。所有币种使用同一张公开汇率表。欧洲央行可以看到连接的 IP 地址和请求时间。Quota 不发送 Cookie、登录凭据、币种选择、模型名、Token 数或账号数据。本机汇率缓存只保存公开汇率、汇率日期和查询时间。iPhone 和 Apple Watch 沿用已有摘要中的美元估算。
 - 内置更新器向 GitHub Releases 上的 `yuhanwang14/Quota` 发送只读 HTTPS 请求来检查新版本。这些请求不带 cookie，也不带任何用量数据。你可以在设置里关闭自动检查。
 - 打开 iPhone 同步后，Quota 会在 Mac 所登录 Apple 账号的 CloudKit 私有数据库里写入一条摘要记录。各设备的字段见[同步数据清单](companion-data.md)（英文），包括脱敏的账号名、套餐名、额度百分比和重置时间，以及按天和按模型统计的 token 数和 API 等价费用估算。有相应数据时，摘要还包含服务标识、账户余额和币种、剩余点数、到期时间，以及[按模型系列汇总的 Token 数](adr/0031-model-family-usage.md)（英文）。图标随应用安装。各类数据详见[按服务查看额度](quota-services.md)（英文）。CloudKit 在上传前就在 Mac 上用你 iCloud 钥匙串里的密钥加密摘要。在「设置 → 同步到 iPhone」里可以关闭同步或删除这条记录。
 

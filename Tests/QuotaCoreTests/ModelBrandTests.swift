@@ -39,6 +39,7 @@ struct ModelBrandTests {
             (.hunyuan, ["hunyuan-turbo", "tencent-hunyuan-a13b"]),
             (.ernie, ["baidu/ERNIE-4.5-21B-A3B-PT", "wenxin-4"]),
             (.longcat, ["meituan-longcat/LongCat-Flash-Chat"]),
+            (.ling, ["inclusionAI/Ling-3.3-flash", "Ling-3.2-air", "ant-ling:ling-3.1-flash"]),
             (.mistral, ["mistralai/Mistral-Small", "Codestral-2508", "Devstral-small", "mixtral-8x7b"]),
             (.llama, ["meta-llama/Llama-4-Scout", "eu.meta.llama3-2-3b-instruct-v1:0"]),
             (.gemma, ["google/gemma-3-27b-it", "codegemma:7b"]),
@@ -63,7 +64,8 @@ struct ModelBrandTests {
     func directProviders() {
         let providers: [(String, ModelFamily)] = [
             ("deepseek", .deepseek), ("volcengine-ark", .doubao), ("xiaomi-mimo", .mimo), ("stepfun-ai", .stepfun),
-            ("tencent-hunyuan", .hunyuan), ("wenxin", .ernie), ("meituan-longcat", .longcat), ("mistral-ai", .mistral),
+            ("tencent-hunyuan", .hunyuan), ("wenxin", .ernie), ("meituan-longcat", .longcat), ("inclusionai", .ling),
+            ("mistral-ai", .mistral),
             ("meta-llama", .llama), ("google-gemma", .gemma), ("perplexity", .sonar), ("cohere", .cohere),
             ("amazon-nova", .nova), ("microsoft-phi", .phi), ("nvidia-nemotron", .nemotron), ("ibm-granite", .granite)
         ]

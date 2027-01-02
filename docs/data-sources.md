@@ -1,6 +1,6 @@
 # Data sources
 
-Quota gathers account limits and usage from the tools on the Mac. All data collection is read-only and makes no network requests unless the user explicitly runs a deep refresh via `ocx`. Subprocess arguments and readable files follow an allow-list. Network code in Quota is limited to the built-in updater (`UpdateNetworkClient`), which performs HTTPS GET checks against GitHub Releases (`yuhanwang14/Quota`) with no user data, and the iPhone companion publisher (`CompanionCloudSync`), which writes a summary projected from the data below to the user's CloudKit private database. See the read-only red lines in [AGENTS.md](../AGENTS.md), [ADR 0020](adr/0020-in-app-updates.md) and [ADR 0022](adr/0022-iphone-companion-cloudkit.md).
+Quota reads account limits and usage from local tools. Subprocess arguments and readable files follow an allow-list. A user-initiated deep refresh can ask `ocx` to contact providers. Within Quota, the [updater](adr/0020-in-app-updates.md) checks GitHub Releases and the [reference rate reader](adr/0046-usd-reference-rates.md) can fetch a public ECB table for USD conversion. Neither sends usage data. The [iPhone companion publisher](adr/0022-iphone-companion-cloudkit.md) writes a summary to the user's private CloudKit database. See [AGENTS.md](../AGENTS.md) for the access rules.
 
 The quota timestamp reflects the oldest successful reading still on display. Hidden sources and empty results do not affect it. A new reading for one account cannot renew a different account's cached quota.
 

@@ -52,14 +52,15 @@ UPDATER_NET_FILE="$SEARCH_DIR/QuotaCore/Updater/UpdateNetworkClient.swift"
 UPDATER_INSTALLER_FILE="$SEARCH_DIR/QuotaCore/Updater/UpdateInstaller.swift"
 UPDATER_CONTROLLER_FILE="$SEARCH_DIR/Quota/App/AppUpdateController.swift"
 PRICE_CATALOG_FILE="$SEARCH_DIR/QuotaCore/Pricing/ModelPriceCatalog+Entries.swift"
+FX_NET_FILE="$SEARCH_DIR/QuotaCore/Pricing/ExchangeRateClient.swift"
 
-URLSESSION_OUTSIDE="$(grep -rnE -- "URLSession|URLSessionConfiguration|URLSessionTask|URLRequest|HTTPURLResponse" "$SEARCH_DIR" | grep -v "^$UPDATER_NET_FILE:" || true)"
+URLSESSION_OUTSIDE="$(grep -rnE -- "URLSession|URLSessionConfiguration|URLSessionTask|URLRequest|HTTPURLResponse" "$SEARCH_DIR" | grep -vF -e "$UPDATER_NET_FILE:" -e "$FX_NET_FILE:" || true)"
 if [[ -n "$URLSESSION_OUTSIDE" ]]; then
-    echo "FAIL [URLSession network APIs outside UpdateNetworkClient.swift]:"
+    echo "FAIL [URLSession outside the updater and reference rate client]:"
     echo "$URLSESSION_OUTSIDE"
     FAILED=1
 else
-    echo "PASS [URLSession restricted to UpdateNetworkClient.swift]"
+    echo "PASS [URLSession restricted to the updater and reference rate client]"
 fi
 
 CLOUDKIT_FILE="$SEARCH_DIR/Quota/Sync/CompanionCloudSync.swift"
@@ -126,9 +127,10 @@ fi
 
 OTHER_URLS="$(grep -rnE -- "https?://" "$SEARCH_DIR" \
     | grep -v "^$PRICE_CATALOG_FILE:" \
+    | grep -vF "$FX_NET_FILE:" \
     | grep -v "^$UPDATER_FEED_FILE:" || true)"
 if [[ -n "$OTHER_URLS" ]]; then
-    echo "FAIL [unexpected URLs outside ModelPriceCatalog+Entries.swift and UpdateFeed.swift]:"
+    echo "FAIL [unexpected URLs outside pricing references, ECB and the updater]:"
     echo "$OTHER_URLS"
     FAILED=1
 else
@@ -158,6 +160,30 @@ check_exact_text() {
         FAILED=1
     fi
 }
+
+if [[ -f "$FX_NET_FILE" ]]; then
+    FX_URL='    static let endpoint = URL(string: "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml")!'
+    check_exact_text "ECB daily feed is the only rate endpoint" "$FX_URL" "$(grep -E 'https?://|URL\(string:' "$FX_NET_FILE" || true)"
+    FX_MISSING=0
+    for required in \
+        'static func fetch() async throws -> Data' 'URLSessionConfiguration.ephemeral' \
+        'config.httpCookieStorage = nil' 'config.httpShouldSetCookies = false' \
+        'config.httpCookieAcceptPolicy = .never' 'config.urlCredentialStorage = nil' 'config.urlCache = nil' \
+        'delegate: NoRedirects()' 'willPerformHTTPRedirection' 'completionHandler(nil)' \
+        'URLRequest(url: endpoint,' 'request.httpShouldHandleCookies = false' 'request.httpMethod = "GET"' \
+        'session.bytes(for: request)' 'http.statusCode == 200, http.url == endpoint' 'guard data.count < byteLimit'; do
+        grep -qF -- "$required" "$FX_NET_FILE" || FX_MISSING=1
+    done
+    if [[ "$FX_MISSING" != 0 ]] || grep -qE 'httpBody|[sS]etValue|addValue|[hH]eader|[uU]pload|[pP]roxyDictionary|request\.url|httpMethod = "[^G]|"POST"|"PUT"|"PATCH"|"DELETE"|URLComponents|UserDefaults|FileManager|ProcessInfo|CommandLine' "$FX_NET_FILE"; then
+        echo "FAIL [anonymous fixed ECB GET, bounded response, no credentials or redirects]"
+        FAILED=1
+    else
+        echo "PASS [anonymous fixed ECB GET, bounded response, no credentials or redirects]"
+    fi
+else
+    echo "FAIL [missing ExchangeRateClient.swift]"
+    FAILED=1
+fi
 
 if [[ -f "$UPDATER_FEED_FILE" ]]; then
     FEED_URLS="$(grep -nE -- "https?://" "$UPDATER_FEED_FILE" | cut -d: -f2- || true)"

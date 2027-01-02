@@ -531,6 +531,26 @@ struct AgyTokenHistoryTests {
         #expect(result.summary.models.first?.model == "gemini-4-neon")
     }
 
+    @Test func heliumEffortsShareOnePricedAntigravityRow() async throws {
+        let dir = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let generations = [
+            encodeGenMetadata(enumID: 801, modelID: "gemini-4-helium"),
+            encodeGenMetadata(enumID: 802, modelID: "gemini-helium-low")
+        ]
+        let steps = [UInt64(801), 802].map { model in
+            encodeStepMetadata(
+                timestampSeconds: 1_797_940_800, modelEnum: model, nonCachedInput: 100_000,
+                output: 10_000, cacheRead: 200_000, thinking: 100
+            )
+        }
+        try writeConversationDB(at: dir.appendingPathComponent("conversation.db").path, genBlobs: generations, stepBlobs: steps)
+        let result = try await AgyTokenHistoryReader(directories: [dir.path], timeZone: .gmt).scan()
+        #expect(result.summary.models.map(\.model) == ["gemini-helium"])
+        #expect(result.summary.totals.steps == 2)
+        #expect(abs((result.summary.totals.estimatedCostUsd ?? 0) - 0.48) < 1e-9)
+    }
+
     @Test("Identical response IDs in distinct conversations stay separate on a cached scan")
     func responseIdentityIsScopedToTheConversation() async throws {
         let root = try createTempDir()

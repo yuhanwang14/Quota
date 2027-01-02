@@ -87,6 +87,7 @@ public struct QuotaService: Identifiable, Hashable, Sendable, Codable {
         .init("hunyuan", "Hunyuan", .model(.hunyuan), aliases: ["tencent-hunyuan", "tencentcloud-hunyuan"]),
         .init("ernie", "ERNIE", .model(.ernie), aliases: ["wenxin", "baidu"]),
         .init("longcat", "LongCat", .model(.longcat), aliases: ["meituan-longcat"]),
+        .init("ling", "Ant Ling", .model(.ling), aliases: ["ant-ling", "inclusionai"]),
         .init("llama", "Meta Llama", .model(.llama), aliases: ["meta", "meta-llama"]),
         .init("gemma", "Google Gemma", .model(.gemma), aliases: ["google-gemma"]),
         .init("sonar", "Perplexity", .model(.sonar), aliases: ["perplexity", "perplexity-ai"]),
@@ -168,7 +169,7 @@ public struct QuotaService: Identifiable, Hashable, Sendable, Codable {
     public func displayName(locale: Locale) -> String {
         if id.hasPrefix("legacy-"), let modelMark { return modelMark.providerTitle(locale: locale) }
         switch id {
-        case "qwen", "doubao", "stepfun", "hunyuan", "ernie", "longcat", "other":
+        case "qwen", "doubao", "stepfun", "hunyuan", "ernie", "longcat", "ling", "other":
             if case .model(let family) = mark { return family.providerTitle(locale: locale) }
         default: break
         }

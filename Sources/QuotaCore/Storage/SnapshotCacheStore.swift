@@ -351,7 +351,8 @@ public struct SnapshotCacheStore: Sendable {
             let sanitized = report.sanitized()
             let withIDs = sanitized.recomputingRowIDs(forceAll: forceAll)
             let normalized = restoreLegacyNative ? withIDs.migratingLegacyNativeCosts() : withIDs
-            return reapplyPricing ? OcxUsageMapper.applyingPricing(to: normalized) : normalized
+            guard reapplyPricing else { return normalized }
+            return OcxUsageMapper.applyingPricing(to: normalized, exchangeRates: ExchangeRateStore.cached())
         }
         if clearFetchedAt {
             copy.fetchedAt = nil

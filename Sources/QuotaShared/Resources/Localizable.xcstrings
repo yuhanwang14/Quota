@@ -103,6 +103,23 @@
         }
       }
     },
+    "family.ling.provider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ant Ling"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蚂蚁百灵"
+          }
+        }
+      }
+    },
     "family.longcat.provider" : {
       "extractionState" : "manual",
       "localizations" : {

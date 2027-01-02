@@ -17,16 +17,19 @@ public struct OcxCLIClient: OcxDataClient {
     private let execute: @Sendable (WhitelistedInvocation) async throws -> ProcessOutput
     private let clock: @Sendable () -> Date
     private let calendarCache = OcxCalendarCache()
+    private let exchangeRates: ExchangeRateStore?
 
-    public init(runner: CommandRunner) {
-        self.init { try await runner.run($0) }
+    public init(runner: CommandRunner, exchangeRates: ExchangeRateStore? = nil) {
+        self.init(exchangeRates: exchangeRates) { try await runner.run($0) }
     }
 
     init(
         clock: @escaping @Sendable () -> Date = { Date() },
+        exchangeRates: ExchangeRateStore? = nil,
         execute: @escaping @Sendable (WhitelistedInvocation) async throws -> ProcessOutput
     ) {
         self.clock = clock
+        self.exchangeRates = exchangeRates
         self.execute = execute
     }
 
@@ -48,10 +51,10 @@ public struct OcxCLIClient: OcxDataClient {
             }
             do {
                 let report = try await freshReport(window)
-                return OcxUsageMapper.applyingPricing(to: report, timeZone: timeZone)
+                return await priced(report, timeZone: timeZone)
             } catch is UnsupportedWindow {
                 let legacy = try await legacyReport(range, surface: surface, timeZone: timeZone)
-                return OcxUsageMapper.applyingPricing(to: legacy, timeZone: timeZone)
+                return await priced(legacy, timeZone: timeZone)
             } catch let drift as CalendarDrift {
                 if attempt == 0 {
                     await calendarCache.discard(drift.windows)
@@ -59,6 +62,13 @@ public struct OcxCLIClient: OcxDataClient {
             }
         }
         throw SourceError.decodeFailed(summary: "OpenCodex calendar totals changed during refresh")
+    }
+
+    private func priced(_ report: UsageReport, timeZone: TimeZone) async -> UsageReport {
+        let current = await exchangeRates?.fresh()
+        let result = OcxUsageMapper.applyingPricing(to: report, timeZone: timeZone, exchangeRates: current)
+        guard result.exchangeRateReference == .unavailable, let rates = await exchangeRates?.latest() else { return result }
+        return OcxUsageMapper.applyingPricing(to: report, timeZone: timeZone, exchangeRates: rates)
     }
 
     private struct CalendarDrift: Error {

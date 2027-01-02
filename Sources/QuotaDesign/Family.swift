@@ -36,7 +36,7 @@ public struct ModelBrandMark: View {
                     .foregroundStyle(.secondary)
                     .padding(size * 0.08)
             } else {
-                let brighten = colorScheme == .dark && (family == .qwen || family == .glm)
+                let brighten = colorScheme == .dark && (family == .qwen || family == .glm || family == .ling)
                 Image(decorative: "model-\(family.rawValue)", bundle: .module)
                     .renderingMode(brighten ? .template : .original)
                     .resizable()

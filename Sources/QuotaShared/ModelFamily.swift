@@ -16,6 +16,7 @@ public enum CompanionModelFamily: String, Codable, Sendable, CaseIterable {
     case hunyuan
     case ernie
     case longcat
+    case ling
     case mistral
     case llama
     case gemma
@@ -54,6 +55,7 @@ public enum CompanionModelFamily: String, Codable, Sendable, CaseIterable {
         case .hunyuan: "Hunyuan"
         case .ernie: "ERNIE"
         case .longcat: "LongCat"
+        case .ling: "Ling"
         case .mistral: "Mistral"
         case .llama: "Llama"
         case .gemma: "Gemma"
@@ -81,6 +83,7 @@ public enum CompanionModelFamily: String, Codable, Sendable, CaseIterable {
         case .hunyuan: AppLocalization.string("family.hunyuan.provider", bundle: .module, locale: locale)
         case .ernie: AppLocalization.string("family.ernie.provider", bundle: .module, locale: locale)
         case .longcat: AppLocalization.string("family.longcat.provider", bundle: .module, locale: locale)
+        case .ling: AppLocalization.string("family.ling.provider", bundle: .module, locale: locale)
         case .mistral: "Mistral AI"
         case .llama: "Meta Llama"
         case .gemma: "Google Gemma"

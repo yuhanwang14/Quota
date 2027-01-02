@@ -38,6 +38,7 @@ enum AssistantUsage {
         let counts: PricedTokenCounts
         let hasCache: Bool
         let origin: DataSourceKind?
+        let billing: ModelPriceCatalog.Billing
 
         var total: Int64 { SaturatingMath.add(counts.promptTokens, counts.output) }
     }
@@ -77,7 +78,7 @@ enum AssistantUsage {
                 let event = Completion(
                     source: source, model: model, date: day, timestamp: date,
                     counts: PricedTokenCounts(uncachedInput: input, cacheRead: read ?? 0, cacheWrite: write ?? 0, output: output),
-                    hasCache: read != nil, origin: origin
+                    hasCache: read != nil, origin: origin, billing: ModelPriceCatalog.billing(provider: provider)
                 )
                 guard event.total > 0 else { return }
                 var ids: [String] = []
@@ -101,7 +102,8 @@ enum AssistantUsage {
             if Task.isCancelled { return [:] }
             ledgers[record.source]?.record(
                 model: record.model, day: record.date, counts: record.counts,
-                origin: record.origin, hasCache: record.hasCache, archiveTimestamp: isPi ? nil : record.timestamp
+                origin: record.origin, billing: record.billing, hasCache: record.hasCache,
+                archiveTimestamp: isPi ? nil : record.timestamp
             )
         }
         return ledgers

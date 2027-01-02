@@ -1207,6 +1207,37 @@ extension HistoryReadersTests {
         #expect(!text.contains("discard"))
     }
 
+    @Test func localAndHostedQwenCallsKeepOneModelAndOnlyHostedCost() async throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let open = root.appendingPathComponent(".local/share/opencode")
+        let pi = root.appendingPathComponent(".pi/agent/sessions/project")
+        for path in [open, pi] { try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true) }
+        let providers = ["ollama", "alibaba", "opencode-free", "mimo-free"]
+        try executeSQL(open.appendingPathComponent("opencode.db").path, statements: [
+            "CREATE TABLE message(time_created INTEGER, data TEXT)"
+        ] + providers.map { provider in
+            """
+            INSERT INTO message VALUES (1797940800000, '{"role":"assistant","modelID":"qwen4-35b-a3b","providerID":"\(provider)","tokens":{"input":1000000,"output":0}}')
+            """
+        })
+        let messages = providers.map { provider in
+            """
+            {"type":"message","id":"\(provider)","timestamp":"2026-12-22T12:00:00Z","message":{"role":"assistant","model":"qwen4-35b-a3b","provider":"\(provider)","usage":{"input":1000000,"output":0}}}
+            """
+        }
+        try Data(messages.joined(separator: "\n").utf8).write(to: pi.appendingPathComponent("session.jsonl"))
+        let history = await ClientUsageReader(homeDirectory: root.path).read(timeZone: .gmt)
+        for source in [DataSourceKind.openCode, .pi] {
+            let ledger = try #require(history.ledgers[source])
+            #expect(ledger.records.count == 1)
+            let row = try #require(ledger.records.first)
+            #expect(row.key.model == "qwen4-35b-a3b")
+            #expect(row.value.requests == 4 && row.value.total == 4_000_000)
+            #expect(row.value.cost == 0.06 && row.value.unpriced == 1_000_000)
+        }
+    }
+
     @Test func openCodeAndCCSwitchReadMeteringOnlyAndNormalizeCaches() async throws {
         let root = try createTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
