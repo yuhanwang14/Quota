@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.2] - 2027-01-02
+
+### Fixed
+
+- In Simplified Chinese, the Mac usage table now uses the same K, M and B units as the charts for token totals, input, output, cache reads and writes, and unpriced tokens. Hover over a total to see the exact count.
+
 ## [1.11.1] - 2026-12-31
 
 ### Fixed
@@ -362,6 +368,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.11.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.11.2
 [1.11.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.11.1
 [1.11.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.11.0
 [1.10.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.10.0

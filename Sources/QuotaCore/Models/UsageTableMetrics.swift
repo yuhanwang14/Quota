@@ -112,25 +112,13 @@ public enum UsageTablePrice: Equatable, Sendable {
 
 public struct UsageTableMetrics: Sendable {
     private let locale: Locale
-    private let usesChineseUnits: Bool
 
     public init(locale: Locale) {
         self.locale = locale
-        self.usesChineseUnits = locale.language.languageCode?.identifier == "zh"
     }
 
     public func tokens(_ count: Int64) -> String {
-        guard usesChineseUnits else { return MetricFormatters.formatTokens(count) }
-        guard count >= 10_000 else { return String(max(0, count)) }
-        let hundredMillion = count >= 99_999_500
-        let divisor: Double = hundredMillion ? 100_000_000 : 10_000
-        let number = (Double(count) / divisor).formatted(
-            .number.locale(locale).grouping(.never).precision(.fractionLength(0...1))
-        )
-        if hundredMillion {
-            return CoreL10n.format("usage.table.hundred_million", locale: locale, number)
-        }
-        return CoreL10n.format("usage.table.ten_thousand", locale: locale, number)
+        MetricFormatters.formatTokens(count)
     }
 
     public func price(_ dollars: Double?, exact: Bool) -> String {
