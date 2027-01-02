@@ -27,7 +27,7 @@
 
 <p align="center"><sub>Quota on macOS · All screenshots use sample data.</sub></p>
 
-**[New in 1.11.1](CHANGELOG.md)** · Long usage tables on the Mac expand faster and scroll more smoothly, even with the pointer resting over a column.
+**[New in 1.11.2](CHANGELOG.md)** · The Mac usage table now shows token counts in K, M and B in both languages. Hover over a total to see the exact count.
 
 ## Install
 

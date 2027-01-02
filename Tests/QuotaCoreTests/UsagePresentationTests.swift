@@ -122,6 +122,18 @@ struct UsagePresentationTests {
         #expect(initial.moreWidth == 0)
     }
 
+    @Test("Token columns use the same compact units in every language", arguments: ["en", "zh-Hans", "zh-CN"])
+    func tableTokenUnits(language: String) {
+        let metrics = UsageTableMetrics(locale: Locale(identifier: language))
+        #expect(metrics.tokens(0) == "0")
+        #expect(metrics.tokens(7_500) == "7,500")
+        #expect(metrics.tokens(32_400) == "32.4K")
+        #expect(metrics.tokens(999_999) == "1.00M")
+        #expect(metrics.tokens(22_960_000) == "23.0M")
+        #expect(metrics.tokens(100_000_000) == "100M")
+        #expect(metrics.tokens(2_310_000_000) == "2.31B")
+    }
+
     @Test("Shares preserve small contributions and never round a partial total up to 100%")
     func tableShare() {
         let metrics = UsageTableMetrics(locale: Locale(identifier: "en"))
