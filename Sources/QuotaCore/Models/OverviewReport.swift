@@ -43,6 +43,8 @@ public struct OverviewSummary: Equatable, Codable, Sendable {
     public let measuredRequests: Int
     public let excludedRequests: Int
     public let activeDays: Int
+    private let activityOnlyDays: Int?
+    public var meteredDays: Int { activeDays - (activityOnlyDays ?? 0) }
     public let inputTokens: Int64
     public let outputTokens: Int64
     public let totalTokens: Int64
@@ -68,6 +70,7 @@ public struct OverviewSummary: Equatable, Codable, Sendable {
         measuredRequests: Int,
         excludedRequests: Int,
         activeDays: Int,
+        activityOnlyDays: Int = 0,
         inputTokens: Int64,
         outputTokens: Int64,
         totalTokens: Int64,
@@ -92,6 +95,7 @@ public struct OverviewSummary: Equatable, Codable, Sendable {
         self.measuredRequests = measuredRequests
         self.excludedRequests = excludedRequests
         self.activeDays = activeDays
+        self.activityOnlyDays = activityOnlyDays > 0 ? min(max(0, activeDays), activityOnlyDays) : nil
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
         self.totalTokens = totalTokens
@@ -118,6 +122,7 @@ public struct OverviewSummary: Equatable, Codable, Sendable {
         case measuredRequests
         case excludedRequests
         case activeDays
+        case activityOnlyDays
         case inputTokens
         case outputTokens
         case totalTokens
@@ -146,6 +151,7 @@ public struct OverviewSummary: Equatable, Codable, Sendable {
             measuredRequests: try c.decode(Int.self, forKey: .measuredRequests),
             excludedRequests: try c.decode(Int.self, forKey: .excludedRequests),
             activeDays: try c.decode(Int.self, forKey: .activeDays),
+            activityOnlyDays: try c.decodeIfPresent(Int.self, forKey: .activityOnlyDays) ?? 0,
             inputTokens: try c.decode(Int64.self, forKey: .inputTokens),
             outputTokens: try c.decode(Int64.self, forKey: .outputTokens),
             totalTokens: try c.decode(Int64.self, forKey: .totalTokens),
@@ -949,15 +955,21 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             claudeDays: claudeAgg.matchingDays,
             agyDays: agyAgg.matchingDays
         )
-        let activeDays = days.reduce(0) { count, day in
-            (day.requests > 0 || day.totalTokens > 0) ? SaturatingMath.addInt(count, 1) : count
-        }
+        let meteredDays = days.lazy.filter { $0.requests > 0 || $0.totalTokens > 0 }
+        let meteredCount = meteredDays.count
+        let extraDays = sourceFilter == .claude
+            ? claudeActivityDates(
+                archive: claude, clients: clientHistory, allowedDates: range == .all ? nil : allowedDates,
+                now: now, timeZone: timeZone
+            ).subtracting(meteredDays.map(\.date)).count
+            : 0
 
         let summary = OverviewSummary(
             requests: totalRequests,
             measuredRequests: totalMeasured,
             excludedRequests: totalExcluded,
-            activeDays: activeDays,
+            activeDays: meteredCount + extraDays,
+            activityOnlyDays: extraDays,
             inputTokens: totalInput,
             outputTokens: totalOutput,
             totalTokens: grandTotalTokens,
@@ -1416,6 +1428,24 @@ public struct OverviewReport: Equatable, Codable, Sendable {
             )
         }
         return agg
+    }
+
+    private static func claudeActivityDates(
+        archive: ClaudeArchiveSummary?, clients: ClientUsageHistory?, allowedDates: Set<String>?,
+        now: Date, timeZone: TimeZone
+    ) -> Set<String> {
+        var dates = Set<String>()
+        if let clients, clients.timeZone == timeZone { dates = clients.claudeActivityDates }
+        for day in archive?.dailyActivity ?? [] {
+            guard day.messageCount > 0 || day.sessionCount > 0 || day.toolCallCount > 0,
+                  day.date.utf8.count == 10,
+                  let date = TimestampNormalizer.startOfDay(dateString: day.date, timeZone: .gmt),
+                  TimestampNormalizer.utcDayString(from: date) == day.date else { continue }
+            dates.insert(day.date)
+        }
+        if let allowedDates { return dates.intersection(allowedDates) }
+        let today = TimestampNormalizer.dayString(from: now, timeZone: timeZone)
+        return dates.filter { $0 <= today }
     }
 
     private static func aggregateClaude(

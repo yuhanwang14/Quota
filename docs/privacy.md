@@ -1,6 +1,6 @@
 # Privacy policy
 
-Effective 20 December 2026. This policy covers Quota for Mac, iPhone and Apple Watch, including widgets.
+Effective 20 December 2026. Updated 2 January 2027. This policy covers Quota for Mac, iPhone and Apple Watch, including widgets.
 
 ## Summary
 
@@ -10,6 +10,7 @@ Quota has no server and no analytics. The developer receives none of your data.
 
 - Quota opens local usage files and databases read-only. The [source list](data-sources.md) gives the paths and fields for each tool. Quota stores its own cache on your Mac.
 - Claude Code, Claude Desktop, Pi and VS Code can store usage in files that also contain conversations. Quota decodes only metering and routing metadata. It keeps temporary identifiers in memory to find duplicates. It does not retain prompts, responses, code or tool arguments. OpenCode and CC Switch queries project metering fields only. You can turn off any source in Settings.
+- When Claude Code is enabled, Quota also uses timestamps from local Claude Code history and the optional claude-mem database to count active days. It keeps the dates in memory on the Mac. It does not decode prompt text from these sources or sync these dates.
 - Email addresses, API keys and local paths are masked or left out before anything is shown or cached.
 - The built-in updater sends read-only HTTPS requests to GitHub Releases for `yuhanwang14/Quota` to check for new versions. These requests carry no cookies and no usage data. You can turn automatic checks off in settings.
 - When iPhone sync is on, Quota writes one summary record to the CloudKit private database of the Apple Account signed in on the Mac. The summary is listed in [the companion data inventory](companion-data.md) and contains masked account names, plan names, quota percentages and reset times, and token counts and API-equivalent cost estimates by day and by model. When available, it includes the service identifier, remaining account balance with its currency, credits, expiry dates and [token totals by model family](adr/0031-model-family-usage.md). The apps use bundled logos. See [Quota by service](quota-services.md) for the data types. CloudKit encrypts the summary on the Mac with keys from your iCloud Keychain before upload. Turn sync off or delete the record under Settings → Sync to iPhone.

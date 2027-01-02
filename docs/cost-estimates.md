@@ -62,6 +62,8 @@ DeepSeek shows Actual Spend, which equals the sum of the native amounts of DeepS
 
 For the statistics archive, Quota prices each model on its total volume and allocates cost in proportion to daily non-cached tokens. For later project entries, it prices the recorded input, output, cache reads and cache writes on the day of each response. See [data-sources.md](data-sources.md).
 
+The Claude Code report divides total cost by the number of days with recorded requests or tokens. A history timestamp alone adds an active day without changing this divisor.
+
 ## Unpriced and free
 
 - Models without a public API price count as unpriced tokens, and the UI shows — for their amount. These currently include codex-auto-review, auto-intelligence, gpt-reserve and gpt-live.

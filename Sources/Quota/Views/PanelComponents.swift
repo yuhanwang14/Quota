@@ -321,8 +321,8 @@ enum CostDisplayHelper {
     }
 
     static func dailyAverageCostText(_ summary: OverviewSummary) -> String? {
-        guard let total = summary.estimatedCostUsd, total.isFinite, summary.activeDays > 0 else { return nil }
-        return overviewCostText(total / Double(summary.activeDays), summary: summary)
+        guard let total = summary.estimatedCostUsd, total.isFinite, summary.meteredDays > 0 else { return nil }
+        return overviewCostText(total / Double(summary.meteredDays), summary: summary)
     }
 
     static func panelSummaryCostText(_ summary: OverviewSummary) -> String {

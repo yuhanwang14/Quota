@@ -12,6 +12,7 @@ public actor ClientUsageReader {
 
     private let home: String
     private var cache: [DataSourceKind: Cached] = [:]
+    private var activityReader = ClaudeActivityReader()
 
     public init(homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path) {
         home = homeDirectory
@@ -20,6 +21,11 @@ public actor ClientUsageReader {
     public func read(timeZone: TimeZone, disabled: Set<DataSourceKind> = []) -> ClientUsageHistory {
         let enabled = DataSourceKind.meteredClients.subtracting(disabled)
         var history = ClientUsageHistory(timeZone: timeZone)
+        if enabled.contains(.claude) {
+            history.claudeActivityDates = activityReader.read(home: home, timeZone: timeZone)
+        } else {
+            activityReader = ClaudeActivityReader()
+        }
         for group in [DataSourceKind.claude, .pi, .vscode, .openCode, .ccSwitch] {
             let sources = enabled.intersection(group == .claude ? [.claude, .claudeDesktop] : [group])
             guard !sources.isEmpty else {
@@ -109,14 +115,26 @@ struct ClientFiles {
         }
     }
 
+    init(home: String, activitySource: ClaudeActivityReader.Source) {
+        self.home = home
+        switch activitySource {
+        case .history: fixedFiles([".claude"], ["history.jsonl"])
+        case .memory: database([".claude-mem"], "claude-mem.db")
+        }
+    }
+
     private mutating func database(_ path: [String], _ name: String) {
+        fixedFiles(path, [name, name + "-wal"])
+    }
+
+    private mutating func fixedFiles(_ path: [String], _ names: [String]) {
         guard let dir = try? LocalFileGuard.openVerifiedDirectory(basePath: home, relativeComponents: path).get()
         else { return }
         defer { Darwin.close(dir.fd) }
-        for leaf in [name, name + "-wal"] {
+        for leaf in names {
             var st = stat()
             if Darwin.fstatat(dir.fd, leaf, &st, AT_SYMLINK_NOFOLLOW) != 0 {
-                if leaf == name { return }
+                if leaf == names.first { return }
                 continue
             }
             guard (st.st_mode & S_IFMT) == S_IFREG, st.st_nlink == 1 else {

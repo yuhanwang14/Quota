@@ -27,7 +27,7 @@
 
 <p align="center"><sub>Quota on macOS · All screenshots use sample data.</sub></p>
 
-**[New in 1.11.2](CHANGELOG.md)** · The Mac usage table now shows token counts in K, M and B in both languages. Hover over a total to see the exact count.
+**[New in 1.12.0](CHANGELOG.md)** · The Claude Code report on Mac now counts days found in local history and claude-mem, even when token totals are missing. Only measured usage contributes to the calendar and costs.
 
 ## Install
 
@@ -83,7 +83,7 @@ For a Live Activity, open **Settings → Live Activities → Start** on iPhone a
 | OpenCodex | `ocx account list --quota --json` | `ocx usage --range … --json` |
 | Antigravity | `agy usage --json` | Local step records and conversation history across current and older installations |
 | Codex | Via OpenCodex | Thread database and rollout logs before the start of OpenCodex history |
-| Claude Code | Via OpenCodex | Statistics archive and newer project and subagent usage |
+| Claude Code | Via OpenCodex | Statistics archive, project and subagent usage, plus activity dates from local history and claude-mem |
 | Claude Desktop | — | Assistant messages marked with the desktop entry point |
 | Cursor | Via OpenCodex | Composer creation dates and activity counts |
 | [Splash](docs/data-sources.md#splash) | — | Qwen completion logs, including direct Pi requests |
