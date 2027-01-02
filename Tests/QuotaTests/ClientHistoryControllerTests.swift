@@ -14,6 +14,30 @@ struct ClientHistoryControllerTests {
         try #require(condition())
     }
 
+    @Test func moreActiveDaysKeepTheSameSingleDayChartAndCostAverage() throws {
+        let locale = Locale(identifier: "en")
+        let now = Date(timeIntervalSince1970: 1_704_240_000)
+        let record = ClientUsageKey(date: "2024-01-01", model: "claude-sonnet-4-5", origin: nil)
+        var history = ClientUsageHistory(timeZone: .gmt)
+        history.ledgers[.claude] = ClientLedger(records: [record: ClientCounts(input: 10, requests: 1, cost: 12)])
+        func report(_ h: ClientUsageHistory) -> OverviewReport {
+            OverviewReport.build(
+                ocx: nil, agy: nil, range: .all, sourceFilter: .claude,
+                now: now, timeZone: .gmt, clientHistory: h
+            )
+        }
+        let baseline = report(history)
+        #expect(UsageRequestPresentation(report: baseline, locale: locale).activeDaysLabel == "2024-01-01")
+        history.claudeActivityDates = ["2024-01-01", "2024-01-02", "2024-01-03"]
+        let combined = report(history)
+        #expect(combined.singleHistoryDay == baseline.singleHistoryDay)
+        #expect(UsageRequestPresentation(report: combined, locale: locale).activeDaysLabel == "3 active days")
+        let average = try #require(CostDisplayHelper.dailyAverageCostText(baseline.summary))
+        #expect(CostDisplayHelper.dailyAverageCostText(combined.summary) == average)
+        history.ledgers = [:]
+        #expect(CostDisplayHelper.dailyAverageCostText(report(history).summary) == nil)
+    }
+
     @Test func respectsDisabledSourcesWhileAsleepAndResetsOnZoneChange() async throws {
         let controller = ClientHistoryController { zone, _ in
             var data = ClientUsageHistory(timeZone: zone)

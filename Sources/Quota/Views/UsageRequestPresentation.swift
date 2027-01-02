@@ -16,6 +16,13 @@ struct UsageRequestPresentation {
         return MetricFormatters.formatTokensExact(Int64(report.summary.requests))
     }
 
+    var activeDaysLabel: String {
+        let count = report.summary.activeDays
+        if count == 1, let day = report.singleHistoryDay { return day }
+        let key = count == 1 ? "detail.report.metric.active_days.one" : "detail.report.metric.active_days.other"
+        return QuotaL10n.format(key, table: "Detail", locale: locale, Int64(count))
+    }
+
     var tooltip: String {
         let s = report.summary
         let daysKey = s.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"

@@ -266,7 +266,7 @@ public struct CoordinatorSnapshot: Equatable, Sendable {
 
     public mutating func resetSourceState(for source: DataSourceKind) {
         if DataSourceKind.meteredClients.contains(source) {
-            clientHistory?.ledgers.removeValue(forKey: source)
+            clientHistory = clientHistory?.excluding([source])
         }
         switch source {
         case .ocx:

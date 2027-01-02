@@ -130,6 +130,9 @@ struct ClientLedger: Hashable, Sendable {
 public struct ClientUsageHistory: Equatable, Hashable, Sendable {
     public let timeZone: TimeZone
     var ledgers: [DataSourceKind: ClientLedger] = [:]
+    var claudeActivityDates: Set<String> = []
+
+    public var hasClaudeHistory: Bool { hasUsage(.claude) || !claudeActivityDates.isEmpty }
 
     public init(timeZone: TimeZone) { self.timeZone = timeZone }
 
@@ -153,17 +156,25 @@ public struct ClientUsageHistory: Equatable, Hashable, Sendable {
     public func excluding(_ disabled: Set<DataSourceKind>) -> Self {
         var result = self
         for source in disabled { result.ledgers.removeValue(forKey: source) }
+        if disabled.contains(.claude) { result.claudeActivityDates = [] }
+        return result
+    }
+
+    var meteringOnly: Self {
+        var result = self
+        result.claudeActivityDates = []
         return result
     }
 }
 
 extension ClientUsageHistory {
     public func filtered(to filter: OverviewSourceFilter) -> Self? {
-        guard filter != .all else { return self }
-        guard let source = filter.sourceKind, let data = ledgers[source] else { return nil }
+        guard filter != .all else { return meteringOnly }
+        guard let source = filter.sourceKind else { return nil }
         var single = ClientUsageHistory(timeZone: timeZone)
-        single.ledgers[source] = data
-        return single
+        single.ledgers[source] = ledgers[source]
+        if source == .claude { single.claudeActivityDates = claudeActivityDates }
+        return single.ledgers.isEmpty && single.claudeActivityDates.isEmpty ? nil : single
     }
 
     public func isIncomplete(_ source: DataSourceKind) -> Bool {
@@ -183,7 +194,7 @@ extension CoordinatorSnapshot {
             let present = kind == .splash ? localModel != nil : clientHistory?.hasUsage(kind) == true
             sourceAvailability.availability[kind] = disabled.contains(kind) ? .disabled : (present ? .installed : .notInstalled)
         }
-        if clientHistory?.hasUsage(.claude) == true {
+        if clientHistory?.hasClaudeHistory == true {
             sourceAvailability.availability[.claude] = .installed
             if claudeHistory.lastError == .fileMissing { claudeHistory.lastError = nil }
         }
@@ -201,6 +212,6 @@ extension CoordinatorSnapshot {
 
     func companionClients(disabled: Set<DataSourceKind>) -> ClientUsageHistory? {
         let inactive = DataSourceKind.meteredClients.filter { !sourceAvailability.isActive($0) }
-        return clientHistory?.excluding(disabled.union(inactive))
+        return clientHistory?.excluding(disabled.union(inactive)).meteringOnly
     }
 }

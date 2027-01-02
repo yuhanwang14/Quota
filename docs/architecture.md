@@ -74,6 +74,8 @@ flowchart LR
 
 `ClientHistoryController` refreshes local client histories every 90 seconds while awake. The panel can request a newer reading. `ClientUsageReader` compares bounded manifests of file stamps and the current time zone on its own actor. It keeps aggregate results in memory. The read task drops cancelled results. Disabling a source removes its contribution before the next read.
 
+The Claude Code report also receives local activity dates from `ClaudeActivityReader`. The reader caches separate sets of dates for the history file and the optional claude-mem database. A time zone change invalidates both sets. Only the Claude Code report includes them in its cache key. The combined report and companion projection use the metering records alone. See [ADR 0044](adr/0044-claude-activity-days.md).
+
 `CoordinatorSnapshot.attachLocalUsage` joins the two controllers to the data used by the panel, detail window and companion. The Claude archive boundary applies to both entry points. `ClientContribution` applies the report range and source precedence before aggregation. See [ADR 0041](adr/0041-local-client-usage.md).
 
 ## Native Splash usage

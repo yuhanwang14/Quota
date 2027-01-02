@@ -119,6 +119,12 @@ Quota reads archived totals from `~/.claude/stats-cache.json` and recent usage f
 - The reader scans project JSONL files and the `subagents/agent-*.jsonl` files under each session. It uses the entry point, timestamp, request ID, message ID, model and token counters. It merges repeated observations by ID and keeps the largest complete measurement. See [Anthropic’s usage guidance](https://code.claude.com/docs/en/agent-sdk/cost-tracking).
 - The `claude-desktop` entry point gets a separate **Claude Desktop** page. Both switches control the same reader. Turning either one off excludes its records. Turning both off skips the project directory. The historical archive has no separate desktop totals.
 
+### Active days on Mac
+
+When Claude Code is enabled, its report counts each local day with metered usage or activity once. The archive provides dated message, session and tool counts. Quota also decodes only the top-level `timestamp` from `~/.claude/history.jsonl` and selects only `user_prompts.created_at_epoch` from the optional `~/.claude-mem/claude-mem.db`. Both timestamps are in milliseconds. Quota groups them in the Mac’s current time zone. Dates already grouped in the archive keep their original labels.
+
+A claude-mem timestamp is indirect evidence of activity. It cannot establish which model ran or how many requests succeeded. These extra dates affect only the Claude Code active-day count. They never create calendar values, requests, tokens or costs. Quota skips a history file over 32 MiB, lines over 4 MiB and a database result over 300,000 rows. Losing one input leaves the other sources available.
+
 ## Cursor
 
 - Quota counts keys with the `composerData:` prefix in `cursorDiskKV` in `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`. Only creation timestamps enter the monthly conversation chart. Records without a date still contribute to the record count.

@@ -27,7 +27,7 @@
 
 <p align="center"><sub>macOS 用量总览 · 所有截图均使用示例数据。</sub></p>
 
-**[1.11.2 更新](CHANGELOG.md)** · Mac 用量详情的中英文表格统一用 K、M、B 显示 Token 数。把鼠标停在总数上就能看到精确值。
+**[1.12.0 更新](CHANGELOG.md)** · Mac 版 Claude Code 的活跃天数会计入本机历史和 claude-mem 中有记录的日期。同一天只算一次，缺少用量的日期不补算 Token 或费用。
 
 ## 安装
 
@@ -83,7 +83,7 @@ iPhone 的 TestFlight 版本包含手表 App，支持配对的 watchOS 26 或更
 | OpenCodex | `ocx account list --quota --json` | `ocx usage --range … --json` |
 | Antigravity | `agy usage --json` | 新旧安装目录中的对话历史和每一步的 Token 记录 |
 | Codex | 经 OpenCodex 显示 | 线程库和 rollout 日志，只计 OpenCodex 历史开始之前的部分 |
-| Claude Code | 经 OpenCodex 显示 | 历史统计缓存和较新的项目、子代理用量 |
+| Claude Code | 经 OpenCodex 显示 | 历史统计缓存、项目和子代理用量，以及本机历史和 claude-mem 中的活动日期 |
 | Claude Desktop | — | 标注为桌面端的助手响应 |
 | Cursor | 经 OpenCodex 显示 | Composer 对话创建日期和活动次数 |
 | [Splash](docs/data-sources.md#splash) | — | 千问请求完成记录，含 Pi 的直连请求 |

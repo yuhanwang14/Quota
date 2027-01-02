@@ -234,7 +234,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                         }
                     }
                 } else {
-                    emptyPeriod(report.range)
+                    emptyPeriod(report)
                 }
                 belowTemplate(report)
             } else {
@@ -272,15 +272,17 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
     }
 
     @ViewBuilder
-    private func emptyPeriod(_ range: UsageRange) -> some View {
+    private func emptyPeriod(_ report: OverviewReport) -> some View {
         let status = allowsSourceSelection
-            ? store.snapshot.emptyUsageState(for: range, filter: sourceFilter)
+            ? store.snapshot.emptyUsageState(for: report.range, filter: sourceFilter)
             : .noActivity
         if status != .loading {
             DetailCard(reduceTransparency: store.reduceTransparency) {
                 Label {
                     if status == .reportedFailure {
                         Text("detail.report.empty.incomplete", tableName: "Detail", bundle: .module)
+                    } else if report.summary.activeDays > 0 {
+                        Text(verbatim: UsageRequestPresentation(report: report, locale: locale).activeDaysLabel)
                     } else {
                         Text("detail.report.no_period_data", tableName: "Detail", bundle: .module)
                     }
@@ -334,10 +336,9 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
 
     private static func fourColumnMinCardWidth(report: OverviewReport, chartData: OverviewChartData, locale: Locale) -> CGFloat {
         let s = report.summary
-        let requestsUnavailable = report.requestEvidence == .unavailable
-        let reqValue = requestsUnavailable ? "—" : MetricFormatters.formatTokensExact(Int64(s.requests))
-        let activeKey = s.activeDays == 1 ? "detail.report.metric.active_days.one" : "detail.report.metric.active_days.other"
-        let reqSub = report.singleHistoryDay ?? QuotaL10n.format(activeKey, table: "Detail", locale: locale, Int64(s.activeDays))
+        let requests = UsageRequestPresentation(report: report, locale: locale)
+        let reqValue = requests.value
+        let reqSub = requests.activeDaysLabel
         let tokValue = MetricFormatters.formatTokens(s.totalTokens)
         let tokSub = QuotaL10n.format(
             "detail.report.metric.input_output",
@@ -368,7 +369,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         }
 
         let card0 = max(
-            width(reqValue, font: valueFont) * 0.75 + (!requestsUnavailable && chartData.requestSparkline.count >= 2 ? sparklineSlot : 0),
+            width(reqValue, font: valueFont) * 0.75 + (report.requestEvidence != .unavailable && chartData.requestSparkline.count >= 2 ? sparklineSlot : 0),
             width(reqSub, font: subFont) * 0.75
         ) + cardHorizontalPadding
         let card1 = max(
@@ -394,8 +395,6 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
         chartData: OverviewChartData
     ) -> some View {
         let s = report.summary
-        let activeKey = s.activeDays == 1 ? "detail.report.metric.active_days.one" : "detail.report.metric.active_days.other"
-        let activeDaysSub = report.singleHistoryDay ?? QuotaL10n.format(activeKey, table: "Detail", locale: locale, Int64(s.activeDays))
         switch index {
         case 0:
             let requests = UsageRequestPresentation(report: report, locale: locale)
@@ -406,7 +405,7 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
                     locale: locale
                 ),
                 value: requests.value,
-                subtitle: activeDaysSub,
+                subtitle: requests.activeDaysLabel,
                 points: report.requestEvidence == .unavailable ? [] : chartData.requestSparkline,
                 tooltip: requests.tooltip
             )
@@ -637,8 +636,8 @@ struct UsageReportTemplateView<NoticeBanners: View, BelowContent: View>: View {
             lines.append(QuotaL10n.format(key, locale: locale, excludedCount))
         }
         if let avgDisplay = CostDisplayHelper.dailyAverageCostText(summary) {
-            let daysKey = summary.activeDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
-            let daysLabel = QuotaL10n.format(daysKey, locale: locale, Int64(summary.activeDays))
+            let daysKey = summary.meteredDays == 1 ? "usage.summary.days.one" : "usage.summary.days.other"
+            let daysLabel = QuotaL10n.format(daysKey, locale: locale, Int64(summary.meteredDays))
             lines.append(QuotaL10n.format("usage.tooltip.active_daily_avg", locale: locale, daysLabel, avgDisplay))
         }
         if summary.unpricedTokens > 0 {

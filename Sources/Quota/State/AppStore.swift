@@ -847,7 +847,7 @@ final class AppStore {
             return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)
         case .claude:
             if let err = snapshot.claudeHistory.lastError,
-               err != .fileMissing || snapshot.clientHistory?.hasUsage(.claude) != true {
+               err != .fileMissing || snapshot.clientHistory?.hasClaudeHistory != true {
                 return (QuotaL10n.localizeSanitized(err.shortDescription(locale: locale), locale: locale), true)
             }
             return (QuotaL10n.string("settings.source.status.connected", locale: locale), false)

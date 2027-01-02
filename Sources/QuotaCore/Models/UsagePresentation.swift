@@ -80,7 +80,7 @@ public enum RequestEvidence: Equatable, Sendable {
 
 extension OverviewReport {
     public var singleHistoryDay: String? {
-        range == .all && days.count == 1 && summary.activeDays == 1 ? days.first?.date : nil
+        range == .all && days.count == 1 && summary.meteredDays == 1 ? days.first?.date : nil
     }
 
     public var requestEvidence: RequestEvidence {
