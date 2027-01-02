@@ -986,12 +986,6 @@ private struct OverviewDailyActivityCard: View {
                 movingAverageValues: avgValues,
                 headroomFactor: 1.24
             )
-            let barLabels = PanelUsageVisualData.buildBarTopLabels(
-                slots: slots,
-                movingAverageValues: avgValues,
-                yUpperBound: yUpper,
-                plotHeight: chartHeight - 28
-            )
             let weekAxisLabel = QuotaL10n.string("usage.chart.axis.week", locale: locale)
             let familyAxisLabel = QuotaL10n.string("usage.chart.axis.family", locale: locale)
             let avgAxisLabel = QuotaL10n.string("usage.trend.four_week_avg", locale: locale)
@@ -1024,28 +1018,19 @@ private struct OverviewDailyActivityCard: View {
                     .symbolSize(16)
                     .foregroundStyle(Color.primary.opacity(0.85))
                 }
-
-                ForEach(barLabels) { label in
-                    PointMark(
-                        x: .value(weekAxisLabel, label.date),
-                        y: .value("Token", label.yAnchor)
-                    )
-                    .opacity(0)
-                    .annotation(position: .top, alignment: .center, spacing: 2) {
-                        Text(verbatim: MetricFormatters.formatTokens(label.totalTokens))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
             }
             .chartForegroundStyleScale(
                 domain: ModelFamily.allCases.map { $0.displayName(locale: locale) },
                 range: ModelFamily.allCases.map(ModelFamilyStyle.color(for:))
             )
             .chartLegend(.hidden)
+            .usageBarLabels(
+                slots: slots,
+                movingAverageValues: avgValues,
+                yUpperBound: yUpper,
+                timeZone: timeZone,
+                weeklyBarWidth: barWidth
+            )
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
@@ -1155,12 +1140,6 @@ private struct OverviewDailyActivityCard: View {
                 movingAverageValues: avgValues,
                 headroomFactor: 1.24
             )
-            let barLabels = PanelUsageVisualData.buildBarTopLabels(
-                slots: slots,
-                movingAverageValues: avgValues,
-                yUpperBound: yUpper,
-                plotHeight: chartHeight - 28
-            )
             let dateAxisLabel = QuotaL10n.string("usage.chart.axis.date", locale: locale)
             let familyAxisLabel = QuotaL10n.string("usage.chart.axis.family", locale: locale)
             let avgAxisLabel = QuotaL10n.string("usage.trend.seven_day_avg", locale: locale)
@@ -1194,28 +1173,18 @@ private struct OverviewDailyActivityCard: View {
                         .foregroundStyle(Color.primary.opacity(0.85))
                     }
                 }
-
-                ForEach(barLabels) { label in
-                    PointMark(
-                        x: .value(dateAxisLabel, label.date, unit: .day),
-                        y: .value("Token", label.yAnchor)
-                    )
-                    .opacity(0)
-                    .annotation(position: .top, alignment: .center, spacing: 2) {
-                        Text(verbatim: MetricFormatters.formatTokens(label.totalTokens))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
             }
             .chartForegroundStyleScale(
                 domain: ModelFamily.allCases.map { $0.displayName(locale: locale) },
                 range: ModelFamily.allCases.map(ModelFamilyStyle.color(for:))
             )
             .chartLegend(.hidden)
+            .usageBarLabels(
+                slots: slots,
+                movingAverageValues: avgValues,
+                yUpperBound: yUpper,
+                timeZone: timeZone
+            )
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))

@@ -448,12 +448,6 @@ struct UsageTabView: View {
             movingAverageValues: avgValues,
             headroomFactor: 1.24
         )
-        let barLabels = PanelUsageVisualData.buildBarTopLabels(
-            slots: slots,
-            movingAverageValues: avgValues,
-            yUpperBound: yUpper,
-            plotHeight: chartHeight - 24
-        )
 
         let dateColLabel = QuotaL10n.string("usage.chart.axis.date", locale: locale)
         let familyColLabel = QuotaL10n.string("usage.chart.axis.family", locale: locale)
@@ -489,28 +483,18 @@ struct UsageTabView: View {
                     .foregroundStyle(Color.primary.opacity(0.85))
                 }
             }
-
-            ForEach(barLabels) { label in
-                PointMark(
-                    x: .value(dateColLabel, label.date, unit: .day),
-                    y: .value("Token", label.yAnchor)
-                )
-                .opacity(0)
-                .annotation(position: .top, alignment: .center, spacing: 2) {
-                    Text(verbatim: MetricFormatters.formatTokens(label.totalTokens))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
         }
         .chartForegroundStyleScale(
             domain: ModelFamily.allCases.map { $0.displayName(locale: locale) },
             range: ModelFamily.allCases.map(ModelFamilyStyle.color(for:))
         )
         .chartLegend(.hidden)
+        .usageBarLabels(
+            slots: slots,
+            movingAverageValues: avgValues,
+            yUpperBound: yUpper,
+            timeZone: tz
+        )
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
@@ -646,12 +630,6 @@ struct UsageTabView: View {
             movingAverageValues: avgValues,
             headroomFactor: 1.24
         )
-        let barLabels = PanelUsageVisualData.buildBarTopLabels(
-            slots: slots,
-            movingAverageValues: avgValues,
-            yUpperBound: yUpper,
-            plotHeight: chartHeight - 24
-        )
 
         let weekColLabel = QuotaL10n.string("usage.chart.axis.week", locale: locale)
         let familyColLabel = QuotaL10n.string("usage.chart.axis.family", locale: locale)
@@ -686,28 +664,19 @@ struct UsageTabView: View {
                 .symbolSize(16)
                 .foregroundStyle(Color.primary.opacity(0.85))
             }
-
-            ForEach(barLabels) { label in
-                PointMark(
-                    x: .value(weekColLabel, label.date),
-                    y: .value("Token", label.yAnchor)
-                )
-                .opacity(0)
-                .annotation(position: .top, alignment: .center, spacing: 2) {
-                    Text(verbatim: MetricFormatters.formatTokens(label.totalTokens))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
         }
         .chartForegroundStyleScale(
             domain: ModelFamily.allCases.map { $0.displayName(locale: locale) },
             range: ModelFamily.allCases.map(ModelFamilyStyle.color(for:))
         )
         .chartLegend(.hidden)
+        .usageBarLabels(
+            slots: slots,
+            movingAverageValues: avgValues,
+            yUpperBound: yUpper,
+            timeZone: tz,
+            weeklyBarWidth: barWidth
+        )
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
