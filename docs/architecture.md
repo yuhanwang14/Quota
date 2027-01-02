@@ -20,7 +20,7 @@ The directories in `QuotaCore` follow the direction of the data.
 | `Process` | `ToolLocator` finds ocx, agy and zstd. `CommandRunner` runs subprocesses with arguments from the allow-list |
 | `Providers` | Readers for each data source. These include the ocx and agy command-line clients, the local readers for Codex, Claude Code, Antigravity and Cursor, the read-only SQLite wrapper and the protobuf decoder |
 | `Normalization` | Maps upstream data into unified models. This covers quota mapping, usage mapping, canonical model names, starred account rules, and time and text cleanup |
-| `Pricing` | The price table and pricing functions. A script generates the price table |
+| `Pricing` | The generated list price table, USD conversion, and a bounded read-only ECB rate client. See [ADR 0046](adr/0046-usd-reference-rates.md) |
 | `Models` | Quota, usage, history, overview reports, chart data and the report cache |
 | `Refresh` | `RefreshCoordinator` schedules all collection. `DetailDiagnosticsCoordinator` provides the data for the diagnostics page |
 | `Storage` | Preferences and the snapshot cache |

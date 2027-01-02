@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2027-01-02
+
+### Added
+
+- Quota recognises Ant Ling as a model family on Mac, iPhone and Apple Watch. Its icon and totals appear alongside other families when there is usage.
+- API estimates now include recent Gemini, DeepSeek, Qwen, Kimi, GLM, MiniMax, MiMo, Step, Grok and Tencent Cloud models. The dated catalog covers 72 model IDs including serving aliases.
+- The Mac converts Ling API list prices to USD using the [European Central Bank's reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html). A conversion can trigger a read-only request for the public daily table. No usage data goes to the bank. Diagnostics shows the reference date. Without a recent rate, new tokens still count and their cost stays unpriced.
+
+### Fixed
+
+- Antigravity's `gemini-4-helium` and effort variants now count as Gemini Helium. Quota applies Gemini's dated cache-write prices only when the source reports writes.
+- Local Qwen and named local runtimes no longer pick up a hosted price when an API model shares the name. OpenCodex estimates keep the amounts that the source already reported.
+
 ## [1.12.1] - 2027-01-02
 
 ### Fixed
@@ -380,6 +393,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.13.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.13.0
 [1.12.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.12.1
 [1.12.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.12.0
 [1.11.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.11.2

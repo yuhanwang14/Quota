@@ -20,11 +20,26 @@ The price table is `Sources/QuotaCore/Pricing/ModelPriceCatalog+Entries.swift`. 
 | --- | --- |
 | `modelID` | Canonical model name, matching the output of `ModelCanonicalizer` |
 | `providerScope` | Set when the price applies to one provider only. For example, Grok Composer 2.5 Fast applies only to cursor |
-| `inputPerMTok`, `cachedInputPerMTok`, `cacheWritePerMTok`, `outputPerMTok` | Price in US dollars per million tokens |
+| `currency` | Published currency, USD by default. The compiler also accepts CNY for documented rates |
+| `inputPerMTok`, `cachedInputPerMTok`, `cacheWritePerMTok`, `outputPerMTok` | Price per million tokens in the published currency |
 | `longContextThresholdTokens` and `longContext*` | Long-context tier. When the input of a single request exceeds the threshold, the whole request is priced at the long-context rate. When `longContextInclusive` is true, input equal to the threshold also counts |
 | `effectiveFrom`, `effectiveTo` | The period in which the price applies, used to handle expiring promotional prices and retired models |
 
-`ModelPriceCatalog.price(for:provider:onDay:)` looks up a price by canonical name, provider and the date of the usage. `ModelPriceCatalog.version` is the price table version. It is written into the cache, and when the version changes, the costs in the cache are recalculated.
+`ModelPriceCatalog.price(for:provider:onDay:exchangeRates:)` returns a USD price for the canonical model, provider and usage date when available. `ModelPriceCatalog.version` is the price table version. It is written into the cache, and when the version changes, the costs in the cache are recalculated.
+
+### Exchange rates
+
+All API cost estimates use USD. A valid amount already reported by OpenCodex takes precedence. A published USD list price needs no conversion. When OpenCodex or a supported client log has billable tokens and only a non-USD price is available, the Mac can download the [ECB daily reference table](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html). The bank quotes units per euro. Multiply the list amount by the USD quote and divide by the source currency quote. For example, one million uncached input tokens for [Ling 3.3 Flash](https://developer.ant-ling.com/en/docs/models/price/) cost CNY 2.20 at list price. With illustrative rates of 1.05 USD and 7 CNY per euro, Quota estimates $0.33.
+
+The usage date determines the model's price tier. Quota applies the latest usable exchange rate to all days of a refreshed report, so historical estimates can change. Weekends and holidays can carry the previous business day's quote. The Mac shows the publication date in Diagnostics. It checks at most once every six hours after success, and waits 15 minutes after a failure. It can reuse a validated table for up to seven calendar days after its UTC reference day. A previously calculated snapshot keeps its dated USD estimate when reopened. Without a usable quote, new usage stays in token totals and contributes no dollar estimate. See [ADR 0046](adr/0046-usd-reference-rates.md) for the network boundary and cache rules.
+
+iPhone, Watch and widgets use the Mac's USD estimates. Provider account balances, quotas and credits keep the units reported by the provider. They do not enter the API cost calculation.
+
+### Recent model prices
+
+- [Gemini Helium](https://aistudio.google.com/docs/models/gemini-helium#pricing) includes the Antigravity serving ID `gemini-4-helium`. The [Gemini 4 cache-write change](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) applies on 12 January 2027 to reported writes. The Gemini 3.8 Flash promotion ended on 31 December 2026.
+- [Tencent Cloud](https://www.tencentcloud.com/document/product/1300/78937) bills Hy4.1 Flash under `hy4-flash`. Open weights and quantised names can have a family without an API price. [Hosted Qwen4 35B](https://www.alibabacloud.com/help/en/model-studio/qwen4-35b-a3b) has a separate rate from local inference.
+- Model-specific sources, date boundaries and promotional rates are recorded in [the pricing data](../pricing/sol-pricing.json) and the [generator](../scripts/gen-price-catalog.py).
 
 ### Claude 5.6
 
@@ -67,7 +82,7 @@ The Claude Code report divides total cost by the number of days with recorded re
 ## Unpriced and free
 
 - Models without a public API price count as unpriced tokens, and the UI shows — for their amount. These currently include codex-auto-review, auto-intelligence, gpt-reserve and gpt-live.
-- The opencode-free provider and models whose names end in `-free` are treated as free, with an amount of 0.
+- The `opencode-free` and `mimo-free` providers and models whose names end in `-free` are treated as free, with an amount of 0.
 - Rows that have only total tokens and no input and output split are not priced. All of their tokens count as unpriced.
 
 ## Updating prices

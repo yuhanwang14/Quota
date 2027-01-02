@@ -27,7 +27,7 @@
 
 <p align="center"><sub>macOS 用量总览 · 所有截图均使用示例数据。</sub></p>
 
-**[1.12.1 更新](CHANGELOG.md)** · Mac 版柱状图优先显示峰值，其他数字随可用空间自动避让。将指针停在柱子上即可查看用量。
+**[1.13.0 更新](CHANGELOG.md)** · 新增 Gemini Helium、Kimi K3.2 Flash 和蚂蚁百灵等模型。API 费用统一以美元估算，百灵的人民币标价会按参考汇率自动换算。
 
 ## 安装
 
@@ -96,11 +96,11 @@ iPhone 的 TestFlight 版本包含手表 App，支持配对的 watchOS 26 或更
 
 ## 费用估算
 
-`~` 表示按 API 标价估算，订阅费用另计。Splash 本地千问的 API 费用为 **$0.00**。如果 OpenCodex 提供了 DeepSeek 的实际扣费，就显示该金额。未知价格的模型仍计入 Token 总量。详见[价格与排除规则](docs/cost-estimates.md)。
+`~` 表示按 API 标价估算的美元金额，订阅费用另计。外币标价按欧洲央行最新可用参考汇率换算，汇率日期可在「用量详情 → 数据源诊断」中查看。Splash 本地千问的 API 费用为 **$0.00**。如果 OpenCodex 提供了 DeepSeek 的实际扣费，就显示该金额。未知价格的模型仍计入 Token 总量。详见[价格与排除规则](docs/cost-estimates.md)。
 
 ## 隐私与同步
 
-Quota 通过固定命令和只读数据库读取本地用量记录。完整邮箱、API 密钥、本地路径和对话内容不会进入[跨设备摘要](docs/companion-data.md)。更新器会访问 GitHub Releases。详见[隐私政策](docs/privacy.zh-CN.md)。
+Quota 通过固定命令和只读数据库读取本地用量记录。完整邮箱、API 密钥、本地路径和对话内容不会进入[跨设备摘要](docs/companion-data.md)。更新器会访问 GitHub Releases。仅在需要换算时，Mac 会按需下载欧洲央行的公开汇率表，不发送任何用量数据。详见[隐私政策](docs/privacy.zh-CN.md)。
 
 支持 iCloud 的正式版默认把加密摘要写入你自己的 CloudKit 私有数据库。Quota 没有自建同步服务器。在 Mac 的「设置 → 同步到 iPhone」里关闭「自动同步」即可停止上传。选择「删除此 Mac 的云端快照…」可以移除这台 Mac 的记录。即使删除失败，同步也会保持关闭。
 

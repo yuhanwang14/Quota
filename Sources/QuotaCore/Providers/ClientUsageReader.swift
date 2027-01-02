@@ -18,6 +18,10 @@ public actor ClientUsageReader {
         home = homeDirectory
     }
 
+    public func readPriced(timeZone: TimeZone, disabled: Set<DataSourceKind>, using store: ExchangeRateStore) async -> ClientUsageHistory {
+        await read(timeZone: timeZone, disabled: disabled).priced(using: store)
+    }
+
     public func read(timeZone: TimeZone, disabled: Set<DataSourceKind> = []) -> ClientUsageHistory {
         let enabled = DataSourceKind.meteredClients.subtracting(disabled)
         var history = ClientUsageHistory(timeZone: timeZone)

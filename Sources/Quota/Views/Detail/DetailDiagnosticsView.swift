@@ -48,6 +48,7 @@ struct DetailDiagnosticsView: View {
                     sourcesSection(otherSources)
                 }
                 toolsSection(diag: diag)
+                exchangeRateSection
                 coverageAndTruncationSection
                 localFilesSection(diag.localFiles)
             } else {
@@ -138,6 +139,35 @@ struct DetailDiagnosticsView: View {
             }
             .controlSize(.small)
             .disabled(isDisabled)
+        }
+    }
+
+    @ViewBuilder
+    private var exchangeRateSection: some View {
+        let references = store.snapshot.exchangeRateReferences
+        if !references.isEmpty {
+            let dates = references.compactMap { reference -> String? in
+                guard case let .published(date) = reference else { return nil }
+                return TimestampNormalizer.utcDayString(from: date)
+            }.sorted()
+            DetailCard(reduceTransparency: store.reduceTransparency) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("detail.diagnostics.fx.title", tableName: "Detail", bundle: .module)
+                        .font(.system(size: 14, weight: .semibold))
+                    if !dates.isEmpty {
+                        Text(verbatim: QuotaL10n.format(
+                            "detail.diagnostics.fx.date", table: "Detail", locale: locale, dates.joined(separator: ", ")
+                        ))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    }
+                    if references.contains(.unavailable) {
+                        Text("detail.diagnostics.fx.unavailable", tableName: "Detail", bundle: .module)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
     }
 

@@ -1089,6 +1089,57 @@
         }
       }
     },
+    "detail.diagnostics.fx.date": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converted using European Central Bank reference rates dated %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折算采用欧洲央行公布的参考汇率，汇率日期为 %@。"
+          }
+        }
+      }
+    },
+    "detail.diagnostics.fx.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API estimates in USD"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 费用美元估算"
+          }
+        }
+      }
+    },
+    "detail.diagnostics.fx.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recent exchange rate is available for some prices. Those tokens still count, but their costs are excluded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分外币标价缺少近期汇率。Token 仍计入用量，费用暂未计入估算。"
+          }
+        }
+      }
+    },
     "detail.diagnostics.issues": {
       "extractionState": "manual",
       "localizations": {

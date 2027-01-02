@@ -14,14 +14,19 @@ public enum ModelCanonicalizer {
     private static let effortSuffixes: Set<String> = ["low", "medium", "high", "xhigh"]
 
     private static let servingAliases: [String: String] = [
-        "gemini-4-neon-a": "gemini-4-neon"
+        "gemini-4-neon-a": "gemini-4-neon",
+        "gemini-4-helium": "gemini-helium",
+        "gemini-4-helium-minimal": "gemini-helium",
+        "gemini-helium-minimal": "gemini-helium"
     ]
 
     private static let openaiPoolProviders: Set<String> = ["openai", "codex-native"]
     private static let anthropicPoolProviders: Set<String> = ["anthropic", "anthropic2", "anthropic-native", "claude-code"]
 
     private static let kimiServices: Set<String> = ["kimi", "kimi-code", "kimi-responses"]
-    private static let kimiShortNames: Set<String> = ["k3", "k3[1m]", "k3-256k", "k3.1-pro", "k3.1-pro-highspeed"]
+    private static let kimiShortNames: Set<String> = [
+        "k3", "k3[1m]", "k3-256k", "k3.1-pro", "k3.1-pro-highspeed", "k3.2-flash"
+    ]
     private static let umansNames: Set<String> = [
         "umans-kimi-k2.7", "umans-glm-5.1", "umans-glm-5.2", "umans-glm-5.3", "umans-glm-5.3-flash",
         "umans-qwen3.6-35b-a3b"
@@ -151,9 +156,11 @@ public enum ModelCanonicalizer {
         case "d" where matches("doubao"), "b" where matches("bytedance-seed"): return .doubao
         case "m" where matches("mimo"), "x" where matches("xiaomi-mimo"): return .mimo
         case "s" where numbered("step-") || numbered("step") || matches("stepfun"): return .stepfun
-        case "h" where matches("hunyuan"), "t" where matches("tencent-hunyuan"): return .hunyuan
+        case "h" where matches("hunyuan") || matches("hy4.1-flash") || matches("hy4-flash"),
+             "t" where matches("tencent-hunyuan"): return .hunyuan
         case "e" where matches("ernie"), "w" where matches("wenxin"): return .ernie
         case "l" where matches("longcat"): return .longcat
+        case "l" where numbered("ling-"): return .ling
         case "m" where matches("mistral") || matches("ministral") || matches("mixtral") || matches("magistral"),
              "c" where matches("codestral"), "d" where matches("devstral"),
              "p" where matches("pixtral"), "v" where matches("voxtral"): return .mistral
@@ -184,15 +191,21 @@ public enum ModelCanonicalizer {
         if safeID == TextSanitizer.pathRedactedPlaceholder {
             return safeID
         }
-        if safeID == managedLocalID {
-            return "Qwen4 35B"
+        switch safeID {
+        case managedLocalID: return "Qwen4 35B"
+        case "auto-intelligence": return "Auto Intelligence"
+        case "gemini-helium": return "Gemini Helium"
+        case "gemini-pro-orchestrator": return "Gemini Pro Orchestrator"
+        case "gemini-pro-orchestrator-neon": return "Gemini Pro Orchestrator Neon"
+        case "glm-5.3-flashx": return "GLM-5.3 FlashX"
+        case "hy4.1-flash": return "Hy4.1 Flash"
+        case "hy4-flash": return "Hy4 Flash"
+        case "hy4.1-flash-int4": return "Hy4.1 Flash INT4"
+        default: break
         }
         let parts = safeID.split(separator: "-").map(String.init)
         guard !parts.isEmpty else {
             return safeID
-        }
-        if safeID == "auto-intelligence" {
-            return "Auto Intelligence"
         }
         if let space = safeID.firstIndex(of: " "), let family = additionalFamily(for: safeID[...]),
            safeID[..<space] == family.rawValue {

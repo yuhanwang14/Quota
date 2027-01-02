@@ -27,7 +27,7 @@
 
 <p align="center"><sub>Quota on macOS · All screenshots use sample data.</sub></p>
 
-**[New in 1.12.1](CHANGELOG.md)** · Mac bar charts keep the peak visible and adjust the other labels to fit. Hover over any bar to see its total.
+**[New in 1.13.0](CHANGELOG.md)** · Track Gemini Helium, Kimi K3.2 Flash and Ant Ling alongside your other models. Quota converts Ling's list prices to USD when estimating costs.
 
 ## Install
 
@@ -96,11 +96,11 @@ Quota only shows available sources. Turn any of them off in **Settings → Data 
 
 ## Cost estimates
 
-`~` marks an estimate at API list prices. Subscription billing is separate. Local Qwen via Splash costs **$0.00** in API fees. For DeepSeek, Quota uses actual spend when OpenCodex reports it. Models with no known price still count toward token totals. See [pricing and exclusions](docs/cost-estimates.md).
+`~` marks a USD estimate at API list prices. For non-USD prices, Quota uses the latest available ECB reference rates. See the rate date in **Usage Details → Diagnostics**. Subscription billing is separate. Local Qwen via Splash costs **$0.00** in API fees. For DeepSeek, Quota uses actual spend when OpenCodex reports it. Models with no known price still count toward token totals. See [pricing and exclusions](docs/cost-estimates.md).
 
 ## Privacy and sync
 
-Quota reads local usage records through a fixed command list and read-only databases. Full email addresses, API keys, local paths and conversations stay out of [device summaries](docs/companion-data.md). The updater contacts GitHub Releases. See the [privacy policy](docs/privacy.md).
+Quota reads local usage records through a fixed command list and read-only databases. Full email addresses, API keys, local paths and conversations stay out of [device summaries](docs/companion-data.md). The updater contacts GitHub Releases. When a conversion is needed, the Mac can request the same public ECB rate table without sending usage data. See the [privacy policy](docs/privacy.md).
 
 Official iCloud-enabled builds publish an encrypted summary to your private CloudKit database by default. Quota runs no sync server. To stop publishing, turn off **Automatic Sync** in **Settings → Sync to iPhone** on Mac. Choose **Delete This Mac’s iCloud Snapshot…** to remove this Mac’s record. The switch stays off even if deletion fails.
 

@@ -13,7 +13,7 @@ struct AlternateModelNameTests {
     }
 
     @Test func kimiShortNamesRequireCodingServiceIdentity() {
-        let names = ["k3", "k3[1m]", "k3-256k", "k3.1-pro", "k3.1-pro-highspeed"]
+        let names = ["k3", "k3[1m]", "k3-256k", "k3.1-pro", "k3.1-pro-highspeed", "k3.2-flash"]
         for name in names {
             for provider in ["kimi", "kimi-code", "kimi-responses"] {
                 let id = ModelCanonicalizer.usageID(for: row(provider, name))

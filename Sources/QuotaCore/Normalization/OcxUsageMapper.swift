@@ -474,14 +474,34 @@ public enum OcxUsageMapper {
         return aliases
     }
 
-    public static func applyingPricing(to report: UsageReport, timeZone: TimeZone = .current) -> UsageReport {
+    private struct PriceLookup {
+        let rates: ExchangeRates?
+        var reference: ExchangeRateReference?
+
+        mutating func price(for row: UsageModelRow, on day: String) -> ModelPrice? {
+            guard let price = ModelPriceCatalog.listPrice(
+                for: row.model, provider: row.provider.rawValue, onDay: day
+            ) else { return nil }
+            let converted = price.inUSD(using: rates)
+            if price.currency != "USD" {
+                if converted == nil { reference = .unavailable }
+                else if reference == nil { reference = ExchangeRateReference(rates) }
+            }
+            return converted
+        }
+    }
+
+    public static func applyingPricing(
+        to report: UsageReport, timeZone: TimeZone = .current, exchangeRates: ExchangeRates? = nil
+    ) -> UsageReport {
         _ = timeZone
+        var prices = PriceLookup(rates: exchangeRates)
         let lastDayEntry = report.days.enumerated().max { $0.element.date < $1.element.date }
         let lastDayIndex = lastDayEntry?.offset
         let lastDayDate = lastDayEntry?.element.date
 
         var dayModelsMatrix: [[UsageModelRow]] = report.days.map { day in
-            day.models.map { priceDayModelRow($0, onDay: day.date) }
+            day.models.map { priceDayModelRow($0, onDay: day.date, prices: &prices) }
         }
 
         var orderedModelKeys: [ModelKey] = []
@@ -517,8 +537,7 @@ public enum OcxUsageMapper {
                         && hasUsableTokenBreakdown(row)
                 }
                 guard !eligibleRows.isEmpty,
-                      !ModelPriceCatalog.isFreeOcxUsage(provider: firstRow.provider, model: firstRow.model),
-                      let price = ModelPriceCatalog.price(for: firstRow.model, provider: firstRow.provider.rawValue, onDay: lastDayDate) else {
+                      !ModelPriceCatalog.isFreeOcxUsage(provider: firstRow.provider, model: firstRow.model) else {
                     continue
                 }
 
@@ -558,7 +577,7 @@ public enum OcxUsageMapper {
                         diffCounts = nil
                     }
                 }
-                guard let diffCounts else {
+                guard let diffCounts, let price = prices.price(for: firstRow, on: lastDayDate) else {
                     continue
                 }
                 let diffSupp = ModelPriceCatalog.cost(of: diffCounts, at: price, longContextAware: false)
@@ -1024,11 +1043,12 @@ public enum OcxUsageMapper {
             providers: pricedProviders,
             apps: pricedApps,
             accounts: pricedAccounts,
-            participatingSources: report.participatingSources
+            participatingSources: report.participatingSources,
+            exchangeRateReference: prices.reference
         )
     }
 
-    private static func priceDayModelRow(_ row: UsageModelRow, onDay day: String) -> UsageModelRow {
+    private static func priceDayModelRow(_ row: UsageModelRow, onDay day: String, prices: inout PriceLookup) -> UsageModelRow {
         let rowHasTokens = hasTokens(row)
         let fallbackUnpriced = rowHasTokens ? fallbackUnpricedTokens(row) : 0
 
@@ -1064,7 +1084,7 @@ public enum OcxUsageMapper {
 
         guard hasUsableTokenBreakdown(row),
               let uncached = resolvedPricedInputTokens(for: row),
-              let price = ModelPriceCatalog.price(for: row.model, provider: row.provider.rawValue, onDay: day) else {
+              let price = prices.price(for: row, on: day) else {
             return rebuiltModelRow(
                 row,
                 estimatedCostUsd: nil,

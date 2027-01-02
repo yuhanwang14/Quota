@@ -1328,6 +1328,7 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
     public let apps: [UsageAppRow]
     public let accounts: [UsageAccountRow]
     public let participatingSources: [DataSourceKind]
+    public let exchangeRateReference: ExchangeRateReference?
 
     public init(
         range: UsageRange,
@@ -1346,7 +1347,8 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
         providers: [UsageProviderRow],
         apps: [UsageAppRow],
         accounts: [UsageAccountRow],
-        participatingSources: [DataSourceKind] = [.ocx]
+        participatingSources: [DataSourceKind] = [.ocx],
+        exchangeRateReference: ExchangeRateReference? = nil
     ) {
         self.range = range
         self.surface = surface
@@ -1365,6 +1367,7 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
         self.apps = apps
         self.accounts = accounts
         self.participatingSources = participatingSources
+        self.exchangeRateReference = exchangeRateReference
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1385,6 +1388,7 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
         case apps
         case accounts
         case participatingSources
+        case exchangeRateReference
     }
 
     public init(from decoder: Decoder) throws {
@@ -1418,6 +1422,7 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
         let uniqueAccountIDs = UsageRowID.disambiguateIDs(decodedAccounts.map(\.id))
         self.accounts = zip(decodedAccounts, uniqueAccountIDs).map { $0.withID($1) }
         self.participatingSources = try c.decodeIfPresent([DataSourceKind].self, forKey: .participatingSources) ?? [.ocx]
+        self.exchangeRateReference = try c.decodeIfPresent(ExchangeRateReference.self, forKey: .exchangeRateReference)
     }
 
     public func withGenerationContext(localDay: String, timeZoneIdentifier: String) -> UsageReport {
@@ -1472,7 +1477,8 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
             providers: providers,
             apps: apps,
             accounts: accounts,
-            participatingSources: participatingSources
+            participatingSources: participatingSources,
+            exchangeRateReference: exchangeRateReference
         )
     }
 
@@ -1558,7 +1564,8 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
             providers: providers.map { $0.sanitized() },
             apps: sanitizedApps,
             accounts: sanitizedAccounts,
-            participatingSources: participatingSources
+            participatingSources: participatingSources,
+            exchangeRateReference: exchangeRateReference
         )
     }
 
@@ -1620,7 +1627,8 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
             providers: providers,
             apps: migratedApps,
             accounts: migratedAccounts,
-            participatingSources: participatingSources
+            participatingSources: participatingSources,
+            exchangeRateReference: exchangeRateReference
         )
     }
 
@@ -1858,7 +1866,8 @@ public struct UsageReport: Equatable, Codable, Sendable, VersionContentComparabl
             providers: migratedProviders,
             apps: migratedApps,
             accounts: migratedAccounts,
-            participatingSources: participatingSources
+            participatingSources: participatingSources,
+            exchangeRateReference: exchangeRateReference
         )
     }
 

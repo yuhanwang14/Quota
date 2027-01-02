@@ -49,7 +49,8 @@ enum ClientDatabaseUsage {
                     ledger.record(
                         model: model, day: date,
                         counts: PricedTokenCounts(uncachedInput: fresh, cacheRead: read, cacheWrite: write, output: output),
-                        origin: origin, hasCache: !row.isNull(at: 4),
+                        origin: origin, billing: source == .openCode ? ModelPriceCatalog.billing(provider: client) : .standard,
+                        hasCache: !row.isNull(at: 4),
                         archiveTimestamp: origin == .claude || origin == .claudeDesktop ? timestamp : nil
                     )
                 }

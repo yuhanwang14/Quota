@@ -98,6 +98,7 @@ public struct ProviderID: RawRepresentable, Hashable, Codable, Sendable {
         case "hunyuan", "tencent-hunyuan", "tencentcloud-hunyuan": .hunyuan
         case "ernie", "wenxin", "baidu", "baidu-qianfan", "qianfan": .ernie
         case "longcat", "meituan-longcat": .longcat
+        case "ling", "ant-ling", "inclusionai": .ling
         case "mistral", "mistral-ai", "mistralai", "codestral": .mistral
         case "llama", "meta", "meta-llama": .llama
         case "gemma", "google-gemma": .gemma
