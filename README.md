@@ -27,7 +27,7 @@
 
 <p align="center"><sub>Quota on macOS · All screenshots use sample data.</sub></p>
 
-**[New in 1.12.0](CHANGELOG.md)** · The Claude Code report on Mac now counts days found in local history and claude-mem, even when token totals are missing. Only measured usage contributes to the calendar and costs.
+**[New in 1.12.1](CHANGELOG.md)** · Mac bar charts keep the peak visible and adjust the other labels to fit. Hover over any bar to see its total.
 
 ## Install
 

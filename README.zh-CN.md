@@ -27,7 +27,7 @@
 
 <p align="center"><sub>macOS 用量总览 · 所有截图均使用示例数据。</sub></p>
 
-**[1.12.0 更新](CHANGELOG.md)** · Mac 版 Claude Code 的活跃天数会计入本机历史和 claude-mem 中有记录的日期。同一天只算一次，缺少用量的日期不补算 Token 或费用。
+**[1.12.1 更新](CHANGELOG.md)** · Mac 版柱状图优先显示峰值，其他数字随可用空间自动避让。将指针停在柱子上即可查看用量。
 
 ## 安装
 

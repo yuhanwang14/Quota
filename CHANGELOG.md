@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.1] - 2027-01-02
+
+### Fixed
+
+- Daily and weekly bar charts in the Mac menu bar and detail window keep the peak visible and hide labels that would overlap other values, bars or the moving average. Hover over a bar to see its total.
+
 ## [1.12.0] - 2027-01-02
 
 ### Added
@@ -374,6 +380,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cost estimates at API list prices.** API-equivalent pricing with effective dates, cache read and write rates, long-context tiers, `ocx` daily per-model cost supplements, DeepSeek actual spend from `ocx`, and unpriced and free model handling.
 - **Read-only guarantees.** Zero network calls from the app, allow-listed subprocesses only, read-only SQLite access without copying databases, no credential file reads, and redaction of emails, keys and local paths through `TextSanitizer`.
 
+[1.12.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.12.1
 [1.12.0]: https://github.com/yuhanwang14/Quota/releases/tag/v1.12.0
 [1.11.2]: https://github.com/yuhanwang14/Quota/releases/tag/v1.11.2
 [1.11.1]: https://github.com/yuhanwang14/Quota/releases/tag/v1.11.1

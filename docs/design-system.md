@@ -27,6 +27,10 @@ The three apps share [QuotaDesign](../Sources/QuotaDesign) and the metric format
 - Select a family to filter Mac models or open iPhone details. On Watch, **Models → By family** shows today’s breakdown. Omit families without measured usage. Splash contributes to usage. The Mac source switch controls accounting only.
 - Show a dash for an unavailable figure and preserve measured zero. Use **Known requests** for partial counts. Omit incomplete counts where the qualifier cannot fit. See [ADR 0039](adr/0039-request-completeness.md).
 
+## Mac activity charts
+
+Keep the largest value legible when the window narrows. Show additional totals only where the text clears other labels, bars and the moving average. Every day and week remains available for inspection. See [ADR 0045](adr/0045-mac-bar-labels.md).
+
 ## Usage table
 
 Keep the raw model ID and provider together. Align token totals, API price, requests, input and output, output speed and cache hit rate to the trailing edge of each column. Use monospaced digits for comparable values. Keep the share bar and percentage below the token count. The second line under other metrics explains coverage or cache volume. A missing measurement uses a dash.

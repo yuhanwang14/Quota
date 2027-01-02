@@ -46,3 +46,4 @@ Each record explains one non-obvious design decision, with its context, decision
 | [0042](0042-local-calendar-reports.md) | Align usage with local calendar days across travel and daylight saving time |
 | [0043](0043-usage-table-scrolling.md) | Keep long Mac usage tables responsive during expansion and scrolling |
 | [0044](0044-claude-activity-days.md) | Count Claude Code activity separately from metered days |
+| [0045](0045-mac-bar-labels.md) | Fit activity labels to the Mac chart plot |
